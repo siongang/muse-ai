@@ -11,46 +11,12 @@ directory because handlers translate artifact-based jobs into provider runtime i
 
 ---
 
-## `stem_separation`
-
-**Purpose:** Separate a mixed recording into isolated stems.
-
-**Pipeline input:** Source `audio_file` artifact  
-**Typical output artifacts:** `stem_audio`
-
-**Contract**
-
-```python
-class StemSeparationInput(BaseModel):
-    audio_path: Path
-    output_dir: Path
-    stems_requested: list[str] = ["vocals", "drums", "bass", "other"]
-
-class StemSeparationOutput(BaseModel):
-    stems: list[StemFile]
-    sample_rate: int
-    confidence: float | None
-    model_metadata: ModelMetadata
-```
-
-**Registered providers**
-
-| Provider key | Model | Status | Notes |
-|---|---|---|---|
-| `demucs_htdemucs` | Demucs htdemucs | working | Default provider |
-
-**Notes**
-
-- Intended primary input is the canonical WAV source artifact
-- Confidence is optional; any Demucs confidence is heuristic, not model-native
-
----
-
 ## `midi_transcription`
 
 **Purpose:** Convert audio into MIDI plus note-event data.
 
-**Pipeline input:** `audio_file` artifact or `stem_audio` artifact  
+**Pipeline input:** Source `audio_file` artifact for solo piano. The capability also accepts `stem_audio`.
+
 **Typical output artifacts:** `midi_file`, `note_events`
 
 **Contract**
@@ -81,9 +47,45 @@ class MidiTranscriptionOutput(BaseModel):
 
 **Notes**
 
-- Best results usually come from isolated stems rather than full mixes
+- Solo piano recordings go directly to transcription. See the [execution plan](PIANO_TRANSCRIPTION_PLAN.md).
 - Per-note confidence should be preserved in the `note_events` output
 - Agent responses should mention confidence when present and avoid inventing it when absent
+
+---
+
+## `stem_separation`
+
+**Purpose:** Separate a mixed recording into isolated stems. This is an optional capability for mixed audio.
+
+**Pipeline input:** Source `audio_file` artifact.
+
+**Typical output artifacts:** `stem_audio`
+
+**Contract**
+
+```python
+class StemSeparationInput(BaseModel):
+    audio_path: Path
+    output_dir: Path
+    stems_requested: list[str] = ["vocals", "drums", "bass", "other"]
+
+class StemSeparationOutput(BaseModel):
+    stems: list[StemFile]
+    sample_rate: int
+    confidence: float | None
+    model_metadata: ModelMetadata
+```
+
+**Registered providers**
+
+| Provider key | Model | Status | Notes |
+|---|---|---|---|
+| `demucs_htdemucs` | Demucs htdemucs | working | Default provider |
+
+**Notes**
+
+- Intended primary input is the canonical WAV source artifact
+- Confidence is optional; any Demucs confidence is heuristic, not model-native
 
 ---
 

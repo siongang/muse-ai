@@ -1,6 +1,6 @@
 # Architecture
 
-> Last updated: 2026-03-25
+> Last updated: 2026-12-06
 > See `docs/dev-journal/` for decision history.
 
 ## System Overview
@@ -31,9 +31,43 @@ FastAPI API Layer
     Artifact Store + Database
 ```
 
-The product is backend-first. The important architectural property is that model-specific
-code is isolated behind providers, while the rest of the system works in terms of
-capabilities, jobs, and artifacts.
+The API, worker, and frontend share capability and artifact contracts. Model-specific
+code lives inside providers, so the piano workspace can consume transcription results
+regardless of the model used.
+
+## Piano Workspace Direction
+
+The first piano workflow uses an existing project to own one source recording and its
+transcription results. A project and a selected job identify the performance to open.
+The frontend maps the job's note events and source audio into a performance timeline.
+A note scheduler and transport control sound and playback position. The MIDI roll draws
+events from the timeline, and the keyboard and staff share the active-note state. The
+staff is a pitch view at the playhead. Full score engraving is a separate capability.
+Study mode uses the same performance and transport with additional analysis available.
+
+The mixer workspace uses track sessions and object-tree snapshots. The planned piano route
+reads project artifacts directly and does not depend on those mixer structures. Solo piano
+audio goes directly to MIDI transcription. Stem separation is an optional capability for
+future mixed recordings.
+
+See the [execution plan](PIANO_TRANSCRIPTION_PLAN.md) for the boundary between current code
+and planned work.
+
+## Boundaries for Product Changes
+
+- **Frontend:** Keep fetching, API types, and artifact decoding at the edge of the piano
+  workspace. The player and roll receive notes, duration, and transport state. A layout
+  change, direct MIDI import, or a second renderer can reuse that data. Keep the job status
+  and durable result identity separate from playback, zoom, and selection.
+- **Backend:** Resolve the model when creating a job and record what actually ran in its
+  artifacts. Use versioned note-event payloads as the input for analysis and retain the
+  original result when a model is rerun. The data contract stays independent of the model,
+  renderer, and view. Scope every job and artifact to its project.
+- **Hosting:** Keep Next.js, FastAPI, and Celery in the same repository and run each as its
+  own process. The API and worker share a database, broker, and durable media storage.
+  Keep scratch files used by the worker separate from published artifacts. Start with
+  a persistent shared volume if both processes run on one host. Use an object store or
+  shared filesystem when splitting them across hosts.
 
 ## Core Concepts
 
@@ -169,3 +203,4 @@ The API, job dispatcher, handlers, and frontend contracts should remain unchange
 | 2026-03-24 | Capabilities separate from providers | Keeps contracts stable while models evolve |
 | 2026-03-24 | Confidence optional | Some models expose no trustworthy score |
 | 2026-03-24 | Canonical processing input is WAV | Keeps provider behavior predictable |
+| 2026-12-06 | [Piano workspace reads transcription artifacts](dev-journal/2026-12-06-piano-study-workspace.md) | Lets the player and study views share the same timeline |

@@ -45,12 +45,9 @@ Preferred request shape:
 
 ```json
 {
-  "capability": "stem_separation",
+  "capability": "midi_transcription",
   "input": {
     "input_artifact_id": "uuid"
-  },
-  "params": {
-    "provider_key": "demucs_htdemucs"
   }
 }
 ```
