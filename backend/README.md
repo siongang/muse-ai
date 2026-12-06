@@ -1,88 +1,42 @@
-# Music Assistant Backend
+# Backend
 
-This backend is a FastAPI application for project-based music workflows. It stores project state in a database, stores uploaded and generated files on disk, and runs long audio jobs through Celery workers.
+FastAPI validates project requests, Celery runs processing jobs, and the database records source and output artifacts. See the [architecture](../docs/ARCHITECTURE.md) for layer boundaries.
 
-## What Stays True
+## Run locally
 
-- Projects are the top-level aggregate.
-- Audio and jobs belong to a project.
-- The API handles validation and orchestration.
-- Long-running processing happens asynchronously through Celery and Redis.
-- Files live under a storage root on disk.
-- OpenAPI is the source of truth for current request and response shapes.
-
-## Main Runtime Pieces
-
-- `app/main.py`: FastAPI bootstrap and router registration.
-- `app/api/`: HTTP routes.
-- `app/services/`: business logic around projects, audio, jobs, and processing.
-- `app/tasks/`: Celery tasks for background work.
-- `app/audio_engine/`: processing implementations such as stem separation and MIDI conversion.
-- `app/agent/`: chat and tool execution flow.
-- `app/models/`, `app/schemas/`, `app/db/`: persistence and API schemas.
-- `app/storage/`: file storage abstraction, currently local-disk backed.
-
-## Running Locally
+You need a Python version supported by the model runtime, FFmpeg on your PATH, and a running Redis instance. The [requirements file](requirements.txt) describes the PyTorch and Demucs setup for the full backend.
 
 From `backend/`:
 
 ```bash
+python3 -m venv venv
+source venv/bin/activate
+# Follow the runtime notes in requirements.txt before installing the full stack.
 pip install -r requirements.txt
+cp -n .env.example .env
+```
+
+Set `DATABASE_URL` in `.env` to your database. For local SQLite use `sqlite:///./test.db`. Use the same database, storage root, and Redis configuration for the API and worker. Keep the worker in the same directory for relative database and storage paths.
+
+From `backend/`, with the virtual environment active, start the API:
+
+```bash
 uvicorn app.main:app --reload
 ```
 
-If you want background job execution, start Redis and a worker in separate terminals:
+Start the worker in a second terminal. Source the local environment file if these variables are not already exported. For local development, the `solo` pool runs one job at a time.
 
 ```bash
-celery -A app.celery_app worker --loglevel=info
+set -a
+source .env
+set +a
+celery -A app.celery_app worker --loglevel=info --pool=solo
 ```
 
-`./start_celery_worker.sh` is an optional helper for local worker startup.
+`STORAGE_ROOT` defaults to `backend/tmp`. Set `OPENAI_API_KEY` for chat features.
 
-## Required Infrastructure
+## API and tests
 
-- Python
-- A database via `DATABASE_URL`
-- Redis for Celery-backed async jobs
-- FFmpeg on `PATH`
+Use [Swagger UI](http://localhost:8000/api/docs) for live routes and schemas, or the [processing workflows](../docs/WORKFLOWS.md) for the sequence of calls. The [health endpoint](http://localhost:8000/api/health) checks that the API responds.
 
-SQLite is acceptable for lightweight local development. Production should use a real database and explicit migrations.
-
-Depending on which processing paths you use, model/runtime dependencies such as PyTorch and Demucs may also be required.
-
-## Configuration
-
-The backend is primarily configured through environment variables:
-
-- `DATABASE_URL`: SQLAlchemy connection string
-- `STORAGE_ROOT`: root directory for uploads and job outputs; defaults to `backend/tmp`
-- `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB`, `REDIS_PASSWORD`: Celery broker/backend configuration
-- `OPENAI_API_KEY`: required for chat/agent features
-- `OPENAI_MODEL` or `LLM_MODEL`: optional chat model override
-
-## API Surface
-
-The stable API shape is:
-
-- project routes under `/api/projects`
-- project-owned source/media artifacts under `/api/projects/{project_id}/artifacts`
-- project-owned jobs under `/api/projects/{project_id}/jobs`
-- capability/provider discovery under `/api/capabilities`
-- chat routes under `/api/chat`
-- direct file downloads under `/api/audio/files/{path}`
-
-Use the live schema instead of this README for endpoint details:
-
-- Swagger UI: `http://localhost:8000/api/docs`
-- ReDoc: `http://localhost:8000/api/redoc`
-- Health check: `http://localhost:8000/api/health`
-
-## Storage Model
-
-- Source audio is stored under the storage root and represented as `audio_file` artifacts.
-- Job outputs are stored as files and recorded as derived artifacts with lineage.
-- Database records track ownership and metadata; projects own both artifacts and jobs.
-
-## Documentation Rule
-
-Keep this file limited to durable concepts. Avoid adding route-by-route docs, setup permutations, or migration notes here.
+From the repository root, run the existing test suite with `backend/venv/bin/python -m pytest -q`.

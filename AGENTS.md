@@ -7,13 +7,9 @@ Read this entirely before writing any code.
 
 ## What This Project Is
 
-A music understanding platform. Musicians upload audio. The backend applies ML models to produce:
-- Separated stems (vocals, drums, bass, other)
-- MIDI transcriptions
-- Chord progressions (future)
-- Sheet music (future)
-
-The frontend is intentionally parked. **The backend is the product.**
+Music Assistant helps musicians understand a song's arrangement. The first iteration covers
+solo piano uploads and a playback view with a MIDI timeline, illuminated keys, and staff notation
+at the playhead. The backend uses providers, jobs, and artifacts for transcription and analysis.
 
 ---
 
@@ -85,15 +81,10 @@ LLM agent tools (`backend/app/agent/tools/`) must:
 
 ## Current Priority
 
-The immediate focus is hardening the artifact-first, provider-based backend and keeping API,
-agent, and compatibility layers aligned.
-See `docs/TECH_DEBT.md` for the `[blocking]` items.
-
-Do not work on:
-- Frontend
-- Sheet music (no reliable pipeline)
-- Chord analysis (no provider registered)
-- Auth / multi-user
+Follow the [piano transcription execution plan](docs/PIANO_TRANSCRIPTION_PLAN.md).
+Prioritize the model comparison, the upload-to-artifact workflow, and synchronized piano
+playback. The first notation view shows pitches at the playhead. Full score engraving,
+Study mode analysis, live inputs, and mixed recordings follow the playback release.
 
 ---
 

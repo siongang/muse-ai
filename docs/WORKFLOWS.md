@@ -23,7 +23,42 @@ Outputs:
 
 ---
 
-## Workflow 2: Stem Separation
+## Workflow 2: Piano MIDI Transcription
+
+```
+Client creates job
+POST /projects/{id}/jobs
+{ capability: "midi_transcription", input: { input_artifact_id: artifact_id }, params: { ...validated per capability } }
+      │
+      ▼
+Celery task
+      │
+      ▼
+JobDispatcher
+      │
+      ▼
+midi_transcription handler
+      │
+      ▼
+Basic Pitch provider
+      │
+      ▼
+Create midi_file and, when notes exist, note_events CSV artifacts
+      │
+      ▼
+Job output = artifact IDs
+```
+
+Notes:
+
+- Use solo piano audio for the first iteration. See the [execution plan](PIANO_TRANSCRIPTION_PLAN.md).
+- Preserve documented confidence estimates when a provider emits them.
+
+---
+
+## Workflow 3: Optional Stem Separation
+
+Stem separation is available as a standalone capability for mixed audio. Solo piano transcription starts directly from the source audio artifact.
 
 ```
 Client creates job
@@ -51,39 +86,6 @@ Create stem_audio artifacts
       ▼
 Job output = artifact IDs
 ```
-
----
-
-## Workflow 3: MIDI Transcription
-
-```
-Client creates job
-POST /projects/{id}/jobs
-{ capability: "midi_transcription", input: { input_artifact_id: artifact_id }, params: { ...validated per capability } }
-      │
-      ▼
-Celery task
-      │
-      ▼
-JobDispatcher
-      │
-      ▼
-midi_transcription handler
-      │
-      ▼
-Basic Pitch provider
-      │
-      ▼
-Create midi_file + note_events artifacts
-      │
-      ▼
-Job output = artifact IDs
-```
-
-Notes:
-
-- Running on isolated stems is usually better than running on a full mix
-- Per-note confidence should be preserved in note-event output data
 
 ---
 
