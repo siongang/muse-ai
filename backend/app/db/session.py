@@ -3,17 +3,12 @@ Database session management.
 
 This module handles database connection and session creation.
 """
-import os
-
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
 
-# Database connection URL
-# Reads from environment variable, falls back to default for local development
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "sqlite:///./test.db"  # Using SQLite for easy setup - no PostgreSQL needed!
-)
+from app.db.config import get_database_url
+
+DATABASE_URL = get_database_url()
 
 engine_kwargs = {"echo": False}
 if DATABASE_URL.startswith("sqlite"):

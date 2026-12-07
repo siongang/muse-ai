@@ -23,6 +23,11 @@ def _column_exists(inspector, table_name: str, column_name: str) -> bool:
 def upgrade() -> None:
     bind = op.get_bind()
     inspector = sa.inspect(bind)
+    if "audio" in inspector.get_table_names() and bind.scalar(sa.text("SELECT 1 FROM audio LIMIT 1")):
+        raise RuntimeError(
+            "The legacy audio table contains recordings. Back up the database and migrate "
+            "the legacy audio rows to artifacts before upgrading."
+        )
     if "audio" not in inspector.get_table_names():
         return
 

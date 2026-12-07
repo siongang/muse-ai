@@ -4,21 +4,15 @@ FastAPI application entry point.
 This module creates and configures the FastAPI application instance.
 """
 import logging
-from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
+from app.db.config import BACKEND_ENV
+
+load_dotenv(dotenv_path=BACKEND_ENV)
+
 from app.api.router import api_router
-from app.db.base import Base
-from app.db.session import engine
-
-# Load environment variables from .env file
-env_path = Path(__file__).parent.parent / ".env"
-load_dotenv(dotenv_path=env_path)
-
-# Import all models so they're registered with SQLAlchemy.
-from app.models import Project, Session, AgentStep, Job, Artifact  # noqa: F401
 from app.providers.registry import initialize_provider_registry
 
 # Configure logging
@@ -28,14 +22,6 @@ logging.basicConfig(
     datefmt='%Y-%m-%d %H:%M:%S'
 )
 
-
-# Create database tables on startup if they don't exist
-# This is convenient for development. In production, use Alembic migrations instead.
-try:
-    Base.metadata.create_all(bind=engine)
-except Exception as e:
-    # Log but don't fail startup - tables might already exist or DB might not be ready yet
-    logging.warning(f"Could not create tables on startup: {e}")
 
 initialize_provider_registry()
 

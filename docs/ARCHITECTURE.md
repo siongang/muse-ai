@@ -96,7 +96,8 @@ See [component contracts](COMPONENTS.md), [build plan](PLAN.md), [design](DESIGN
   own process. The API and worker share a database, broker, and durable media storage.
   Keep scratch files used by the worker separate from published artifacts. Start with
   a persistent shared volume if both processes run on one host. Use an object store or
-  shared filesystem when splitting them across hosts.
+  shared filesystem when splitting them across hosts. Run Alembic before starting the API
+  and workers, using the same database URL for all three processes.
 
 ## Core Concepts
 
@@ -239,4 +240,4 @@ The API, job dispatcher, handlers, and frontend contracts should remain unchange
 
 ## Current decision
 
-The [component-first studio decision](dev-journal/2026-12-06-component-foundations.md) supersedes the earlier separate piano workspace composition. API, provider and artifact boundaries remain. Atomic job claim, full agent submission parity and fresh migration provisioning are planned fixes, not guarantees of the current code.
+The [component-first studio decision](dev-journal/2026-12-06-component-foundations.md) supersedes the earlier separate piano workspace composition. API, provider and artifact boundaries remain. Alembic owns fresh provisioning and upgrades. Atomic job claims and a common HTTP and agent submission path are tracked separately.

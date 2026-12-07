@@ -1,7 +1,7 @@
 """create artifacts table
 
 Revision ID: 20260325_0001
-Revises:
+Revises: 20260325_0000
 Create Date: 2026-03-25 10:00:00
 """
 from __future__ import annotations
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 
 
 revision = "20260325_0001"
-down_revision = None
+down_revision = "20260325_0000"
 branch_labels = None
 depends_on = None
 

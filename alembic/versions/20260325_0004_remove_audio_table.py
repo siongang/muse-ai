@@ -23,6 +23,11 @@ def _column_exists(inspector, table_name: str, column_name: str) -> bool:
 def upgrade() -> None:
     bind = op.get_bind()
     inspector = sa.inspect(bind)
+    if "audio" in inspector.get_table_names() and bind.scalar(sa.text("SELECT 1 FROM audio LIMIT 1")):
+        raise RuntimeError(
+            "The legacy audio table contains recordings. Back up the database and migrate "
+            "the legacy audio rows to artifacts before upgrading."
+        )
 
     if (
         "artifacts" in inspector.get_table_names()
@@ -30,10 +35,9 @@ def upgrade() -> None:
         and "projects" in inspector.get_table_names()
     ):
         with op.batch_alter_table("artifacts") as batch_op:
-            try:
+            indexes = inspector.get_indexes("artifacts")
+            if any(index["name"] == "ix_artifacts_source_audio_id" for index in indexes):
                 batch_op.drop_index("ix_artifacts_source_audio_id")
-            except Exception:
-                pass
             batch_op.drop_column("source_audio_id")
 
     if "audio" in inspector.get_table_names():
