@@ -2,12 +2,12 @@
   "browser": "158.0.8127.108",
   "platform": "darwin",
   "architecture": "arm64",
-  "studioCommit": "135f83da011d098018790a1002a932943103f663",
+  "studioCommit": "f61de68d824e4f52a4238a1d742f285d46d1223e",
   "pianoSnapshot": "82800c35523b99ec45ddc3a9df82e3e66113b40d",
   "liveBrowserCommands": {
     "paused": {
-      "studio": 0.11733333333333333,
-      "piano": 0.101218
+      "studio": 0.10133333333333333,
+      "piano": 0.08695
     },
     "sought": {
       "studio": 1.5,
@@ -21,10 +21,16 @@
         "tracks": 2
       },
       "piano": {
-        "before": 1.603647,
-        "after": 1.603647,
+        "before": 1.610376,
+        "firstMidiPosition": {
+          "position": 1.610376,
+          "elapsedSeconds": 0.0017000000001862645
+        },
+        "advancingMidiPosition": {
+          "position": 1.623376,
+          "elapsedSeconds": 0.04409999999962747
+        },
         "playing": true,
-        "elapsedSeconds": 0.017700000000186265,
         "jitterSeconds": 0.05,
         "recordingPaused": true,
         "oscillatorStarts": 24

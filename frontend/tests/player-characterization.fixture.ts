@@ -71,12 +71,15 @@ async function loadStudio(engine: AudioEngine, assets: Array<[string, string]>) 
   await Promise.all(assets.map(([id]) => engine.preloadAsset(id)));
 }
 
-function observePiano(legacy: LegacyPiano, performance: Performance) {
+function observePiano(legacy: LegacyPiano, performance: Performance,
+  onPosition?: (position: number, playing: boolean) => void) {
   let time = 0;
   let playing = false;
   const errors: string[] = [];
-  const piano = new legacy.PianoTransport(performance, position => { time = position; },
-    active => { playing = active; }, message => { if (message) errors.push(message); });
+  const piano = new legacy.PianoTransport(performance, position => {
+    time = position;
+    onPosition?.(position, playing);
+  }, active => { playing = active; }, message => { if (message) errors.push(message); });
   return { piano, read: () => ({ time, playing }), errors };
 }
 
@@ -116,7 +119,10 @@ async function browserCommands(legacy: LegacyPiano, performance: Performance,
     },
   });
   const studioStates: boolean[] = [];
-  const { piano, read, errors } = observePiano(legacy, { ...performance, audioUrl: recording });
+  let captureMidiPosition: ((position: number) => void) | undefined;
+  const { piano, read, errors } = observePiano(legacy, { ...performance, audioUrl: recording }, (position, playing) => {
+    if (playing) captureMidiPosition?.(position);
+  });
   engine.on(EngineEvent.State, (state: StateEventPayload) => studioStates.push(state.isPlaying));
   try {
     await engine.init();
@@ -149,21 +155,35 @@ async function browserCommands(legacy: LegacyPiano, performance: Performance,
     const pianoBeforeSwitch = recordingElement.currentTime;
     const oscillatorStartsBeforeSwitch = oscillatorStarts;
     const switchRequestedAt = window.performance.now();
+    const midiTimeUpdates: Array<{ position: number; elapsedSeconds: number }> = [];
+    captureMidiPosition = position => {
+      // The pause callback can still report the recording position with the old playing state.
+      if (oscillatorStarts > oscillatorStartsBeforeSwitch && recordingElement.paused) {
+        midiTimeUpdates.push({ position, elapsedSeconds: (window.performance.now() - switchRequestedAt) / 1000 });
+      }
+    };
     piano.setSource('midi');
     check(recordingElement.paused, 'Piano source switch must pause the recording element');
-    await until(() => read().playing && oscillatorStarts > oscillatorStartsBeforeSwitch,
+    await until(() => oscillatorStarts > oscillatorStartsBeforeSwitch,
       'Piano source switch must start a native MIDI oscillator');
-    const pianoAfterSwitch = read().time;
-    const elapsedSeconds = (window.performance.now() - switchRequestedAt) / 1000;
+    await until(() => midiTimeUpdates.length > 0, 'Piano must emit a fresh position after MIDI starts');
+    const firstMidiPosition = midiTimeUpdates[0];
     // Allow a few animation frames and media clock quantization on either side of the retained position.
     const jitterSeconds = .05;
-    const advanceSeconds = pianoAfterSwitch - pianoBeforeSwitch;
-    check(advanceSeconds >= -jitterSeconds && advanceSeconds <= elapsedSeconds + jitterSeconds,
-      `Piano source switch must retain position (advanced ${advanceSeconds}s in ${elapsedSeconds}s)`);
-    await until(() => read().time > pianoAfterSwitch, 'Piano must advance from the retained MIDI position');
-    check(recordingElement.paused, 'Recording must stay paused during MIDI playback');
+    const checkRetainedPosition = ({ position, elapsedSeconds }: typeof firstMidiPosition) => {
+      const advanceSeconds = position - pianoBeforeSwitch;
+      check(advanceSeconds >= -jitterSeconds && advanceSeconds <= elapsedSeconds + jitterSeconds,
+        `Piano MIDI source switch must retain position (advanced ${advanceSeconds}s in ${elapsedSeconds}s)`);
+    };
+    checkRetainedPosition(firstMidiPosition);
+    const getAdvancingUpdate = () => midiTimeUpdates.find(update => update.position > firstMidiPosition.position);
+    await until(() => getAdvancingUpdate() !== undefined, 'Piano must emit a later advancing MIDI position');
+    const advancingMidiPosition = getAdvancingUpdate()!;
+    checkRetainedPosition(advancingMidiPosition);
+    captureMidiPosition = undefined;
+    check(recordingElement.paused && read().playing, 'Recording must stay paused during MIDI playback');
     const pianoSourceChange = {
-      before: pianoBeforeSwitch, after: pianoAfterSwitch, playing: read().playing, elapsedSeconds, jitterSeconds,
+      before: pianoBeforeSwitch, firstMidiPosition, advancingMidiPosition, playing: read().playing, jitterSeconds,
       recordingPaused: recordingElement.paused, oscillatorStarts: oscillatorStarts - oscillatorStartsBeforeSwitch,
     };
 
