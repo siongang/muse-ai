@@ -1,4 +1,4 @@
-# Music Assistant
+# Muse AI (need to think of a new name after meta's agent)
 
 Learn music from recordings through aligned stems, playable notes, musical loops, video and saved passages. The original compact stems studio is the frontend foundation. We are building reusable components before choosing the final arrangement.
 
