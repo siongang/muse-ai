@@ -144,4 +144,5 @@ infra/secrets/
 *.bak
 *.tmp
 *.txt
+!backend/requirements-test.txt
 *.csv

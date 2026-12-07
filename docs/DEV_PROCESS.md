@@ -109,3 +109,14 @@ Update docs whenever you change:
 - artifact/job contracts
 - architecture decisions
 - known debt or migration state
+
+
+## Pull request checks
+
+The Checks workflow runs two jobs: frontend lint/typecheck/unit tests/production build on Node 22, and Python 3.11 fast backend tests plus the provider-import boundary guard. Both jobs must pass before merge under this workflow. Configure the named jobs as required branch checks to enforce that rule; a workflow file alone does not configure GitHub branch protection.
+
+For frontend checks run `npm ci`, `npm run check` and `npm run build` from frontend. For backend checks install `backend/requirements-test.txt` into a clean Python 3.11 environment, then run `python -m pytest -q` and `python scripts/check_provider_imports.py` from the repository root. This fast-test environment uses fake providers and contains no model packages or checkpoints. Real-model smoke/benchmark runs stay separate.
+
+The static import guard checks backend/app for model imports outside providers, including nested imports and common literal dynamic imports. It is not a runtime sandbox. Update its model-module list when adopting a library. Requirements-test.in records direct pins and requirements-test.txt records the resolved fast-test environment; regenerate in a clean environment and validate deliberately when changing them.
+
+Use the PR template to report the concrete behavior, linked ticket, acceptance checks and actual validation. Distinguish fake-provider tests from model-quality evidence.

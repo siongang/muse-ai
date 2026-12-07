@@ -1,0 +1,16 @@
+# Fast API/job/artifact tests only; Python 3.11. No models or checkpoints.
+# Regenerate requirements-test.txt in a fresh venv after installing this file.
+fastapi==0.128.8
+sqlalchemy==2.0.59
+python-multipart==0.0.34
+python-dotenv==1.2.4
+celery==5.6.3
+redis==7.4.1
+numpy==1.26.4
+jsonschema==4.26.0
+pytest==9.2.0
+packaging==26.4
+httpx==0.28.1
+greenlet==3.2.5
+pydantic==2.12.5
+mido==1.3.3
