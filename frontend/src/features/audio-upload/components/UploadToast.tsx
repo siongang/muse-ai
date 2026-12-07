@@ -25,20 +25,18 @@ export interface UploadToastProps {
  * ```
  */
 export function UploadToast({ uploadState, filename }: UploadToastProps) {
-  const [visible, setVisible] = useState(false);
+  const [dismissed, setDismissed] = useState<UploadState | null>(null);
+  const hasStatus = uploadState.isUploading || !!uploadState.error || uploadState.progress === 1;
+  const visible = hasStatus && (uploadState.isUploading || dismissed !== uploadState);
 
   useEffect(() => {
-    if (uploadState.isUploading) {
-      setVisible(true);
-    } else if (uploadState.error) {
-      setVisible(true);
-      const timer = setTimeout(() => setVisible(false), 5000);
-      return () => clearTimeout(timer);
-    } else if (uploadState.progress === 1) {
-      const timer = setTimeout(() => setVisible(false), 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [uploadState]);
+    if (uploadState.isUploading || !hasStatus) return;
+    const timer = setTimeout(
+      () => setDismissed(uploadState),
+      uploadState.error ? 5000 : 3000
+    );
+    return () => clearTimeout(timer);
+  }, [uploadState, hasStatus]);
 
   if (!visible) return null;
 
@@ -101,7 +99,8 @@ export function UploadToast({ uploadState, filename }: UploadToastProps) {
           </div>
           <button
             type="button"
-            onClick={() => setVisible(false)}
+            onClick={() => setDismissed(uploadState)}
+            aria-label="Dismiss upload error"
             className="text-zinc-500 hover:text-zinc-300"
           >
             <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

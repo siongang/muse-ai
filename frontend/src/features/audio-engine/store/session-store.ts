@@ -7,6 +7,7 @@
 "use client";
 
 import { create } from 'zustand';
+import type { AudioSessionResponse } from '@/api-client/types';
 import type { Session, Track, Clip } from '@/features/audio-engine/core';
 
 export interface SessionStore {
@@ -187,14 +188,14 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       throw new Error('Failed to load session');
     }
     
-    const sessionData = await response.json();
+    const sessionData: AudioSessionResponse = await response.json();
     
     // Convert from API format to engine format
     const session: Session = {
-      tracks: sessionData.tracks.map((track: any) => ({
+      tracks: sessionData.tracks.map((track) => ({
         id: track.id,
         name: track.name,
-        clips: track.clips.map((clip: any) => ({
+        clips: track.clips.map((clip) => ({
           id: clip.id,
           assetId: clip.assetId,
           start: clip.start,

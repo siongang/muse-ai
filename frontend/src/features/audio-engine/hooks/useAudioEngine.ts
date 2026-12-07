@@ -1,92 +1,58 @@
-/**
- * useAudioEngine Hook
- * 
- * React hook for managing audio engine lifecycle and state.
- */
-
+/** React lifecycle adapter for the legacy audio engine. */
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
-import { AudioEngine, EngineEvent, type TransportState } from '@/features/audio-engine/core';
+import { useEffect, useState } from 'react';
+import {
+  AudioEngine, type TransportState,
+  type TimeEventPayload, type StateEventPayload, type ErrorEventPayload,
+} from '@/features/audio-engine/core';
+import { connectAudioEngine } from './engine-lifecycle';
 
 export interface UseAudioEngineResult {
-  /** Audio engine instance */
   engine: AudioEngine | null;
-  /** Current transport state */
   transportState: TransportState;
-  /** Is engine initialized */
   isInitialized: boolean;
-  /** Initialization error */
   error: string | null;
 }
 
-/**
- * Hook for audio engine management
- * 
- * Creates and initializes the audio engine, manages lifecycle,
- * and provides transport state updates.
- * 
- * @param projectId - Project ID (used for caching)
- * @returns Audio engine instance and state
- */
+const initialTransport: TransportState = { isPlaying: false, currentTime: 0, duration: 0 };
+
+/** Each project owns one engine; disposed or superseded engines cannot publish state. */
 export function useAudioEngine(projectId: string): UseAudioEngineResult {
-  const engineRef = useRef<AudioEngine | null>(null);
-  const [transportState, setTransportState] = useState<TransportState>({
-    isPlaying: false,
-    currentTime: 0,
-    duration: 0,
-  });
-  const [isInitialized, setIsInitialized] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  
+  const [result, setResult] = useState<UseAudioEngineResult & { projectId: string } | null>(null);
+
+  const [requestedProjectId, setRequestedProjectId] = useState(projectId);
+  if (requestedProjectId !== projectId) {
+    setRequestedProjectId(projectId);
+    setResult(null);
+  }
+
   useEffect(() => {
-    // Create engine
     const engine = new AudioEngine();
-    engineRef.current = engine;
-    
-    // Subscribe to events
-    engine.on(EngineEvent.Time, (payload: any) => {
-      setTransportState((prev) => ({
-        ...prev,
-        currentTime: payload.currentTime,
-      }));
-    });
-    
-    engine.on(EngineEvent.State, (payload: any) => {
-      setTransportState((prev) => ({
-        ...prev,
-        isPlaying: payload.isPlaying,
-      }));
-    });
-    
-    engine.on(EngineEvent.Error, (payload: any) => {
-      console.error('Audio engine error:', payload.message, payload.error);
-      setError(payload.message);
-    });
-    
-    // Initialize engine
-    engine
-      .init()
-      .then(() => {
-        setIsInitialized(true);
-        console.log('Audio engine initialized');
-      })
-      .catch((err) => {
-        console.error('Failed to initialize audio engine:', err);
-        setError('Failed to initialize audio engine');
-      });
-    
-    // Cleanup
-    return () => {
-      engine.dispose();
-      engineRef.current = null;
+    const onTime = (payload: TimeEventPayload) => {
+      setResult(previous => previous?.engine === engine
+        ? { ...previous, transportState: { ...previous.transportState, currentTime: payload.currentTime } }
+        : previous);
     };
+    const onState = (payload: StateEventPayload) => {
+      setResult(previous => previous?.engine === engine
+        ? { ...previous, transportState: { ...previous.transportState, isPlaying: payload.isPlaying } }
+        : previous);
+    };
+    const onError = (payload: ErrorEventPayload) => {
+      setResult(previous => ({
+        projectId, engine, isInitialized: previous?.engine === engine && previous.isInitialized,
+        transportState: previous?.engine === engine ? previous.transportState : initialTransport,
+        error: payload.message,
+      }));
+    };
+    return connectAudioEngine(engine, {
+      time: onTime, state: onState, error: onError,
+      ready: () => setResult({ projectId, engine, isInitialized: true, transportState: initialTransport, error: null }),
+    });
   }, [projectId]);
-  
-  return {
-    engine: engineRef.current,
-    transportState,
-    isInitialized,
-    error,
+
+  return result?.projectId === projectId ? result : {
+    engine: null, transportState: initialTransport, isInitialized: false, error: null,
   };
 }

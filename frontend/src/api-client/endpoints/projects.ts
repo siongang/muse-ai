@@ -76,7 +76,7 @@ export async function deleteProject(projectId: string): Promise<void> {
  * GET /projects/{project_id}/tree
  */
 export async function getProjectTree(projectId: string): Promise<TreeSnapshotDTO> {
-  const result = await apiClient.get<TreeSnapshotDTO | { objects: {}; root_id: null }>(
+  const result = await apiClient.get<TreeSnapshotDTO>(
     `/projects/${projectId}/tree`
   );
   return {
