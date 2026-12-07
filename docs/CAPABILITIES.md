@@ -27,14 +27,16 @@ class MidiTranscriptionInput(BaseModel):
     output_dir: Path
     onset_threshold: float = 0.5
     frame_threshold: float = 0.3
-    minimum_note_length_seconds: float = 0.05
+    minimum_note_length_seconds: float | None = None
     midi_tempo: int | None = None
 
 class MidiTranscriptionOutput(BaseModel):
     midi_path: Path
     note_events: list[NoteEvent]
     note_count: int
-    mean_confidence: float
+    mean_confidence: float | None
+    note_end_semantics: Literal["key_release", "pedal_extended", "unknown"]
+    sustain: list[SustainEvent]
     confidence: float | None
     model_metadata: ModelMetadata
 ```
@@ -138,3 +140,16 @@ class ModelMetadata(BaseModel):
 
 This metadata is persisted into output artifact metadata so the system can explain what ran
 without rerunning the model.
+
+
+## MIDI note artifact version 1
+
+Successful transcription publishes both a readable MIDI file and JSON note_events, including a valid empty result. The JSON has schema_version 1, duration_seconds, note_end_semantics, notes and sustain. Notes have result-local unique IDs, MIDI pitch/velocity, finite nonnegative start_time and later end_time, and optional confidence. Sustain events carry finite nonnegative time and CC64 value. Duration covers the source and all emitted events. Consumers must inspect format/schema metadata: older note_events artifacts may be CSV and are not rewritten.
+
+The handler revalidates provider output, parses the MIDI with mido and rejects wrong-project sources or paths outside the job directory before publication. Output artifact rows retain source parent, producing job, project and actual model metadata; job.output contains artifact IDs. A new job preserves prior outputs. Atomic duplicate-worker publication and queue/submission parity remain separate reliability work.
+
+Basic Pitch 0.4.0 expects minimum note length in milliseconds; the adapter converts from the seconds contract and uses 50ms when unspecified. MIDI tempo defaults to 120 for export and is not detected tempo. Basic Pitch amplitudes become velocity, with confidence left null. The installed package version, checkpoint, actual thresholds and export tempo are recorded.
+
+End semantics are key_release, pedal_extended or unknown. Extend notes using CC64 only for key_release data. The first notation view remains pitches at the playhead; no full score or harmonic analysis is implied.
+
+Fast tests use fake providers plus authored readable MIDI. To exercise the actual installed Basic Pitch model and FFmpeg separately, run from the repository root with the runtime environment installed: `PYTHONPATH=backend backend/venv/bin/python backend/scripts/dev/smoke_note_artifacts.py --output /tmp/musicai-note-smoke.json`. It uses isolated SQLite/media and original authored tones, replacing broker enqueue only. This checks pipeline readback and provenance, not note accuracy.

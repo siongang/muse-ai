@@ -1,10 +1,22 @@
 from __future__ import annotations
 
 from uuid import UUID
+from io import BytesIO
+
+from mido import MidiFile
+import pytest
 
 from app.capabilities.base import ModelMetadata
-from app.capabilities.midi import MidiTranscriptionOutput, NoteEvent
+from app.capabilities.midi import MidiTranscriptionOutput, NoteEvent, SustainEvent
 from app.capabilities.stems import StemFile, StemSeparationOutput
+
+
+def _authored_midi(empty=False, pitch=60):
+    # Format 0, 480 ticks/quarter, implicit 120 BPM. One half-second C4 or silence.
+    events = b"" if empty else bytes([0, 0x90, pitch, 100, 0x83, 0x60, 0x80, pitch, 0])
+    track = events + b"\x00\xff\x2f\x00"
+    return (b"MThd\x00\x00\x00\x06\x00\x00\x00\x01\x01\xe0"
+            + b"MTrk" + len(track).to_bytes(4, "big") + track)
 
 
 class FakeStemProvider:
@@ -37,6 +49,10 @@ class FakeMidiProvider:
     provider_key = "basic_pitch_v2"
     capability = "midi_transcription"
 
+    def __init__(self, empty_result=False, pitch=60):
+        self.empty_result = empty_result
+        self.pitch = pitch
+
     @property
     def is_available(self):
         return True
@@ -44,13 +60,14 @@ class FakeMidiProvider:
     def run(self, input):
         input.output_dir.mkdir(parents=True, exist_ok=True)
         midi_path = input.output_dir / f"{input.audio_path.stem}.mid"
-        midi_path.write_bytes(b"midi")
+        midi_path.write_bytes(_authored_midi(self.empty_result, self.pitch))
+        notes = [] if self.empty_result else [
+            NoteEvent(start_time=0.0, end_time=0.5, pitch=self.pitch, velocity=100, confidence=0.9)
+        ]
         return MidiTranscriptionOutput(
             midi_path=midi_path,
-            note_events=[
-                NoteEvent(start_time=0.0, end_time=0.5, pitch=60, velocity=100, confidence=0.9)
-            ],
-            note_count=1,
+            note_events=notes,
+            note_count=len(notes),
             mean_confidence=0.9,
             confidence=0.9,
             model_metadata=ModelMetadata(
@@ -216,7 +233,7 @@ def test_job_flow_creates_output_artifacts(app_client, dummy_audio_upload, monke
             return FakeMidiProvider()
         return original_get(capability, provider_key)
 
-    monkeypatch.setattr(ProviderRegistry, "get", fake_get)
+    monkeypatch.setattr(ProviderRegistry, "get", classmethod(fake_get))
     monkeypatch.setattr(job_tasks.process_audio_job, "delay", lambda job_id: {"job_id": job_id})
 
     project_id = _create_project(client)
@@ -249,7 +266,8 @@ def test_job_flow_creates_output_artifacts(app_client, dummy_audio_upload, monke
     assert artifact.json()["type"] == "stem_audio"
 
 
-def test_job_creation_accepts_legacy_midi_conversion_type(app_client, dummy_audio_upload, monkeypatch):
+@pytest.mark.parametrize("empty_result", [False, True])
+def test_midi_job_publishes_playback_artifacts(app_client, dummy_audio_upload, monkeypatch, empty_result):
     client, storage_root = app_client
 
     from app.api.endpoints import project_artifacts as project_artifacts_endpoint
@@ -267,10 +285,10 @@ def test_job_creation_accepts_legacy_midi_conversion_type(app_client, dummy_audi
 
     def fake_get(cls, capability, provider_key):
         if capability == "midi_transcription":
-            return FakeMidiProvider()
+            return FakeMidiProvider(empty_result)
         return original_get(capability, provider_key)
 
-    monkeypatch.setattr(ProviderRegistry, "get", fake_get)
+    monkeypatch.setattr(ProviderRegistry, "get", classmethod(fake_get))
 
     project_id = _create_project(client)
     upload = client.post(f"/api/projects/{project_id}/artifacts/source-audio", files={"file": dummy_audio_upload})
@@ -287,6 +305,172 @@ def test_job_creation_accepts_legacy_midi_conversion_type(app_client, dummy_audi
     )
     assert create_job.status_code == 201
     assert create_job.json()["capability"] == "midi_transcription"
+    job_id = create_job.json()["job_id"]
+    first = job_tasks.process_audio_job.run(job_id)
+    assert first["status"] == "succeeded"
+
+    outputs = {}
+    for artifact_id in first["output_artifact_ids"]:
+        path = f"/api/projects/{project_id}/artifacts/{artifact_id}"
+        artifact = client.get(path).json()
+        assert artifact["parent_artifact_id"] == source_artifact_id
+        assert artifact["producing_job_id"] == job_id
+        assert artifact["project_id"] == project_id
+        assert artifact["metadata"]["model_provider_key"] == "basic_pitch_v2"
+        assert artifact["metadata"]["model_name"] == "fake_basic_pitch"
+        assert artifact["metadata"]["model_version"] == "test"
+        assert artifact["metadata"]["processing_time_seconds"] == 0.01
+        assert artifact["metadata"]["confidence"] == 0.9
+        outputs[artifact["type"]] = client.get(f"{path}/download")
+    midi = MidiFile(file=BytesIO(outputs["midi_file"].content))
+    assert midi.type == 0
+    assert len(midi.tracks) == 1
+    assert midi.tracks[0][-1].type == "end_of_track"
+    note_messages = [msg for msg in midi.tracks[0] if msg.type in {"note_on", "note_off"}]
+    assert len(note_messages) == (0 if empty_result else 2)
+    assert midi.length == (0.0 if empty_result else 0.5)
+    assert outputs["note_events"].json() == {
+        "schema_version": 1,
+        "duration_seconds": 3.2,
+        "note_end_semantics": "unknown",
+        "notes": [] if empty_result else [{"id": "note-0", "pitch": 60, "start_time": 0.0, "end_time": 0.5,
+                                           "velocity": 100, "confidence": 0.9}],
+        "sustain": [],
+    }
+
+
+def _prepare_midi_source(app_client, dummy_audio_upload, monkeypatch, provider):
+    client, storage_root = app_client
+    from app.api.endpoints import project_artifacts
+    from app.providers.registry import ProviderRegistry
+    from app.tasks import job_tasks
+
+    monkeypatch.setattr(project_artifacts.AudioConversionService, "convert_audio_file", _fake_convert(storage_root))
+    monkeypatch.setattr(ProviderRegistry, "get", classmethod(lambda *_: provider))
+    monkeypatch.setattr(job_tasks.process_audio_job, "delay", lambda job_id: None)
+    project_id = _create_project(client)
+    root = f"/api/projects/{project_id}"
+    source = client.post(f"{root}/artifacts/source-audio", files={"file": dummy_audio_upload}).json()["artifact_id"]
+    return client, root, source
+
+
+def _submit_midi_job(client, root, source):
+    response = client.post(f"{root}/jobs", json={
+        "capability": "midi_transcription", "input": {"input_artifact_id": source},
+    })
+    assert response.status_code == 201
+    return response.json()["job_id"]
+
+
+@pytest.mark.parametrize("invalid", [
+    "nan_note", "reversed_note", "negative_pedal", "count", "semantics",
+    "midi_header", "midi_truncated", "midi_event", "outside_job",
+])
+def test_invalid_midi_provider_output_publishes_no_artifacts(
+    app_client, dummy_audio_upload, monkeypatch, invalid
+):
+    class InvalidProvider(FakeMidiProvider):
+        def run(self, input):
+            output = super().run(input)
+            if invalid == "nan_note":
+                output.note_events[0].start_time = float("nan")
+            elif invalid == "reversed_note":
+                output.note_events[0].end_time = 0.0
+            elif invalid == "negative_pedal":
+                output.sustain = [SustainEvent.model_construct(time=-1, value=127)]
+            elif invalid == "count":
+                output.note_count = 99
+            elif invalid == "semantics":
+                output.note_end_semantics = "inferred"
+            elif invalid == "midi_header":
+                output.midi_path.write_bytes(b"midi")
+            elif invalid == "midi_truncated":
+                output.midi_path.write_bytes(_authored_midi()[:-2])
+            elif invalid == "midi_event":
+                data = bytearray(_authored_midi())
+                data[24] = 255  # note number, outside the MIDI data-byte range
+                output.midi_path.write_bytes(data)
+            elif invalid == "outside_job":
+                output.midi_path = input.audio_path
+            return output
+
+    client, root, source = _prepare_midi_source(app_client, dummy_audio_upload, monkeypatch, InvalidProvider())
+    from app.tasks import job_tasks
+    job_id = _submit_midi_job(client, root, source)
+    result = job_tasks.process_audio_job.run(job_id)
+    assert result["status"] == "failed"
+    job = client.get(f"{root}/jobs/{job_id}").json()
+    assert job["status"] == "failed"
+    assert not (job.get("output") or {}).get("artifact_ids")
+    assert [artifact["id"] for artifact in client.get(f"{root}/artifacts").json()] == [source]
+
+
+def test_distinct_transcription_rerun_preserves_prior_artifacts(
+    app_client, dummy_audio_upload, monkeypatch
+):
+    provider = FakeMidiProvider()
+    client, root, source = _prepare_midi_source(app_client, dummy_audio_upload, monkeypatch, provider)
+    from app.tasks import job_tasks
+
+    def run_and_read():
+        job_id = _submit_midi_job(client, root, source)
+        result = job_tasks.process_audio_job.run(job_id)
+        assert result["status"] == "succeeded"
+        records = {}
+        for artifact_id in result["output_artifact_ids"]:
+            endpoint = f"{root}/artifacts/{artifact_id}"
+            record = client.get(endpoint).json()
+            assert record["producing_job_id"] == job_id
+            assert record["parent_artifact_id"] == source
+            records[artifact_id] = (record, client.get(f"{endpoint}/download").content)
+        return records
+
+    first = run_and_read()
+    provider.pitch = 67
+    second = run_and_read()
+    assert first.keys().isdisjoint(second.keys())
+    assert {r[0]["storage_path"] for r in first.values()}.isdisjoint(
+        {r[0]["storage_path"] for r in second.values()}
+    )
+    for artifact_id, (record, content) in first.items():
+        endpoint = f"{root}/artifacts/{artifact_id}"
+        assert client.get(endpoint).json() == record
+        assert client.get(f"{endpoint}/download").content == content
+    assert len(client.get(f"{root}/artifacts").json()) == 5
+    assert next(r[1] for r in first.values() if r[0]["type"] == "midi_file") != next(
+        r[1] for r in second.values() if r[0]["type"] == "midi_file"
+    )
+
+
+@pytest.mark.parametrize("semantics", ["key_release", "pedal_extended", "unknown"])
+def test_note_ending_semantics_and_pedal_survive_publication(
+    app_client, dummy_audio_upload, monkeypatch, semantics
+):
+    class PedalProvider(FakeMidiProvider):
+        def run(self, input):
+            output = super().run(input)
+            output.note_end_semantics = semantics
+            output.sustain = [SustainEvent(time=0, value=127), SustainEvent(time=0.75, value=0)]
+            output.confidence = None
+            output.mean_confidence = None
+            return output
+
+    client, root, source = _prepare_midi_source(app_client, dummy_audio_upload, monkeypatch, PedalProvider())
+    from app.tasks import job_tasks
+    job_id = _submit_midi_job(client, root, source)
+    result = job_tasks.process_audio_job.run(job_id)
+    assert result["status"] == "succeeded"
+    for artifact_id in result["output_artifact_ids"]:
+        endpoint = f"{root}/artifacts/{artifact_id}"
+        record = client.get(endpoint).json()
+        assert record["metadata"]["confidence"] is None
+        if record["type"] == "note_events":
+            notes = client.get(f"{endpoint}/download").json()
+            assert notes["note_end_semantics"] == semantics
+            assert notes["sustain"] == [{"time": 0.0, "value": 127}, {"time": 0.75, "value": 0}]
+            assert notes["notes"][0]["end_time"] == 0.5
+
+
 
 
 def test_failed_job_rolls_back_flushed_artifacts(app_client, dummy_audio_upload, monkeypatch):
@@ -311,7 +495,7 @@ def test_failed_job_rolls_back_flushed_artifacts(app_client, dummy_audio_upload,
             return FakeMultiStemProvider()
         return original_get(capability, provider_key)
 
-    monkeypatch.setattr(ProviderRegistry, "get", fake_get)
+    monkeypatch.setattr(ProviderRegistry, "get", classmethod(fake_get))
 
     original_create = ArtifactService.create
     create_calls = {"count": 0}
@@ -408,3 +592,23 @@ def test_job_creation_rejects_invalid_capability_params(app_client, dummy_audio_
         },
     )
     assert invalid_midi_param.status_code == 422
+
+
+def test_handler_rejects_source_from_another_project(app_client, dummy_audio_upload, monkeypatch):
+    provider = FakeMidiProvider()
+    client, root, source = _prepare_midi_source(app_client, dummy_audio_upload, monkeypatch, provider)
+    other_project = _create_project(client)
+    job_id = _submit_midi_job(client, root, source)
+    from app.db import session as db_session
+    from app.services.job_service import JobService
+    from app.tasks import job_tasks
+    # Simulate a malformed persisted job; the HTTP layer normally rejects this combination.
+    with db_session.SessionLocal() as db:
+        job = JobService(db).get_job(UUID(job_id))
+        job.project_id = UUID(other_project)
+        db.commit()
+    result = job_tasks.process_audio_job.run(job_id)
+    assert result['status'] == 'failed'
+    assert 'job project' in result['error']
+    assert [a['id'] for a in client.get(f'{root}/artifacts').json()] == [source]
+    assert client.get(f'/api/projects/{other_project}/artifacts').json() == []

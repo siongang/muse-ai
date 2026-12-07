@@ -31,7 +31,11 @@ openunmix
 pyyaml
 tqdm
 
-basic-pitch
+# MIDI artifact format validation and the tested Basic Pitch adapter contract.
+mido==1.3.3
+basic-pitch==0.4.0
+# resampy still imports pkg_resources, removed by setuptools 82.
+setuptools<82
 
 
 # db
