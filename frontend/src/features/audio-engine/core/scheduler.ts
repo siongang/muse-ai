@@ -18,7 +18,7 @@ export class Scheduler {
   private readonly lookAhead = 0.2;
   private readonly tickInterval = 25;
   private scheduleCursor = 0;
-  private scheduled = new Map<number, { end: number; clips: Set<string> }>();
+  private scheduled = new Map<number, { end: number; tracks: Map<string, Set<string>> }>();
   private tickTimer: number | null = null;
   private running = false;
   private generation = 0;
@@ -37,7 +37,7 @@ export class Scheduler {
     this.running = true;
     this.scheduleCursor = startTime;
     this.scheduled.clear();
-    this.tick(++this.generation);
+    this.tick(++this.generation, true);
   }
 
   stop(): void {
@@ -59,7 +59,11 @@ export class Scheduler {
     this.session = session;
   }
 
-  private tick(generation: number): void {
+  forgetTrack(trackId: string): void {
+    for (const occurrence of this.scheduled.values()) occurrence.tracks.delete(trackId);
+  }
+
+  private tick(generation: number, firstTick = false): void {
     if (!this.running || generation !== this.generation) return;
 
     const now = this.ctx.currentTime;
@@ -75,21 +79,33 @@ export class Scheduler {
         : span.sourceStart + (scheduleUntil - span.contextStart) * span.rate;
       let occurrence = this.scheduled.get(span.occurrence);
       if (!occurrence) {
-        occurrence = { end: span.contextEnd, clips: new Set() };
+        occurrence = { end: span.contextEnd, tracks: new Map() };
         this.scheduled.set(span.occurrence, occurrence);
       }
 
       for (const track of this.session.tracks) {
-        // Muted sources stay aligned behind the mixer. Active clips are revisited if a buffer was late.
-        for (const clip of getClipsInWindow(track.clips, sourceNow, sourceHorizon)) {
-          const key = JSON.stringify([track.id, clip.id]);
-          if (occurrence.clips.has(key)) continue;
+        // Click is an onset. A late tick or seek skips its tail instead of replaying it.
+        if (track.kind === 'click' && track.mute) continue;
+        let scheduled = occurrence.tracks.get(track.id);
+        if (!scheduled) {
+          scheduled = new Set();
+          occurrence.tracks.set(track.id, scheduled);
+        }
+        // Other muted sources stay aligned behind the mixer.
+        const click = track.kind === 'click';
+        const includePlaybackStart = click && firstTick && span.occurrence === 0;
+        const windowStart = includePlaybackStart ? span.sourceStart : sourceNow;
+        for (const clip of getClipsInWindow(track.clips, windowStart, sourceHorizon)) {
+          if (scheduled.has(clip.id)) continue;
+          const atPlaybackStart = includePlaybackStart && clip.start === span.sourceStart;
+          if (click && clip.start < sourceNow && !atPlaybackStart) continue;
+          const scheduleFrom = atPlaybackStart ? clip.start : sourceNow;
           const buffer = this.buffers.get(clip.assetId);
           if (!buffer) continue;
 
-          const scheduling = calculateClipScheduling(clip, sourceNow);
+          const scheduling = calculateClipScheduling(clip, scheduleFrom);
           if (!scheduling) continue;
-          const sourceStart = Math.max(clip.start, sourceNow);
+          const sourceStart = Math.max(clip.start, scheduleFrom);
           const when = Math.max(now, span.contextStart + (sourceStart - span.sourceStart) / span.rate);
           const offset = Math.max(scheduling.bufferOffset, 0);
           // Queue through the clip or loop end, even when that end is beyond this tick's horizon.
@@ -102,7 +118,7 @@ export class Scheduler {
               continue;
             }
           }
-          occurrence.clips.add(key);
+          scheduled.add(clip.id);
         }
       }
     }
@@ -114,7 +130,9 @@ export class Scheduler {
 
   getStatus(): { running: boolean; scheduleCursor: number; scheduledClipCount: number } {
     let scheduledClipCount = 0;
-    for (const occurrence of this.scheduled.values()) scheduledClipCount += occurrence.clips.size;
+    for (const occurrence of this.scheduled.values()) {
+      for (const clips of occurrence.tracks.values()) scheduledClipCount += clips.size;
+    }
     return { running: this.running, scheduleCursor: this.scheduleCursor, scheduledClipCount };
   }
 }

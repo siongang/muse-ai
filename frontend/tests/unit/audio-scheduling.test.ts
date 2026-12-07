@@ -235,3 +235,14 @@ test('after losing a loop horizon, recovery trims an active clip inside the curr
   assert.ok(f.starts.slice(2).every(source => source.when >= f.context.currentTime));
   assert.equal(f.scheduler.getStatus().scheduledClipCount, 3);
 });
+
+test('the opening click still attacks when the audio clock advances before the first tick', t => {
+  const f = fixture(t, [clip('old', .98, .1), clip('opening', 1, .01), clip('late', 1.05, .1)], 1, 4);
+  f.session.tracks[0].kind = 'click';
+  f.context.currentTime = 4.02;
+  f.scheduler.start(1);
+  assert.deepEqual(f.starts.map(start => start.id), ['opening', 'late']);
+  near(f.starts[0].when, 4.02);
+  near(f.starts[0].offset, 0);
+  near(f.starts[0].duration, .01);
+});

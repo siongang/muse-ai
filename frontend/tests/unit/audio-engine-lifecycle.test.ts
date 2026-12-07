@@ -528,3 +528,22 @@ test('the armed loop is immutable and play, seek, edits, stop and replacement re
   assert.equal(f.engine.getSnapshot().position, 0);
   assert.equal(f.engine.isPlaying(), false);
 });
+
+test('muting click stops its queued sources and leaves the remaining transport playing', async t => {
+  const f = fixture(t);
+  await f.engine.init();
+  f.engine.loadPreparedSession({
+    session: { masterGain: 1, tracks: [
+      ...session.tracks,
+      { ...session.tracks[0], id: 'click', kind: 'click', clips: [
+        { ...session.tracks[0].clips[0], id: 'beat', start: .1 },
+      ] },
+    ] },
+    buffers: new Map([[asset.id, buffer]]),
+  });
+  assert.equal(await f.engine.play(), true);
+  assert.equal(f.counts().starts, 2);
+  f.engine.setTrackMix('click', { mute: true });
+  assert.equal(f.counts().stops, 1);
+  assert.equal(f.engine.isPlaying(), true);
+});

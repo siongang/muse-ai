@@ -64,6 +64,9 @@ export async function runSharedTransportRenders() {
     { name: 'aligned stems, MIDI and click', expected: simultaneous },
     { name: 'seek into resolved pedal tail', expected: sought },
     { name: 'pause cancels all queued output', expected: [[], []] },
+    { name: 'disabling click cancels a queued pulse without stopping stems', expected: [
+      simultaneous[0], [simultaneous[1][0], simultaneous[1][2]],
+    ] },
     { name: 'mute and solo share the mixer', expected: [[{ position: .04, level: .1 }, { position: .1, level: .1 }], []] },
   ];
   const results: { scenario: string; sampleRate: number; channels: Sample[][] }[] = [];
@@ -103,7 +106,15 @@ export async function runSharedTransportRenders() {
           transport.setTrackMix('click', { solo: true, mute: true });
           if (transport.getSnapshot().status !== 'playing') throw new Error('Changing mix interrupted playback');
         }
-        const output = await context.startRendering();
+        const disableClick = name === 'disabling click cancels a queued pulse without stopping stems';
+        const suspended = disableClick ? context.suspend(.075) : null;
+        const rendering = context.startRendering();
+        if (suspended) {
+          await suspended;
+          transport.setTrackMix('click', { mute: true });
+          await context.resume();
+        }
+        const output = await rendering;
         const channels = [0, 1].map(channel => inspect(output.getChannelData(channel)));
         verify(name, sampleRate, channels, expected);
         results.push({ scenario: name, sampleRate, channels });

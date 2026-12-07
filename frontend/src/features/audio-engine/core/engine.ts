@@ -578,6 +578,10 @@ export class AudioEngine implements SharedTransport {
     if (!track) return;
     track.gain = gain === undefined ? track.gain : clamp(gain, 0, 2);
     track.pan = pan === undefined ? track.pan : clamp(pan, -1, 1);
+    if (track.kind === 'click' && mute !== undefined && mute !== track.mute) {
+      if (mute) this.graph.stopTrackSources(trackId);
+      this.scheduler?.forgetTrack(trackId);
+    }
     track.mute = mute ?? track.mute;
     track.solo = solo ?? track.solo;
     this.graph.setTrackPan(trackId, track.pan);
