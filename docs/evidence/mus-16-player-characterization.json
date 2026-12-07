@@ -1,0 +1,99 @@
+{
+  "browser": "158.0.8127.108",
+  "platform": "darwin",
+  "architecture": "arm64",
+  "studioCommit": "93b29eeaeb785961a5fd732719e90cf9dc294723",
+  "pianoSnapshot": "82800c35523b99ec45ddc3a9df82e3e66113b40d",
+  "liveBrowserCommands": {
+    "paused": {
+      "studio": 0.10133333333333333,
+      "piano": 0.08508
+    },
+    "sought": {
+      "studio": 1.5,
+      "piano": 1.5
+    },
+    "playingSeekTarget": 1.6,
+    "afterSourceChange": {
+      "studio": {
+        "position": 0,
+        "playing": false,
+        "tracks": 2
+      },
+      "piano": {
+        "before": 1.6,
+        "after": 1.605014,
+        "playing": true
+      }
+    },
+    "studioStates": [
+      true,
+      false,
+      true,
+      false,
+      true,
+      false
+    ],
+    "closedContexts": 2,
+    "sampleRates": [
+      48000,
+      48000
+    ]
+  },
+  "offlineStudio": {
+    "expectedFrame": 6000,
+    "frames": [
+      6000,
+      6000
+    ],
+    "peaks": [
+      0.40000611543655396,
+      0.599993884563446
+    ],
+    "loops": "unsupported",
+    "heldMidi": "unsupported"
+  },
+  "offlinePianoHeld": {
+    "pitch": 48,
+    "seekSeconds": 1.5,
+    "keyEnd": 1.15,
+    "pedalEnd": 1.9395833333333334,
+    "fundamentalStarts": [
+      0.035
+    ],
+    "peaks": [
+      0.354155033826828,
+      0.354155033826828
+    ]
+  },
+  "offlinePianoLoop": {
+    "mode": "Offline MIDI with virtual 25 ms timer",
+    "wraps": 100,
+    "expectedAttacks": 101,
+    "scheduledAttacks": 102,
+    "missing": 0,
+    "doubled": 0,
+    "unexpectedStarts": 0,
+    "queuedPastRender": 1,
+    "silentWetWindows": 0,
+    "nonSilentDryWindows": 0,
+    "renderedAttacks": 101,
+    "attackOffsetFrames": [
+      330,
+      330
+    ]
+  },
+  "livePianoRecordingLoop": {
+    "mode": "Headless HTMLAudioElement plus an AudioWorklet capture",
+    "wraps": 100,
+    "expectedAttacks": 101,
+    "renderedAttacks": 101,
+    "missing": 0,
+    "doubled": 0,
+    "elapsedSeconds": 15.157333333333334
+  },
+  "limits": [
+    "Headless browser capture. No physical output, OS route changes, or p50/p95 latency.",
+    "Recording attacks are counted between media-element seeking events. Hardware latency and seam silence were not measured."
+  ]
+}
