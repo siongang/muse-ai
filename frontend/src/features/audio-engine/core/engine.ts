@@ -50,6 +50,8 @@ export class AudioEngine implements SharedTransport {
   private events = new EventEmitter();
   private snapshot = emptyTransportSnapshot;
   private listeners = new Set<() => void>();
+  private pendingNotifications = new Set<() => void>();
+  private notificationQueued = false;
   
   // State
   private session: Session = { tracks: [], masterGain: 1.0 };
@@ -76,21 +78,38 @@ export class AudioEngine implements SharedTransport {
   readonly getSnapshot = (): TransportSnapshot => this.snapshot;
 
   readonly subscribe = (listener: () => void): (() => void) => {
-    if (!this.disposed) this.listeners.add(listener);
-    return () => { this.listeners.delete(listener); };
+    const notify = () => listener();
+    if (!this.disposed) this.listeners.add(notify);
+    return () => {
+      this.listeners.delete(notify);
+      this.pendingNotifications.delete(notify);
+    };
   };
 
   private publish(patch: Partial<TransportSnapshot>): void {
+    if (this.disposed && patch.status !== 'disposed') return;
     this.snapshot = Object.freeze({ ...this.snapshot, ...patch });
-    for (const listener of this.listeners) {
-      try {
-        listener();
-      } catch (error) {
-        console.error('Error in transport subscriber', error);
+    if (this.listeners.size === 0) return;
+
+    // Observers see the settled command after legacy events have been delivered.
+    for (const listener of this.listeners) this.pendingNotifications.add(listener);
+    if (this.notificationQueued) return;
+    this.notificationQueued = true;
+    queueMicrotask(() => {
+      this.notificationQueued = false;
+      const pending = this.pendingNotifications;
+      this.pendingNotifications = new Set();
+      for (const listener of pending) {
+        if (!this.listeners.has(listener)) continue;
+        try {
+          listener();
+        } catch (error) {
+          console.error('Error in transport subscriber', error);
+        }
       }
-    }
+    });
   }
-  
+
   /**
    * Initialize the audio engine
    * Must be called from a user gesture (click, touch, etc.)
@@ -133,7 +152,8 @@ export class AudioEngine implements SharedTransport {
     this.disposed = true;
     this.events.clear();
     this.listeners.clear();
-    this.pause();
+    this.pendingNotifications.clear();
+    this.haltPlayback();
     this.cancelAssetLoads();
     this.releaseContext();
     this.assets.clear();
@@ -162,10 +182,10 @@ export class AudioEngine implements SharedTransport {
   private handleContextState = (): void => {
     if (this.ctx?.state === 'running') return;
     const interrupted = this._isPlaying || this.snapshot.status === 'starting';
-    this.pause();
-    if (interrupted) {
-      this.emitTime(this.currentTime, { status: 'interrupted' });
-    }
+    const wasPlaying = this.haltPlayback();
+    if (!interrupted) return;
+    this.publish({ status: 'interrupted', position: this.currentTime });
+    this.emitHalt(wasPlaying);
   };
 
   // ============================================
@@ -301,7 +321,8 @@ export class AudioEngine implements SharedTransport {
         clips: track.clips.map(clip => ({ ...clip })),
       })),
     };
-    this.stop();
+    const wasPlaying = this.haltPlayback();
+    this.resetPosition(0);
     this.cancelAssetLoads();
     const assetIds = new Set(session.tracks.flatMap(track => track.clips.map(clip => clip.assetId)));
     for (const id of new Set([...this.assets.keys(), ...this.buffers.keys(), ...this.assetStatuses.keys()])) {
@@ -345,6 +366,7 @@ export class AudioEngine implements SharedTransport {
       for (const clip of track.clips) duration = Math.max(duration, clip.start + clip.duration);
     }
     this.publish({ status: 'ready', position: 0, duration, error: null, ...mix });
+    this.emitHalt(wasPlaying);
     console.log(`Loaded session with ${session.tracks.length} tracks`);
   }
   
@@ -364,6 +386,7 @@ export class AudioEngine implements SharedTransport {
    * Start playback
    */
   play(): Promise<boolean> {
+    if (this.disposed) return Promise.reject(new Error('Audio engine disposed'));
     if (this._isPlaying) return Promise.resolve(true);
     if (this.pendingPlay) return this.pendingPlay;
 
@@ -376,7 +399,7 @@ export class AudioEngine implements SharedTransport {
     if (generation === this.playbackGeneration) {
       this.pendingPlay = attempt;
       if (!this._isPlaying && (this.snapshot.status !== 'error' || this.snapshot === previous)) {
-        this.publish({ status: 'starting', error: null });
+        this.publish({ status: 'starting', position: this.currentTime, error: null });
       }
     }
     return attempt;
@@ -404,8 +427,9 @@ export class AudioEngine implements SharedTransport {
       scheduler.start(this.currentTime);
       this._isPlaying = true;
       this.startTimeUpdates();
+      this.publish({ status: 'playing', position: this.getCurrentTime(), error: null });
       this.emitState(true);
-      return true;
+      return generation === this.playbackGeneration;
     } catch (error) {
       if (generation !== this.playbackGeneration) return false;
       this.emitError('Playback failed to start', error as Error);
@@ -415,85 +439,70 @@ export class AudioEngine implements SharedTransport {
 
   /** Pause playback and invalidate pending play. */
   pause(): void {
+    if (this.disposed) return;
+    const wasPlaying = this.haltPlayback();
+    if (wasPlaying || this.snapshot.status === 'starting') {
+      this.publish({ status: 'paused', position: this.currentTime });
+    }
+    if (wasPlaying) this.emitState(false);
+  }
+
+  private haltPlayback(): boolean {
     this.playbackGeneration++;
     this.pendingPlay = null;
-    if (!this._isPlaying) {
+    if (!this._isPlaying) return false;
+
+    this.scheduler?.stop();
+    this.graph?.stopAllSources();
+    this.currentTime = this.clock?.stop() ?? this.currentTime;
+    this._isPlaying = false;
+    this.stopTimeUpdates();
+    return true;
+  }
+
+  private resetPosition(seconds: number): void {
+    this.currentTime = seconds;
+    this.clock?.reset(seconds);
+    this.scheduler?.reset(seconds);
+  }
+
+  /** Stop playback and reset to start. */
+  stop(): void {
+    if (this.disposed) return;
+    const wasPlaying = this.haltPlayback();
+    if (!this.graph) {
       if (this.snapshot.status === 'starting') this.publish({ status: 'paused' });
       return;
     }
-    
-    if (!this.clock || !this.scheduler || !this.graph) {
-      return;
-    }
-    
-    // Stop scheduler
-    this.scheduler.stop();
-    
-    // Stop all audio sources
-    this.graph.stopAllSources();
-    
-    // Update current time from clock
-    this.currentTime = this.clock.stop();
-    
-    // Update state
-    this._isPlaying = false;
-    this.stopTimeUpdates();
-    this.emitState(false);
-    
-    console.log(`Playback paused at ${this.currentTime}s`);
+
+    this.resetPosition(0);
+    this.publish({ status: 'ready', position: 0, error: null });
+    this.emitHalt(wasPlaying);
   }
-  
-  /**
-   * Stop playback and reset to start
-   */
-  stop(): void {
-    this.pause();
-    if (!this.graph) return;
-    
-    // Reset to start
-    this.currentTime = 0;
-    
-    if (this.clock) {
-      this.clock.reset(0);
-    }
-    
-    if (this.scheduler) {
-      this.scheduler.reset(0);
-    }
-    
-    this.emitTime(0, { status: 'ready', error: null });
-    
-    console.log('Playback stopped');
-  }
-  
-  /**
-   * Seek to a specific time
-   * @param seconds - Time in seconds
-   */
+
+  /** Seek in source seconds, retaining the intent to play only when already playing. */
   seek(seconds: number): void {
     if (this.disposed) throw new Error('Audio engine disposed');
     if (!Number.isFinite(seconds)) throw new RangeError('Seek position must be finite');
-    const wasPlaying = this._isPlaying;
-    
-    this.pause();
-    
-    // Update time
-    this.currentTime = Math.max(0, seconds);
-    
-    // Reset clock and scheduler
-    this.clock?.reset(this.currentTime);
-    this.scheduler?.reset(this.currentTime);
-    
-    // Emit time update
-    this.emitTime(this.currentTime);
-    
-    // Resume if was playing
-    if (wasPlaying) {
+
+    const wasPlaying = this.haltPlayback();
+    this.resetPosition(Math.max(0, seconds));
+    const pausedStatus = this.snapshot.status === 'starting' ? 'paused' : this.snapshot.status;
+    this.publish({ status: wasPlaying ? 'starting' : pausedStatus, position: this.currentTime });
+    if (this.emitHalt(wasPlaying) && wasPlaying) {
       void this.play().catch(() => { /* The engine has emitted the error. */ });
     }
-    
   }
-  
+
+  /** Legacy listeners may issue another transport command synchronously. */
+  private emitHalt(wasPlaying: boolean): boolean {
+    const generation = this.playbackGeneration;
+    if (wasPlaying) this.emitState(false);
+    if (generation !== this.playbackGeneration) return false;
+    this.emitTimeEvent(this.currentTime);
+    return generation === this.playbackGeneration;
+  }
+
   /**
    * Get current playback time
    * @returns Current time in seconds
@@ -615,15 +624,18 @@ export class AudioEngine implements SharedTransport {
     }
   }
   
-  private emitTime(time: number, patch: Partial<TransportSnapshot> = {}): void {
-    this.publish({ ...patch, position: time });
+  private emitTime(time: number): void {
+    this.publish({ position: time });
+    this.emitTimeEvent(time);
+  }
+
+  private emitTimeEvent(time: number): void {
     this.events.emit(EngineEvent.Time, {
       currentTime: time,
     } as TimeEventPayload);
   }
   
   private emitState(isPlaying: boolean): void {
-    this.publish({ status: isPlaying ? 'playing' : 'paused', position: this.getCurrentTime(), error: null });
     this.events.emit(EngineEvent.State, {
       isPlaying,
     } as StateEventPayload);
