@@ -16,6 +16,7 @@ function fixture(t: TestContext, initialState: AudioContextState = 'running') {
   let disconnected = 0;
   let contexts = 0;
   let decodes = 0;
+  const scheduledBuffers: (AudioBuffer | null)[] = [];
   const timers = new Set<number>();
   let nextTimer = 0;
   const resume = deferred<void>();
@@ -31,7 +32,9 @@ function fixture(t: TestContext, initialState: AudioContextState = 'running') {
     createGain: () => node(),
     createStereoPanner: () => node(),
     createBufferSource: () => ({
-      ...node(), start: () => { starts++; }, stop: () => { stops++; }, onended: null,
+      ...node(), buffer: null as AudioBuffer | null,
+      start() { starts++; scheduledBuffers.push(this.buffer); },
+      stop: () => { stops++; }, onended: null,
     }),
   });
   function node() {
@@ -68,7 +71,7 @@ function fixture(t: TestContext, initialState: AudioContextState = 'running') {
   engine.on(EngineEvent.State, (event: StateEventPayload) => states.push(event.isPlaying));
   engine.on(EngineEvent.Error, (event: ErrorEventPayload) => errors.push(event.message));
   engine.on(EngineEvent.AssetLoaded, (event: AssetLoadedEventPayload) => loaded.push(event.duration));
-  return { engine, context, resume, decode, response, states, errors, loaded, fetchAudio, timers,
+  return { engine, context, resume, decode, response, states, errors, loaded, fetchAudio, timers, scheduledBuffers,
     counts: () => ({ contexts, closes, starts, stops, disconnected, decodes }),
     interrupt: () => {
       context.state = 'suspended';
@@ -258,4 +261,214 @@ test('a failed decode reports the error and the same asset can be retried', asyn
   assert.equal(await f.engine.preloadAsset(asset.id), 4);
   assert.deepEqual(f.errors, ['Failed to load asset audio']);
   assert.deepEqual(f.loaded, [4]);
+});
+
+test('track, note and rhythm views share immutable snapshots across a subscriber remount', async t => {
+  const f = fixture(t);
+  await f.engine.init();
+  const { tracks } = session;
+  const input: Session = {
+    masterGain: 1,
+    tracks: (['stem', 'midi', 'click'] as const).map(kind => ({
+      ...tracks[0], id: kind, kind,
+    })),
+  };
+  f.engine.loadPreparedSession({ session: input, buffers: new Map([[asset.id, buffer]]) });
+  const readTrackView = f.engine.getSnapshot;
+  const readNoteView = f.engine.getSnapshot;
+  const readRhythmView = f.engine.getSnapshot;
+  const before = readTrackView();
+  assert.equal(before.duration, 4);
+  assert.deepEqual(before.sources.map(source => source.kind), ['stem', 'midi', 'click']);
+  assert.ok(Object.isFrozen(before) && Object.isFrozen(before.sources) && Object.isFrozen(before.sources[0]));
+
+  f.context.state = 'suspended';
+  const updates: string[] = [];
+  const removeTrackView = f.engine.subscribe(() => updates.push(readTrackView().status));
+  const play = f.engine.play();
+  assert.equal(readNoteView().status, 'starting');
+  await Promise.resolve();
+  removeTrackView();
+  const removeRemountedView = f.engine.subscribe(() => updates.push(readRhythmView().status));
+  f.resume.resolve();
+  assert.ok(await play);
+  assert.deepEqual(updates, ['starting', 'playing']);
+  assert.equal(f.counts().contexts, 1);
+  assert.equal(f.counts().starts, 3);
+  assert.equal(f.fetchAudio.mock.callCount(), 0);
+
+  f.engine.setTrackMix('midi', { solo: true, pan: -.4 });
+  const mixed = readTrackView();
+  assert.equal(mixed.status, 'playing');
+  assert.deepEqual(mixed.sources.map(source => source.audible), [false, true, false]);
+  assert.equal(f.counts().starts, 3);
+  assert.equal(f.counts().stops, 0);
+  assert.equal(before.sources[1].pan, 0);
+  assert.equal(input.tracks[1].pan, 0);
+  removeRemountedView();
+
+  f.context.currentTime = .75;
+  f.engine.pause();
+  assert.equal(readNoteView().position, .75);
+  assert.equal(readRhythmView().status, 'paused');
+  f.engine.stop();
+  assert.equal(readRhythmView().position, 0);
+});
+
+test('disposing the transport clears snapshot listeners and fences a pending play during remount', async t => {
+  const f = fixture(t);
+  await f.engine.init();
+  f.engine.loadPreparedSession({ session, buffers: new Map([[asset.id, buffer]]) });
+  f.context.state = 'suspended';
+  const updates: string[] = [];
+  f.engine.subscribe(() => updates.push(f.engine.getSnapshot().status));
+  const play = f.engine.play();
+  f.engine.dispose();
+  f.engine.subscribe(() => updates.push('subscribed to the disposed transport'));
+  f.resume.resolve();
+  assert.equal(await play, false);
+  assert.deepEqual(updates, []);
+  assert.equal(f.engine.getSnapshot().status, 'disposed');
+  assert.equal(f.counts().starts, 0);
+  assert.equal(f.counts().closes, 1);
+  assert.equal(f.timers.size, 0);
+});
+
+test('a malformed prepared session leaves the current playing session intact', async t => {
+  const f = fixture(t);
+  await f.engine.init();
+  f.engine.loadPreparedSession({ session, buffers: new Map([[asset.id, buffer]]) });
+  assert.ok(await f.engine.play());
+  const before = f.engine.getSnapshot();
+
+  assert.throws(() => f.engine.loadPreparedSession({ session, buffers: new Map() }), /Missing prepared asset/);
+  const malformed = { ...session, tracks: session.tracks.map(track => ({
+    ...track, clips: track.clips.map(clip => ({ ...clip, start: NaN })),
+  })) };
+  assert.throws(() => f.engine.loadPreparedSession({ session: malformed, buffers: new Map([[asset.id, buffer]]) }),
+    /finite start/);
+  assert.throws(() => f.engine.seek(Infinity), /finite/);
+  assert.equal(f.engine.getSnapshot(), before);
+  assert.equal(f.counts().starts, 1);
+  assert.equal(f.counts().stops, 0);
+});
+
+test('play after disposal keeps the same terminal snapshot and never opens a context', async t => {
+  const f = fixture(t);
+  f.engine.dispose();
+  const disposed = f.engine.getSnapshot();
+
+  const attempted = f.engine.play();
+  assert.equal(f.engine.getSnapshot(), disposed);
+  await assert.rejects(attempted, /disposed/);
+  assert.equal(f.engine.getSnapshot(), disposed);
+  assert.equal(disposed.status, 'disposed');
+  assert.equal(f.counts().contexts, 0);
+  assert.deepEqual(f.errors, []);
+});
+
+test('a ready subscriber can play the replacement without scheduling the old session again', async t => {
+  const f = fixture(t);
+  await f.engine.init();
+  f.engine.loadPreparedSession({ session, buffers: new Map([[asset.id, buffer]]) });
+  assert.ok(await f.engine.play());
+
+  const replacementBuffer = { duration: 3 } as AudioBuffer;
+  const replacement: Session = {
+    ...session, tracks: session.tracks.map(track => ({
+      ...track, id: 'new-track', clips: track.clips.map(clip => ({ ...clip, duration: 3 })),
+    })),
+  };
+  const readySources: string[][] = [];
+  const attempts: Promise<boolean>[] = [];
+  f.engine.subscribe(() => {
+    const snapshot = f.engine.getSnapshot();
+    if (snapshot.status !== 'ready') return;
+    readySources.push(snapshot.sources.map(source => source.id));
+    attempts.push(f.engine.play());
+  });
+  f.engine.loadPreparedSession({ session: replacement, buffers: new Map([[asset.id, replacementBuffer]]) });
+  await nextTurn();
+
+  assert.deepEqual(await Promise.all(attempts), [true]);
+  assert.deepEqual(readySources, [['new-track']]);
+  assert.deepEqual(f.scheduledBuffers, [buffer, replacementBuffer]);
+  assert.equal(f.engine.getSnapshot().status, 'playing');
+  assert.equal(f.engine.getSnapshot().duration, 3);
+});
+
+test('seeking while playing publishes the restarted timeline without an intermediate paused snapshot', async t => {
+  const f = fixture(t);
+  await f.engine.init();
+  f.engine.loadPreparedSession({ session, buffers: new Map([[asset.id, buffer]]) });
+  assert.ok(await f.engine.play());
+
+  const snapshots: [string, number][] = [];
+  f.engine.subscribe(() => {
+    const { status, position } = f.engine.getSnapshot();
+    snapshots.push([status, position]);
+    if (status === 'paused') f.engine.dispose();
+  });
+  f.engine.seek(2);
+  await nextTurn();
+
+  assert.deepEqual(snapshots, [['playing', 2]]);
+  assert.equal(f.counts().starts, 2);
+  assert.equal(f.counts().closes, 0);
+});
+
+test('a legacy stop event may dispose during seek without further events or restart', async t => {
+  const f = fixture(t);
+  await f.engine.init();
+  f.engine.loadPreparedSession({ session, buffers: new Map([[asset.id, buffer]]) });
+  assert.ok(await f.engine.play());
+
+  const afterDisposal: string[] = [];
+  f.engine.on(EngineEvent.State, ({ isPlaying }: StateEventPayload) => {
+    if (!isPlaying) f.engine.dispose();
+  });
+  f.engine.on(EngineEvent.State, () => afterDisposal.push('state'));
+  f.engine.on(EngineEvent.Time, () => afterDisposal.push('time'));
+  f.engine.seek(2);
+  await nextTurn();
+
+  assert.equal(f.engine.getSnapshot().status, 'disposed');
+  assert.equal(f.engine.getSnapshot().position, 0);
+  assert.equal(f.counts().starts, 1);
+  assert.equal(f.counts().closes, 1);
+  assert.deepEqual(afterDisposal, []);
+});
+
+test('snapshot subscribers can pause without reversing the legacy state event order', async t => {
+  const f = fixture(t);
+  await f.engine.init();
+  f.engine.loadPreparedSession({ session, buffers: new Map([[asset.id, buffer]]) });
+  f.engine.subscribe(() => {
+    if (f.engine.getSnapshot().status === 'playing') f.engine.pause();
+  });
+
+  assert.ok(await f.engine.play());
+  await nextTurn();
+  assert.deepEqual(f.states, [true, false]);
+  assert.equal(f.engine.getSnapshot().status, 'paused');
+  assert.equal(f.engine.isPlaying(), false);
+});
+
+test('unsubscribing before the notification turn prevents a stale callback after remount', async t => {
+  const f = fixture(t);
+  await f.engine.init();
+  const positions: number[] = [];
+  const listener = () => positions.push(f.engine.getSnapshot().position);
+  const unsubscribe = f.engine.subscribe(listener);
+  f.engine.seek(1);
+  unsubscribe();
+  const unsubscribeRemounted = f.engine.subscribe(listener);
+  await nextTurn();
+  assert.deepEqual(positions, []);
+
+  f.engine.seek(2);
+  f.engine.seek(3);
+  await nextTurn();
+  assert.deepEqual(positions, [3]);
+  unsubscribeRemounted();
 });

@@ -21,7 +21,13 @@ import { EventEmitter } from './events';
 import { Clock } from './clock';
 import { AudioGraph } from './graph';
 import { Scheduler } from './scheduler';
-import { clamp } from './utils';
+import { clamp, hasAnySoloTracks } from './utils';
+import {
+  emptyTransportSnapshot, type PreparedTransportSession, type SharedTransport,
+  type TrackMix, type TransportSnapshot,
+} from './transport';
+
+type EngineContext = BaseAudioContext & Pick<AudioContext, 'resume' | 'close'>;
 
 /**
  * Main Audio Engine class
@@ -35,13 +41,17 @@ import { clamp } from './utils';
  * - Separates data (Session) from runtime (AudioContext, nodes)
  * - Lookahead scheduling prevents drift
  */
-export class AudioEngine {
+export class AudioEngine implements SharedTransport {
   // Audio context and components
-  private ctx: AudioContext | null = null;
+  private ctx: EngineContext | null = null;
   private graph: AudioGraph | null = null;
   private clock: Clock | null = null;
   private scheduler: Scheduler | null = null;
-  private events: EventEmitter;
+  private events = new EventEmitter();
+  private snapshot = emptyTransportSnapshot;
+  private listeners = new Set<() => void>();
+  private pendingNotifications = new Set<() => void>();
+  private notificationQueued = false;
   
   // State
   private session: Session = { tracks: [], masterGain: 1.0 };
@@ -63,10 +73,43 @@ export class AudioEngine {
   private timeUpdateInterval: number | null = null;
   private timeUpdateRate: number = 100; // Update UI every 100ms
   
-  constructor() {
-    this.events = new EventEmitter();
+  constructor(private readonly createContext: () => EngineContext = () => new AudioContext()) {}
+
+  readonly getSnapshot = (): TransportSnapshot => this.snapshot;
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    const notify = () => listener();
+    if (!this.disposed) this.listeners.add(notify);
+    return () => {
+      this.listeners.delete(notify);
+      this.pendingNotifications.delete(notify);
+    };
+  };
+
+  private publish(patch: Partial<TransportSnapshot>): void {
+    if (this.disposed && patch.status !== 'disposed') return;
+    this.snapshot = Object.freeze({ ...this.snapshot, ...patch });
+    if (this.listeners.size === 0) return;
+
+    // Observers see the settled command after legacy events have been delivered.
+    for (const listener of this.listeners) this.pendingNotifications.add(listener);
+    if (this.notificationQueued) return;
+    this.notificationQueued = true;
+    queueMicrotask(() => {
+      this.notificationQueued = false;
+      const pending = this.pendingNotifications;
+      this.pendingNotifications = new Set();
+      for (const listener of pending) {
+        if (!this.listeners.has(listener)) continue;
+        try {
+          listener();
+        } catch (error) {
+          console.error('Error in transport subscriber', error);
+        }
+      }
+    });
   }
-  
+
   /**
    * Initialize the audio engine
    * Must be called from a user gesture (click, touch, etc.)
@@ -82,7 +125,7 @@ export class AudioEngine {
 
   private async initialize(): Promise<void> {
     try {
-      const context = new AudioContext();
+      const context = this.createContext();
       this.ctx = context;
       if (context.state !== 'running') await context.resume();
       if (this.disposed) throw new Error('Audio engine disposed');
@@ -93,6 +136,7 @@ export class AudioEngine {
       this.scheduler = new Scheduler(context, this.graph, this.clock, this.session, this.buffers);
       context.addEventListener('statechange', this.handleContextState);
       this.initialized = true;
+      if (this.snapshot.status !== 'starting') this.publish({ status: 'ready', error: null });
     } catch (error) {
       if (!this.disposed) {
         this.releaseContext();
@@ -107,7 +151,9 @@ export class AudioEngine {
     if (this.disposed) return;
     this.disposed = true;
     this.events.clear();
-    this.pause();
+    this.listeners.clear();
+    this.pendingNotifications.clear();
+    this.haltPlayback();
     this.cancelAssetLoads();
     this.releaseContext();
     this.assets.clear();
@@ -115,6 +161,7 @@ export class AudioEngine {
     this.assetStatuses.clear();
     this.session = { tracks: [], masterGain: 1 };
     this.currentTime = 0;
+    this.publish({ ...emptyTransportSnapshot, status: 'disposed' });
   }
 
   private releaseContext(): void {
@@ -134,9 +181,11 @@ export class AudioEngine {
 
   private handleContextState = (): void => {
     if (this.ctx?.state === 'running') return;
-    const wasPlaying = this._isPlaying;
-    this.pause();
-    if (wasPlaying) this.emitTime(this.currentTime);
+    const interrupted = this._isPlaying || this.snapshot.status === 'starting';
+    const wasPlaying = this.haltPlayback();
+    if (!interrupted) return;
+    this.publish({ status: 'interrupted', position: this.currentTime });
+    this.emitHalt(wasPlaying);
   };
 
   // ============================================
@@ -159,11 +208,10 @@ export class AudioEngine {
   /** Concurrent callers receive the same decoded duration or failure. */
   async preloadAsset(assetId: string): Promise<number> {
     if (!this.initialized || !this.ctx) throw new Error('Audio engine not initialized');
-    const asset = this.assets.get(assetId);
-    if (!asset) throw new Error(`Asset ${assetId} not found`);
-
     const buffer = this.buffers.get(assetId);
     if (buffer) return buffer.duration;
+    const asset = this.assets.get(assetId);
+    if (!asset) throw new Error(`Asset ${assetId} not found`);
     const existing = this.assetLoads.get(assetId);
     if (existing) return existing.result;
 
@@ -176,7 +224,7 @@ export class AudioEngine {
     return result;
   }
 
-  private async loadAsset(asset: AudioAsset, context: AudioContext, signal: AbortSignal): Promise<number> {
+  private async loadAsset(asset: AudioAsset, context: EngineContext, signal: AbortSignal): Promise<number> {
     try {
       const response = await fetch(asset.url, { signal });
       signal.throwIfAborted();
@@ -231,18 +279,63 @@ export class AudioEngine {
    * @param session - Session data
    */
   loadSession(session: Session): void {
+    this.installSession(session);
+  }
+
+  loadPreparedSession({ session, buffers }: PreparedTransportSession): void {
+    if (!Number.isFinite(session.masterGain)) throw new RangeError('Master gain must be finite');
+    const trackIds = new Set<string>();
+    for (const track of session.tracks) {
+      if (trackIds.has(track.id)) throw new Error(`Duplicate source ID ${track.id}`);
+      trackIds.add(track.id);
+      if (!Number.isFinite(track.gain) || !Number.isFinite(track.pan)) {
+        throw new RangeError('Track gain and pan must be finite');
+      }
+      const clipIds = new Set<string>();
+      for (const clip of track.clips) {
+        const buffer = buffers.get(clip.assetId);
+        if (!buffer) throw new Error(`Missing prepared asset ${clip.assetId}`);
+        if (clipIds.has(clip.id)) throw new Error(`Duplicate clip ID ${clip.id} in source ${track.id}`);
+        clipIds.add(clip.id);
+        if (![clip.start, clip.in, clip.duration, clip.start + clip.duration].every(Number.isFinite) ||
+            clip.start < 0 || clip.in < 0 || clip.duration <= 0 || clip.in >= buffer.duration) {
+          throw new RangeError('Clip requires a finite start, buffer offset and positive duration');
+        }
+      }
+    }
+    this.installSession(session, buffers);
+  }
+
+  private installSession(input: Session, prepared?: ReadonlyMap<string, AudioBuffer>): void {
     if (!this.graph) {
       throw new Error('Audio engine not initialized');
     }
     
-    this.stop();
+    // Keep the studio's editable/persisted objects independent of the runtime mixer.
+    const session = {
+      masterGain: clamp(input.masterGain, 0, 2),
+      tracks: input.tracks.map(track => ({
+        ...track,
+        gain: clamp(track.gain, 0, 2),
+        pan: clamp(track.pan, -1, 1),
+        clips: track.clips.map(clip => ({ ...clip })),
+      })),
+    };
+    const wasPlaying = this.haltPlayback();
+    this.resetPosition(0);
     this.cancelAssetLoads();
     const assetIds = new Set(session.tracks.flatMap(track => track.clips.map(clip => clip.assetId)));
-    for (const id of this.assets.keys()) {
-      if (assetIds.has(id)) continue;
+    for (const id of new Set([...this.assets.keys(), ...this.buffers.keys(), ...this.assetStatuses.keys()])) {
+      if (assetIds.has(id) && !prepared?.has(id)) continue;
       this.assets.delete(id);
       this.buffers.delete(id);
       this.assetStatuses.delete(id);
+    }
+    if (prepared) {
+      for (const id of assetIds) {
+        this.buffers.set(id, prepared.get(id)!);
+        this.assetStatuses.set(id, AssetStatus.Loaded);
+      }
     }
     
     // Remove graph nodes for tracks that are no longer in the session
@@ -260,9 +353,7 @@ export class AudioEngine {
       this.graph!.createTrack(track.id);
       this.graph!.setTrackPan(track.id, track.pan);
     });
-    this._applyMixState();
-    
-    // Set master gain
+    const mix = this.applyMixState();
     this.graph.setMasterGain(session.masterGain);
     
     // Update scheduler
@@ -270,6 +361,12 @@ export class AudioEngine {
       this.scheduler.updateSession(session);
     }
     
+    let duration = 0;
+    for (const track of session.tracks) {
+      for (const clip of track.clips) duration = Math.max(duration, clip.start + clip.duration);
+    }
+    this.publish({ status: 'ready', position: 0, duration, error: null, ...mix });
+    this.emitHalt(wasPlaying);
     console.log(`Loaded session with ${session.tracks.length} tracks`);
   }
   
@@ -289,15 +386,22 @@ export class AudioEngine {
    * Start playback
    */
   play(): Promise<boolean> {
+    if (this.disposed) return Promise.reject(new Error('Audio engine disposed'));
     if (this._isPlaying) return Promise.resolve(true);
     if (this.pendingPlay) return this.pendingPlay;
 
     const generation = ++this.playbackGeneration;
+    const previous = this.snapshot;
     const attempt = this.startPlayback(generation).finally(() => {
       if (this.pendingPlay === attempt) this.pendingPlay = null;
     });
     // A ready context can start synchronously and emit a State event.
-    if (generation === this.playbackGeneration) this.pendingPlay = attempt;
+    if (generation === this.playbackGeneration) {
+      this.pendingPlay = attempt;
+      if (!this._isPlaying && (this.snapshot.status !== 'error' || this.snapshot === previous)) {
+        this.publish({ status: 'starting', position: this.currentTime, error: null });
+      }
+    }
     return attempt;
   }
 
@@ -323,8 +427,9 @@ export class AudioEngine {
       scheduler.start(this.currentTime);
       this._isPlaying = true;
       this.startTimeUpdates();
+      this.publish({ status: 'playing', position: this.getCurrentTime(), error: null });
       this.emitState(true);
-      return true;
+      return generation === this.playbackGeneration;
     } catch (error) {
       if (generation !== this.playbackGeneration) return false;
       this.emitError('Playback failed to start', error as Error);
@@ -334,83 +439,70 @@ export class AudioEngine {
 
   /** Pause playback and invalidate pending play. */
   pause(): void {
+    if (this.disposed) return;
+    const wasPlaying = this.haltPlayback();
+    if (wasPlaying || this.snapshot.status === 'starting') {
+      this.publish({ status: 'paused', position: this.currentTime });
+    }
+    if (wasPlaying) this.emitState(false);
+  }
+
+  private haltPlayback(): boolean {
     this.playbackGeneration++;
     this.pendingPlay = null;
-    if (!this._isPlaying) {
-      return;
-    }
-    
-    if (!this.clock || !this.scheduler || !this.graph) {
-      return;
-    }
-    
-    // Stop scheduler
-    this.scheduler.stop();
-    
-    // Stop all audio sources
-    this.graph.stopAllSources();
-    
-    // Update current time from clock
-    this.currentTime = this.clock.stop();
-    
-    // Update state
+    if (!this._isPlaying) return false;
+
+    this.scheduler?.stop();
+    this.graph?.stopAllSources();
+    this.currentTime = this.clock?.stop() ?? this.currentTime;
     this._isPlaying = false;
     this.stopTimeUpdates();
-    this.emitState(false);
-    
-    console.log(`Playback paused at ${this.currentTime}s`);
+    return true;
   }
-  
-  /**
-   * Stop playback and reset to start
-   */
+
+  private resetPosition(seconds: number): void {
+    this.currentTime = seconds;
+    this.clock?.reset(seconds);
+    this.scheduler?.reset(seconds);
+  }
+
+  /** Stop playback and reset to start. */
   stop(): void {
-    this.pause();
-    if (!this.graph) return;
-    
-    // Reset to start
-    this.currentTime = 0;
-    
-    if (this.clock) {
-      this.clock.reset(0);
+    if (this.disposed) return;
+    const wasPlaying = this.haltPlayback();
+    if (!this.graph) {
+      if (this.snapshot.status === 'starting') this.publish({ status: 'paused' });
+      return;
     }
-    
-    if (this.scheduler) {
-      this.scheduler.reset(0);
-    }
-    
-    this.emitTime(0);
-    
-    console.log('Playback stopped');
+
+    this.resetPosition(0);
+    this.publish({ status: 'ready', position: 0, error: null });
+    this.emitHalt(wasPlaying);
   }
-  
-  /**
-   * Seek to a specific time
-   * @param seconds - Time in seconds
-   */
+
+  /** Seek in source seconds, retaining the intent to play only when already playing. */
   seek(seconds: number): void {
     if (this.disposed) throw new Error('Audio engine disposed');
-    const wasPlaying = this._isPlaying;
-    
-    this.pause();
-    
-    // Update time
-    this.currentTime = Math.max(0, seconds);
-    
-    // Reset clock and scheduler
-    this.clock?.reset(this.currentTime);
-    this.scheduler?.reset(this.currentTime);
-    
-    // Emit time update
-    this.emitTime(this.currentTime);
-    
-    // Resume if was playing
-    if (wasPlaying) {
+    if (!Number.isFinite(seconds)) throw new RangeError('Seek position must be finite');
+
+    const wasPlaying = this.haltPlayback();
+    this.resetPosition(Math.max(0, seconds));
+    const pausedStatus = this.snapshot.status === 'starting' ? 'paused' : this.snapshot.status;
+    this.publish({ status: wasPlaying ? 'starting' : pausedStatus, position: this.currentTime });
+    if (this.emitHalt(wasPlaying) && wasPlaying) {
       void this.play().catch(() => { /* The engine has emitted the error. */ });
     }
-    
   }
-  
+
+  /** Legacy listeners may issue another transport command synchronously. */
+  private emitHalt(wasPlaying: boolean): boolean {
+    const generation = this.playbackGeneration;
+    if (wasPlaying) this.emitState(false);
+    if (generation !== this.playbackGeneration) return false;
+    this.emitTimeEvent(this.currentTime);
+    return generation === this.playbackGeneration;
+  }
+
   /**
    * Get current playback time
    * @returns Current time in seconds
@@ -434,97 +526,58 @@ export class AudioEngine {
   // MIX CONTROLS
   // ============================================
   
-  /**
-   * Set track gain
-   * @param trackId - Track ID
-   * @param gain - Gain value (0.0 to 2.0)
-   */
   setTrackGain(trackId: string, gain: number): void {
-    if (!this.graph) {
-      throw new Error('Audio engine not initialized');
-    }
-    
-    // Update session
-    const track = this.session.tracks.find((t) => t.id === trackId);
-    if (track) {
-      track.gain = clamp(gain, 0, 2);
-      this._applyMixState();
-    }
+    this.setTrackMix(trackId, { gain });
   }
-  
-  /**
-   * Set track pan
-   * @param trackId - Track ID
-   * @param pan - Pan value (-1.0 to 1.0)
-   */
+
   setTrackPan(trackId: string, pan: number): void {
-    if (!this.graph) {
-      throw new Error('Audio engine not initialized');
-    }
-    
-    this.graph.setTrackPan(trackId, pan);
-    
-    // Update session
-    const track = this.session.tracks.find((t) => t.id === trackId);
-    if (track) {
-      track.pan = clamp(pan, -1, 1);
-    }
+    this.setTrackMix(trackId, { pan });
   }
-  
-  /**
-   * Set track mute — applies immediately to the gain graph without interrupting playback.
-   */
-  setTrackMute(trackId: string, muted: boolean): void {
-    if (!this.graph) {
-      throw new Error('Audio engine not initialized');
-    }
-    const track = this.session.tracks.find((t) => t.id === trackId);
-    if (!track) return;
 
-    track.mute = muted;
-    this._applyMixState();
+  setTrackMute(trackId: string, mute: boolean): void {
+    this.setTrackMix(trackId, { mute });
   }
-  
-  /**
-   * Set track solo — applies immediately to the gain graph without interrupting playback.
-   * When any track is soloed, all non-soloed tracks are silenced.
-   */
+
   setTrackSolo(trackId: string, solo: boolean): void {
-    if (!this.graph) {
-      throw new Error('Audio engine not initialized');
+    this.setTrackMix(trackId, { solo });
+  }
+
+  /** Push a mix change into the graph without disturbing scheduled sources. */
+  setTrackMix(trackId: string, { gain, pan, mute, solo }: Partial<TrackMix>): void {
+    if (!this.graph) throw new Error('Audio engine not initialized');
+    if ((gain !== undefined && !Number.isFinite(gain)) || (pan !== undefined && !Number.isFinite(pan))) {
+      throw new RangeError('Track gain and pan must be finite');
     }
-    const track = this.session.tracks.find((t) => t.id === trackId);
+    const track = this.session.tracks.find(candidate => candidate.id === trackId);
     if (!track) return;
-
-    track.solo = solo;
-    this._applyMixState();
+    track.gain = gain === undefined ? track.gain : clamp(gain, 0, 2);
+    track.pan = pan === undefined ? track.pan : clamp(pan, -1, 1);
+    track.mute = mute ?? track.mute;
+    track.solo = solo ?? track.solo;
+    this.graph.setTrackPan(trackId, track.pan);
+    this.publish(this.applyMixState());
   }
 
-  /**
-   * Recompute effective gain for every track based on mute/solo state and push
-   * to the audio graph. Called after any mute/solo change.
-   */
-  private _applyMixState(): void {
-    const hasSolo = this.session.tracks.some((t) => t.solo);
-    this.session.tracks.forEach((track) => {
-      const silenced = track.mute || (hasSolo && !track.solo);
-      this.graph!.setTrackGain(track.id, silenced ? 0 : track.gain);
-    });
-  }
-  
-  /**
-   * Set master gain
-   * @param gain - Gain value (0.0 to 2.0)
-   */
-  setMasterGain(gain: number): void {
-    if (!this.graph) {
-      throw new Error('Audio engine not initialized');
+  private applyMixState(): Pick<TransportSnapshot, 'masterGain' | 'sources'> {
+    const hasSolo = hasAnySoloTracks(this.session.tracks);
+    const sources = this.session.tracks.map(({ id, kind, gain, pan, mute, solo }) => Object.freeze({
+      id, kind: kind ?? 'audio', gain, pan, mute, solo,
+      audible: gain > 0 && !mute && (!hasSolo || solo),
+    }));
+    for (const source of sources) {
+      this.graph!.setTrackGain(source.id, source.audible ? source.gain : 0);
     }
-    
-    this.graph.setMasterGain(gain);
-    this.session.masterGain = clamp(gain, 0, 2);
+    return { masterGain: this.session.masterGain, sources: Object.freeze(sources) };
   }
-  
+
+  setMasterGain(gain: number): void {
+    if (!this.graph) throw new Error('Audio engine not initialized');
+    if (!Number.isFinite(gain)) throw new RangeError('Master gain must be finite');
+    this.session.masterGain = clamp(gain, 0, 2);
+    this.graph.setMasterGain(this.session.masterGain);
+    this.publish({ masterGain: this.session.masterGain });
+  }
+
   // ============================================
   // EVENTS
   // ============================================
@@ -572,6 +625,11 @@ export class AudioEngine {
   }
   
   private emitTime(time: number): void {
+    this.publish({ position: time });
+    this.emitTimeEvent(time);
+  }
+
+  private emitTimeEvent(time: number): void {
     this.events.emit(EngineEvent.Time, {
       currentTime: time,
     } as TimeEventPayload);
@@ -584,6 +642,7 @@ export class AudioEngine {
   }
   
   private emitError(message: string, error?: Error): void {
+    this.publish({ status: this._isPlaying ? 'playing' : 'error', error: message });
     this.events.emit(EngineEvent.Error, {
       message,
       error,

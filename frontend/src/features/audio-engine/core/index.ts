@@ -12,3 +12,5 @@ export { Scheduler } from './scheduler';
 
 export * from './types';
 export * from './utils';
+
+export * from './transport';

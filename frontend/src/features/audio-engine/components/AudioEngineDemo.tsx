@@ -6,7 +6,7 @@
 
 "use client";
 
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo, useSyncExternalStore } from "react";
 import { useParams } from "next/navigation";
 import {
   AudioEngine,
@@ -15,8 +15,7 @@ import {
   EngineEvent,
   AudioAsset,
   type ErrorEventPayload,
-  type StateEventPayload,
-  type TimeEventPayload,
+  emptyTransportSnapshot,
 } from "@/features/audio-engine/core";
 import { useObjectTreeStore } from "@/features/object-tree/store/object-tree-store";
 import { isAudioObject, type AudioObject } from "@/types";
@@ -28,6 +27,9 @@ import { AudioViewer } from "@/features/tracks/components/AudioViewer";
 import { AudioEngineProvider } from "@/features/audio-engine/context/AudioEngineContext";
 
 import { getTrackStructureKey, syncSessionWithAudioObjects } from "./studio-session";
+
+const subscribeWithoutEngine = () => () => {};
+const getEmptySnapshot = () => emptyTransportSnapshot;
 
 export function AudioEngineDemo() {
   const params = useParams();
@@ -46,8 +48,13 @@ function AudioEngineProject({ projectId }: { projectId: string | null }) {
   const [decodedDurations, setDecodedDurations] = useState<ReadonlyMap<string, number>>(() => new Map());
   const [storedSession, setSession] = useState<Session>({ tracks: [], masterGain: 1.0 });
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
+  const snapshot = useSyncExternalStore(
+    engine?.subscribe ?? subscribeWithoutEngine,
+    engine?.getSnapshot ?? getEmptySnapshot,
+    getEmptySnapshot,
+  );
+  const currentTime = snapshot.position;
+  const isPlaying = snapshot.status === "playing";
   const [isInitialized, setIsInitialized] = useState(false);
   const [loadingAssets, setLoadingAssets] = useState(false);
   const [loadingSession, setLoadingSession] = useState(true);
@@ -123,14 +130,6 @@ function AudioEngineProject({ projectId }: { projectId: string | null }) {
     // The effect owns the engine, including React's setup/cleanup replay.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setEngine(audioEngine);
-
-    audioEngine.on(EngineEvent.Time, (payload: TimeEventPayload) => {
-      setCurrentTime(payload.currentTime);
-    });
-
-    audioEngine.on(EngineEvent.State, (payload: StateEventPayload) => {
-      setIsPlaying(payload.isPlaying);
-    });
 
     audioEngine.on(EngineEvent.Error, (payload: ErrorEventPayload) => {
       setError(payload.message);
@@ -368,18 +367,7 @@ function AudioEngineProject({ projectId }: { projectId: string | null }) {
       if (!engine) return;
 
       if (isInitialized) {
-        if (updates.gain !== undefined) {
-          engine.setTrackGain(trackId, updates.gain);
-        }
-        if (updates.pan !== undefined) {
-          engine.setTrackPan(trackId, updates.pan);
-        }
-        if (updates.mute !== undefined) {
-          engine.setTrackMute(trackId, updates.mute);
-        }
-        if (updates.solo !== undefined) {
-          engine.setTrackSolo(trackId, updates.solo);
-        }
+        engine.setTrackMix(trackId, updates);
       }
 
       setSession((stored) => {

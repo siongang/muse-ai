@@ -66,6 +66,7 @@ export class EventEmitter {
    * Remove all listeners
    */
   clear(): void {
+    for (const handlers of this.listeners.values()) handlers.clear();
     this.listeners.clear();
   }
   

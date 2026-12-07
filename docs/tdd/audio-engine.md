@@ -56,6 +56,12 @@ In the studio engine, initialization and asset preparation share in-flight work.
 
 MUS-58 verifies these transitions with controlled resume, fetch and decode operations. MUS-60 owns live device and system interruption behavior across supported browsers.
 
+### Shared transport at rate 1
+
+MUS-17 implements `SharedTransport` on the studio's existing `AudioEngine`. A project owns the context and the engine. Views subscribe to an immutable snapshot of source seconds, duration, lifecycle status and effective track routing. They can subscribe or unsubscribe during playback without taking ownership of the engine. Snapshot reads are synchronous. Subscriber notifications coalesce in a microtask so seek and session replacement present settled state. Session replacement and disposal retain the cancellation behavior established in MUS-58.
+
+The prepared-source adapter lowers recordings, aligned stems, MIDI note spans and authored click timestamps to scheduled clips with stable source and clip IDs. It hands the engine decoded buffers with the session, so the scheduler uses the existing per-track gain nodes, clock and trim calculation. MIDI note spans arrive with their pedal-resolved sounding ends. The note renderer prepares a buffer before the session is installed. A seek into a held note enters the prepared buffer at the corresponding offset. Production instrument preparation and timestamped voice control remain part of MUS-59. This slice reports rate 1 and no loop. MUS-18, MUS-19, MUS-20 and MUS-33 own loop transitions, audition policy, rate changes and beat-following click.
+
 ### Instruments and slowdown
 
 The transport owns MIDI timestamps. An instrument adapter prepares its bank, accepts timestamped events, routes each part to the mixer, clears queued and active voices, and disposes resources. Preserve channel, controller and pedal semantics at the adapter edge. Apply CC64 sustain only where note data represents key release, so existing pedal-extended notes keep their timing. For seeking, restore program and controller state. A deliberate retrigger may approximate a held voice. Test its audible result before promising continuity.

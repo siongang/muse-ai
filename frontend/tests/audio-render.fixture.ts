@@ -1,6 +1,7 @@
 import { Clock } from '../src/features/audio-engine/core/clock';
 import { AudioGraph } from '../src/features/audio-engine/core/graph';
 import { Scheduler } from '../src/features/audio-engine/core/scheduler';
+export { runSharedTransportRenders } from './shared-transport.fixture';
 import type { Clip, Session } from '../src/features/audio-engine/core/types';
 
 /** Render the production graph/scheduler; no app route or physical audio device is involved. */
