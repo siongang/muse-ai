@@ -20,7 +20,7 @@ On an Apple M5 using one PyTorch CPU thread, median warm elapsed time on GuitarS
 
 ## Authored stress cases
 
-The reproducible fixtures include 24 eight-bar excerpts across steady pulse, swing, rubato, compound subdivision, pickup and sparse attacks, plus one 196-second rubato example. Peak versus constrained downbeat F1 on that long example was .188 versus .065. The final minute scored .247 versus .000. Neither decoder produced a correct four-bar window in the long example. With the small0 checkpoint, the combined model and decoder pass took 3.73 seconds on this fixture and the process peaked at 1.13 GiB.
+The reproducible fixtures include 24 eight-bar excerpts across steady pulse, swing, rubato, compound subdivision, pickup and sparse attacks, plus one 196-second rubato example. Peak versus constrained downbeat F1 on that long example was .188 versus .065. The final minute scored .247 versus .030. Neither decoder produced a correct four-bar window in the long example. With the small0 checkpoint, the combined model and decoder pass took 3.73 seconds on this fixture and the process peaked at 1.13 GiB.
 
 Keep both decoders as candidates. The constrained decoder recovered more four-bar windows across GuitarSet, while missing more first downbeats and giving worse downbeat F1 on solos. Broader authorized recordings, especially expressive piano, compound-meter performances and real tempo changes, are still needed. Compare alternate pulses and time musicians correcting four bars before using automatic bar snapping as a default.
 
