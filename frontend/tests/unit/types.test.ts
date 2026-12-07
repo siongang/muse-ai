@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
 /**
  * Type System Verification Tests
  * 
@@ -23,6 +25,7 @@ import {
   TrackDisplayConfig,
 } from '@/types';
 
+test('legacy types assertions', () => {
 console.log('🧪 Testing Phase 1: Type System & Domain Models\n');
 
 // Test 1: MusicalObject creation
@@ -182,6 +185,10 @@ console.log(`   - Track ID: ${trackConfig.trackId}`);
 console.log(`   - Volume: ${trackConfig.volume * 100}%`);
 console.log(`   - Selected: ${trackConfig.selected}`);
 
+assert.equal(isAudioObject(audioObject), true);
+assert.equal(isMidiObject(audioObject), false);
+assert.equal(isStemsObject(stemsObject), true);
+assert.ok(Object.values(ToolType).length > 0);
 console.log('\n🎉 All type tests passed!');
 console.log('\n📋 Phase 1 Summary:');
 console.log('   ✅ MusicalObject types (Audio, MIDI, Stems)');
@@ -190,3 +197,5 @@ console.log('   ✅ Tool interface with execution');
 console.log('   ✅ View modes and configurations');
 console.log('   ✅ Type guards and helper types');
 console.log('\n✨ Ready for Phase 2: API Client Layer\n');
+
+});

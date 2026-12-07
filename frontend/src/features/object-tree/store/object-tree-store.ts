@@ -222,7 +222,8 @@ export const useObjectTreeStore = create<ObjectTreeStore>()(
         if (!object) return;
         
         // Apply updates (except children array - we don't store that)
-        const { children, ...safeUpdates } = updates as Partial<MusicalObject> & { children?: MusicalObject[] };
+        const safeUpdates = { ...updates } as Partial<MusicalObject>;
+        delete safeUpdates.children;
         Object.assign(object, safeUpdates);
         object.updatedAt = new Date();
         state.isDirty = true;
