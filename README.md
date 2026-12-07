@@ -10,6 +10,7 @@ Follow [backend setup](backend/README.md) for FastAPI, Redis and the worker, the
 
 Start at [the documentation index](docs/README.md). Read [the build plan](docs/PLAN.md), [architecture](docs/ARCHITECTURE.md), [design](docs/DESIGN.md) and [development process](docs/DEV_PROCESS.md). [Linear projects and tickets](docs/planning/README.md) track the work. Read [the current change review](docs/CHANGE_REVIEW.md) before extending unmerged code.
 
+
 ## Model credits
 
-Existing providers use [Spotify Basic Pitch](https://github.com/spotify/basic-pitch) and [Demucs](https://github.com/facebookresearch/demucs). Held optional-provider experiments and their measured comparison are distinguished from registered capabilities in [capabilities](docs/CAPABILITIES.md) and [benchmark evidence](docs/PIANO_BENCHMARK.md).
+[Spotify Basic Pitch](https://github.com/spotify/basic-pitch) is the registered MIDI transcription provider. [Demucs](https://github.com/facebookresearch/demucs) (htdemucs) is the registered stem-separation provider. Piano trials also use [Transkun](https://github.com/Yujia-Yan/Transkun) (Yujia Yan and Zhiyao Duan, [ISMIR 2024](https://arxiv.org/abs/2404.09466)) and the ByteDance high-resolution piano model (Qiuqiang Kong, Bochen Li, Xuchen Song, Yuan Wan, and Yuxuan Wang, [arXiv:2010.01815](https://arxiv.org/abs/2010.01815); inference checkpoint from [piano_transcription_inference](https://github.com/qiuqiangkong/piano_transcription_inference)).
