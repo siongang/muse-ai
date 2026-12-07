@@ -18,7 +18,18 @@ cp -n .env.example .env
 
 Set `DATABASE_URL` in `.env` to your database. For local SQLite use `sqlite:///./test.db`. Use the same database, storage root, and Redis configuration for the API and worker. Keep the worker in the same directory for relative database and storage paths.
 
-From `backend/`, with the virtual environment active, start the API:
+From `backend/`, with the virtual environment active, migrate the database before starting the API or worker:
+
+```bash
+alembic -c ../alembic.ini upgrade head
+alembic -c ../alembic.ini current
+```
+
+`DATABASE_URL` in the shell takes precedence over `backend/.env`. Keep relative SQLite paths relative to `backend/` for all three processes, or use an absolute SQLite URL. Run the same migration command once per deployment before starting the updated API and workers.
+
+For an existing database, back up its database and media files and test the upgrade on a copy first. Alembic can adopt the artifact-first schema previously created on API startup, and databases already on a recorded revision can upgrade directly. If the retired `audio` table still holds rows, the upgrade stops and preserves them. Recover those recordings into the artifact-first schema on the copy and verify their files and references before retiring the legacy table. Restore the backup if you need to roll back a failed deployment.
+
+Start the API:
 
 ```bash
 uvicorn app.main:app --reload
@@ -39,4 +50,4 @@ celery -A app.celery_app worker --loglevel=info --pool=solo
 
 Use [Swagger UI](http://localhost:8000/api/docs) for live routes and schemas, or the [processing workflows](../docs/API.md) for the sequence of calls. The [health endpoint](http://localhost:8000/api/health) checks that the API responds.
 
-From the repository root, run the existing test suite with `backend/venv/bin/python -m pytest -q`.
+From the repository root, run `backend/venv/bin/python -m pytest -q`. The fast-test dependencies are in `backend/requirements-test.txt`. To run the same migration checks on PostgreSQL, set `MUSICAI_TEST_POSTGRES_URL` to a test database whose role can create and drop disposable schemas.

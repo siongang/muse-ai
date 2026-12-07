@@ -36,10 +36,10 @@ class Artifact(Base):
     __tablename__ = "artifacts"
 
     id = Column(GUID(), primary_key=True, default=uuid.uuid4)
-    type = Column(String, nullable=False)
-    project_id = Column(GUID(), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    type = Column(String, nullable=False, index=True)
+    project_id = Column(GUID(), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
     producing_job_id = Column(GUID(), ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True)
-    parent_artifact_id = Column(GUID(), nullable=True)
+    parent_artifact_id = Column(GUID(), nullable=True, index=True)
     storage_path = Column(Text, nullable=False)
     file_size_bytes = Column(Integer, nullable=True)
     artifact_metadata = Column("metadata", JSON, nullable=True, default=dict)

@@ -6,7 +6,7 @@ Reviewed 6 December 2026 against the uncommitted working tree. This is a risk re
 
 | Gap | Current evidence and remaining work | Ticket |
 |---|---|---|
-| Fresh database provisioning | Alembic assumes core tables. Startup create_all can mask it. Verify clean and populated PostgreSQL upgrades. | [MUS-8](https://linear.app/music-ai-platform/issue/MUS-8/bootstrap-and-upgrade-the-database-through-migrations) |
+| Database upgrade operations | Alembic provisions new databases and adopts artifact-first databases. Legacy databases with recordings in the retired audio table require a verified data migration. Test backup and restore on staging before deployment. | [MUS-8](https://linear.app/music-ai-platform/issue/MUS-8/bootstrap-and-upgrade-the-database-through-migrations) |
 | Submission parity and layering | HTTP validates a resolved provider but does not persist the default or reliably mark enqueue failure. Agent tools submit separately. Endpoints resolve providers directly. | [MUS-9](https://linear.app/music-ai-platform/issue/MUS-9/centralize-job-submission-across-http-and-agent-tools) |
 | Concurrent jobs and retry recovery | Succeeded guard exists. Atomic claims, fenced attempts and consistent artifact publication remain. Dispatcher catch-all handling swallows transient failures before Celery autoretry. | [MUS-10](https://linear.app/music-ai-platform/issue/MUS-10/claim-jobs-atomically-and-publish-one-result-per-execution) |
 | Original client migration | Alias and response-shape assumptions remain after partial endpoint updates. | [MUS-11](https://linear.app/music-ai-platform/issue/MUS-11/finish-artifact-first-migration-in-the-original-studio) |

@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 import io
-import os
 
+from alembic import command
+from alembic.config import Config
 import pytest
 from fastapi.testclient import TestClient
 
@@ -31,10 +32,7 @@ def app_client(tmp_path, monkeypatch):
     from app.core import constants as app_constants
     monkeypatch.setattr(app_constants, "STORAGE_ROOT", storage_root)
 
-    from app.db.base import Base
-    from app.models import AgentStep, Artifact, AudioSession, Job, Project, Session  # noqa: F401
-
-    Base.metadata.create_all(bind=engine)
+    command.upgrade(Config(str(Path(__file__).resolve().parents[2] / "alembic.ini")), "head")
 
     from app.tasks import job_tasks
     monkeypatch.setattr(job_tasks, "SessionLocal", TestingSessionLocal)
@@ -52,8 +50,6 @@ def app_client(tmp_path, monkeypatch):
     monkeypatch.setattr(midi_handler, "STORAGE_ROOT", storage_root)
 
     from app import main as app_main
-
-    monkeypatch.setattr(app_main, "engine", engine, raising=False)
 
     client = TestClient(app_main.app)
     try:

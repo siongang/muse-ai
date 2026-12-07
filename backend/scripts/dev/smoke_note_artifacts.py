@@ -33,8 +33,11 @@ def main():
      samples.append(struct.pack('<h',int(value*32767)))
     with wave.open(str(source),'wb') as stream:
      stream.setnchannels(1);stream.setsampwidth(2);stream.setframerate(rate);stream.writeframes(b''.join(samples))
+    from alembic import command
+    from alembic.config import Config
     from fastapi.testclient import TestClient
     from mido import MidiFile
+    command.upgrade(Config(str(Path(__file__).resolve().parents[3] / "alembic.ini")), "head")
     from app.main import app
     from app.tasks import job_tasks
     job_tasks.process_audio_job.delay=lambda job_id: None

@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from logging.config import fileConfig
-import os
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import create_engine, pool
 
 from app.db.base import Base
+from app.db.config import get_database_url
 from app.models import AgentStep, Artifact, AudioSession, Job, Project, Session  # noqa: F401
 
 config = context.config
@@ -17,42 +17,18 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
-def get_database_url() -> str:
-    return os.getenv("DATABASE_URL", config.get_main_option("sqlalchemy.url"))
-
-
-def run_migrations_offline() -> None:
-    url = get_database_url()
-    context.configure(
-        url=url,
-        target_metadata=target_metadata,
-        literal_binds=True,
-        dialect_opts={"paramstyle": "named"},
-        compare_type=True,
-    )
-
-    with context.begin_transaction():
+def run_migrations_online() -> None:
+    url = get_database_url(config.get_main_option("sqlalchemy.url"))
+    engine = create_engine(url, poolclass=pool.NullPool)
+    with engine.begin() as connection:
+        # Python 3.11's SQLite driver does not begin a transaction for DDL.
+        if connection.dialect.name == "sqlite":
+            connection.exec_driver_sql("BEGIN")
+        context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
         context.run_migrations()
 
 
-def run_migrations_online() -> None:
-    configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = get_database_url()
-
-    connectable = engine_from_config(
-        configuration,
-        prefix="sqlalchemy.",
-        poolclass=pool.NullPool,
-    )
-
-    with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
-
-        with context.begin_transaction():
-            context.run_migrations()
-
-
 if context.is_offline_mode():
-    run_migrations_offline()
+    raise RuntimeError("Run these migrations online so Alembic can inspect the existing schema.")
 else:
     run_migrations_online()
