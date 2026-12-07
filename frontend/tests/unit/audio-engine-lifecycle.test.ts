@@ -259,3 +259,92 @@ test('a failed decode reports the error and the same asset can be retried', asyn
   assert.deepEqual(f.errors, ['Failed to load asset audio']);
   assert.deepEqual(f.loaded, [4]);
 });
+
+test('track, note and rhythm views share immutable snapshots across a subscriber remount', async t => {
+  const f = fixture(t);
+  await f.engine.init();
+  const { tracks } = session;
+  const input: Session = {
+    masterGain: 1,
+    tracks: (['stem', 'midi', 'click'] as const).map(kind => ({
+      ...tracks[0], id: kind, kind,
+    })),
+  };
+  f.engine.loadPreparedSession({ session: input, buffers: new Map([[asset.id, buffer]]) });
+  const readTrackView = f.engine.getSnapshot;
+  const readNoteView = f.engine.getSnapshot;
+  const readRhythmView = f.engine.getSnapshot;
+  const before = readTrackView();
+  assert.equal(before.duration, 4);
+  assert.deepEqual(before.sources.map(source => source.kind), ['stem', 'midi', 'click']);
+  assert.ok(Object.isFrozen(before) && Object.isFrozen(before.sources) && Object.isFrozen(before.sources[0]));
+
+  f.context.state = 'suspended';
+  const updates: string[] = [];
+  const removeTrackView = f.engine.subscribe(() => updates.push(readTrackView().status));
+  const play = f.engine.play();
+  assert.equal(readNoteView().status, 'starting');
+  removeTrackView();
+  const removeRemountedView = f.engine.subscribe(() => updates.push(readRhythmView().status));
+  f.resume.resolve();
+  assert.ok(await play);
+  assert.deepEqual(updates, ['starting', 'playing']);
+  assert.equal(f.counts().contexts, 1);
+  assert.equal(f.counts().starts, 3);
+  assert.equal(f.fetchAudio.mock.callCount(), 0);
+
+  f.engine.setTrackMix('midi', { solo: true, pan: -.4 });
+  const mixed = readTrackView();
+  assert.equal(mixed.status, 'playing');
+  assert.deepEqual(mixed.sources.map(source => source.audible), [false, true, false]);
+  assert.equal(f.counts().starts, 3);
+  assert.equal(f.counts().stops, 0);
+  assert.equal(before.sources[1].pan, 0);
+  assert.equal(input.tracks[1].pan, 0);
+  removeRemountedView();
+
+  f.context.currentTime = .75;
+  f.engine.pause();
+  assert.equal(readNoteView().position, .75);
+  assert.equal(readRhythmView().status, 'paused');
+  f.engine.stop();
+  assert.equal(readRhythmView().position, 0);
+});
+
+test('disposing the transport clears snapshot listeners and fences a pending play during remount', async t => {
+  const f = fixture(t);
+  await f.engine.init();
+  f.engine.loadPreparedSession({ session, buffers: new Map([[asset.id, buffer]]) });
+  f.context.state = 'suspended';
+  const updates: string[] = [];
+  f.engine.subscribe(() => updates.push(f.engine.getSnapshot().status));
+  const play = f.engine.play();
+  f.engine.dispose();
+  f.engine.subscribe(() => updates.push('subscribed to the disposed transport'));
+  f.resume.resolve();
+  assert.equal(await play, false);
+  assert.deepEqual(updates, ['starting']);
+  assert.equal(f.engine.getSnapshot().status, 'disposed');
+  assert.equal(f.counts().starts, 0);
+  assert.equal(f.counts().closes, 1);
+  assert.equal(f.timers.size, 0);
+});
+
+test('a malformed prepared session leaves the current playing session intact', async t => {
+  const f = fixture(t);
+  await f.engine.init();
+  f.engine.loadPreparedSession({ session, buffers: new Map([[asset.id, buffer]]) });
+  assert.ok(await f.engine.play());
+  const before = f.engine.getSnapshot();
+
+  assert.throws(() => f.engine.loadPreparedSession({ session, buffers: new Map() }), /Missing prepared asset/);
+  const malformed = { ...session, tracks: session.tracks.map(track => ({
+    ...track, clips: track.clips.map(clip => ({ ...clip, start: NaN })),
+  })) };
+  assert.throws(() => f.engine.loadPreparedSession({ session: malformed, buffers: new Map([[asset.id, buffer]]) }),
+    /finite start/);
+  assert.throws(() => f.engine.seek(Infinity), /finite/);
+  assert.equal(f.engine.getSnapshot(), before);
+  assert.equal(f.counts().starts, 1);
+  assert.equal(f.counts().stops, 0);
+});

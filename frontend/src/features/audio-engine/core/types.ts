@@ -1,3 +1,5 @@
+import type { TransportSourceKind } from './transport';
+
 /**
  * Audio Engine Type Definitions
  * 
@@ -41,6 +43,7 @@ export interface Clip {
  */
 export interface Track {
   id: string;
+  kind?: TransportSourceKind;
   name?: string;
   clips: Clip[];
   gain: number;         // 0.0 to 2.0 (1.0 = unity)

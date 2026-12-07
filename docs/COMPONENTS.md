@@ -18,7 +18,7 @@ One mounted transport coordinates local audio, stems, notes and click. Source sw
 
 The original engine graph supplies mixing. The piano transport supplies useful note/pedal scheduling. Characterize both before consolidation. A layout or route panel change must not create a new clock. Hosted video has a separately advertised coarse timing mode, driven by its official player. Do not promise raw-audio access from a hosted embed.
 
-The [MUS-57 timing foundation](dev-journal/2026-12-06-audio-clock-foundation.md) implements fixed-epoch source/context conversion in the studio core at rate 1. Refills recover late audio at its current source offset; mute/solo affect gain rather than source progression. Authored unit and offline browser renders verify this subset. The studio and piano still have separate transports; shared MIDI, loops, lifecycle cancellation and device behavior are not established by these checks.
+The [MUS-57 timing foundation](dev-journal/2026-12-06-audio-clock-foundation.md) supplies fixed-epoch source/context conversion and mix continuity at rate 1. The [MUS-17 implementation](dev-journal/2026-12-06-shared-transport.md) adds a `SharedTransport` snapshot and subscription to the studio engine. The snapshot carries source IDs and mix, position, duration, lifecycle status and errors. The studio reads it from its existing project-owned engine. Prepared recording, stem, MIDI and click sources use the same graph and schedule. The implemented capability reports rate 1 and no armed loop. The linked loop, slowdown, instrument and audition tickets own their production commands and policies.
 
 ## Views and media boundary
 
