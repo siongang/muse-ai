@@ -49,6 +49,11 @@ export class AudioEngine {
   private buffers: Map<string, AudioBuffer> = new Map();
   private assetStatuses: Map<string, AssetStatus> = new Map();
   private initialized: boolean = false;
+  private disposed = false;
+  private initialization: Promise<void> | null = null;
+  private assetLoads = new Map<string, { controller: AbortController; result: Promise<number> }>();
+  private playbackGeneration = 0;
+  private pendingPlay: Promise<boolean> | null = null;
   
   // Playback state
   private _isPlaying: boolean = false;
@@ -66,60 +71,74 @@ export class AudioEngine {
    * Initialize the audio engine
    * Must be called from a user gesture (click, touch, etc.)
    */
-  async init(): Promise<void> {
-    if (this.initialized) {
-      return;
-    }
-    
+  init(): Promise<void> {
+    if (this.disposed) return Promise.reject(new Error('Audio engine disposed'));
+    if (this.initialized) return Promise.resolve();
+    this.initialization ??= this.initialize().finally(() => {
+      this.initialization = null;
+    });
+    return this.initialization;
+  }
+
+  private async initialize(): Promise<void> {
     try {
-      // Create AudioContext
-      this.ctx = new AudioContext();
-      
-      // Resume if suspended (browser autoplay policy)
-      if (this.ctx.state === 'suspended') {
-        await this.ctx.resume();
-      }
-      
-      // Create components
-      this.graph = new AudioGraph(this.ctx);
-      this.clock = new Clock(this.ctx);
-      this.scheduler = new Scheduler(
-        this.ctx,
-        this.graph,
-        this.clock,
-        this.session,
-        this.buffers
-      );
-      
+      const context = new AudioContext();
+      this.ctx = context;
+      if (context.state !== 'running') await context.resume();
+      if (this.disposed) throw new Error('Audio engine disposed');
+      if (context.state !== 'running') throw new Error('Audio context is not running');
+
+      this.graph = new AudioGraph(context);
+      this.clock = new Clock(context);
+      this.scheduler = new Scheduler(context, this.graph, this.clock, this.session, this.buffers);
+      context.addEventListener('statechange', this.handleContextState);
       this.initialized = true;
-      
-      console.log('Audio engine initialized');
     } catch (error) {
-      this.emitError('Failed to initialize audio engine', error as Error);
+      if (!this.disposed) {
+        this.releaseContext();
+        this.emitError('Failed to initialize audio engine', error as Error);
+      }
       throw error;
     }
   }
-  
-  /**
-   * Dispose of the audio engine
-   */
+
+  /** Disposal is terminal. Each new owner creates its own engine. */
   dispose(): void {
-    this.stop();
-    
-    if (this.graph) {
-      this.graph.dispose();
-    }
-    
-    if (this.ctx) {
-      this.ctx.close();
-    }
-    
+    if (this.disposed) return;
+    this.disposed = true;
     this.events.clear();
-    this.initialized = false;
-    
-    console.log('Audio engine disposed');
+    this.pause();
+    this.cancelAssetLoads();
+    this.releaseContext();
+    this.assets.clear();
+    this.buffers.clear();
+    this.assetStatuses.clear();
+    this.session = { tracks: [], masterGain: 1 };
+    this.currentTime = 0;
   }
-  
+
+  private releaseContext(): void {
+    const context = this.ctx;
+    this.ctx = null;
+    this.initialized = false;
+    this.scheduler?.stop();
+    this.graph?.dispose();
+    this.graph = null;
+    this.clock = null;
+    this.scheduler = null;
+    context?.removeEventListener('statechange', this.handleContextState);
+    if (context && context.state !== 'closed') {
+      void context.close().catch(error => console.error('Failed to close audio context', error));
+    }
+  }
+
+  private handleContextState = (): void => {
+    if (this.ctx?.state === 'running') return;
+    const wasPlaying = this._isPlaying;
+    this.pause();
+    if (wasPlaying) this.emitTime(this.currentTime);
+  };
+
   // ============================================
   // ASSET MANAGEMENT
   // ============================================
@@ -129,70 +148,71 @@ export class AudioEngine {
    * @param asset - Audio asset to add
    */
   addAsset(asset: AudioAsset): void {
-    this.assets.set(asset.id, asset);
-    this.assetStatuses.set(asset.id, AssetStatus.NotLoaded);
+    if (this.disposed) throw new Error('Audio engine disposed');
+    if (this.assets.get(asset.id)?.url === asset.url) return;
+    this.cancelAssetLoad(asset.id);
+    this.assets.set(asset.id, { ...asset });
+    this.buffers.delete(asset.id);
+    this.assetStatuses.delete(asset.id);
   }
-  
-  /**
-   * Preload an audio asset
-   * @param assetId - Asset ID to load
-   */
+
+  /** Concurrent callers receive the same decoded duration or failure. */
   async preloadAsset(assetId: string): Promise<number> {
-    if (!this.ctx) {
-      throw new Error('Audio engine not initialized');
-    }
-    
+    if (!this.initialized || !this.ctx) throw new Error('Audio engine not initialized');
     const asset = this.assets.get(assetId);
-    if (!asset) {
-      throw new Error(`Asset ${assetId} not found`);
-    }
-    
-    // Check if already loaded
-    if (this.buffers.has(assetId)) {
-      return this.buffers.get(assetId)!.duration;
-    }
-    
-    // Check if already loading
-    if (this.assetStatuses.get(assetId) === AssetStatus.Loading) {
-      return this.assets.get(assetId)?.duration ?? 0;
-    }
-    
+    if (!asset) throw new Error(`Asset ${assetId} not found`);
+
+    const buffer = this.buffers.get(assetId);
+    if (buffer) return buffer.duration;
+    const existing = this.assetLoads.get(assetId);
+    if (existing) return existing.result;
+
+    const controller = new AbortController();
     this.assetStatuses.set(assetId, AssetStatus.Loading);
-    
+    const result = this.loadAsset(asset, this.ctx, controller.signal).finally(() => {
+      if (this.assetLoads.get(assetId)?.controller === controller) this.assetLoads.delete(assetId);
+    });
+    this.assetLoads.set(assetId, { controller, result });
+    return result;
+  }
+
+  private async loadAsset(asset: AudioAsset, context: AudioContext, signal: AbortSignal): Promise<number> {
     try {
-      // Fetch audio file
-      const response = await fetch(asset.url);
-      if (!response.ok) {
-        throw new Error(`Failed to fetch audio: ${response.statusText}`);
-      }
-      
-      const arrayBuffer = await response.arrayBuffer();
-      
-      // Decode audio data
-      const audioBuffer = await this.ctx.decodeAudioData(arrayBuffer);
-      
-      // Store buffer
-      this.buffers.set(assetId, audioBuffer);
-      this.assetStatuses.set(assetId, AssetStatus.Loaded);
-      
-      // Update asset duration
-      asset.duration = audioBuffer.duration;
-      
-      // Emit event
+      const response = await fetch(asset.url, { signal });
+      signal.throwIfAborted();
+      if (!response.ok) throw new Error(`Failed to fetch audio: ${response.statusText}`);
+
+      const bytes = await response.arrayBuffer();
+      signal.throwIfAborted();
+      const buffer = await context.decodeAudioData(bytes);
+      signal.throwIfAborted();
+
+      this.buffers.set(asset.id, buffer);
+      this.assetStatuses.set(asset.id, AssetStatus.Loaded);
       this.events.emit(EngineEvent.AssetLoaded, {
-        assetId,
-        duration: audioBuffer.duration,
-      } as AssetLoadedEventPayload);
-      
-      console.log(`Loaded asset ${assetId}: ${audioBuffer.duration}s`);
-      return audioBuffer.duration;
+        assetId: asset.id, duration: buffer.duration,
+      } satisfies AssetLoadedEventPayload);
+      return buffer.duration;
     } catch (error) {
-      this.assetStatuses.set(assetId, AssetStatus.Error);
-      this.emitError(`Failed to load asset ${assetId}`, error as Error);
+      signal.throwIfAborted();
+      this.assetStatuses.set(asset.id, AssetStatus.Error);
+      this.emitError(`Failed to load asset ${asset.id}`, error as Error);
       throw error;
     }
   }
-  
+
+  private cancelAssetLoad(assetId: string): void {
+    const load = this.assetLoads.get(assetId);
+    if (!load) return;
+    this.assetLoads.delete(assetId);
+    this.assetStatuses.delete(assetId);
+    load.controller.abort();
+  }
+
+  private cancelAssetLoads(): void {
+    for (const id of this.assetLoads.keys()) this.cancelAssetLoad(id);
+  }
+
   /**
    * Get asset status
    * @param assetId - Asset ID
@@ -215,9 +235,14 @@ export class AudioEngine {
       throw new Error('Audio engine not initialized');
     }
     
-    // Stop current playback
-    if (this._isPlaying) {
-      this.stop();
+    this.stop();
+    this.cancelAssetLoads();
+    const assetIds = new Set(session.tracks.flatMap(track => track.clips.map(clip => clip.assetId)));
+    for (const id of this.assets.keys()) {
+      if (assetIds.has(id)) continue;
+      this.assets.delete(id);
+      this.buffers.delete(id);
+      this.assetStatuses.delete(id);
     }
     
     // Remove graph nodes for tracks that are no longer in the session
@@ -263,40 +288,54 @@ export class AudioEngine {
   /**
    * Start playback
    */
-  play(): void {
-    if (!this.ctx || !this.graph || !this.clock || !this.scheduler) {
-      throw new Error('Audio engine not initialized');
-    }
-    
-    if (this._isPlaying) {
-      return;
-    }
-    
-    // Resume AudioContext if needed
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
-    }
-    
-    // Start clock
-    this.clock.start(this.currentTime);
-    
-    // Start scheduler
-    this.scheduler.start(this.currentTime);
-    
-    // Update state
-    this._isPlaying = true;
-    this.emitState(true);
-    
-    // Start time updates
-    this.startTimeUpdates();
-    
-    console.log(`Playback started at ${this.currentTime}s`);
+  play(): Promise<boolean> {
+    if (this._isPlaying) return Promise.resolve(true);
+    if (this.pendingPlay) return this.pendingPlay;
+
+    const generation = ++this.playbackGeneration;
+    const attempt = this.startPlayback(generation).finally(() => {
+      if (this.pendingPlay === attempt) this.pendingPlay = null;
+    });
+    // A ready context can start synchronously and emit a State event.
+    if (generation === this.playbackGeneration) this.pendingPlay = attempt;
+    return attempt;
   }
-  
-  /**
-   * Pause playback
-   */
+
+  private async startPlayback(generation: number): Promise<boolean> {
+    try {
+      if (!this.initialized) await this.init();
+      if (generation !== this.playbackGeneration) return false;
+      const context = this.ctx!;
+      const clock = this.clock!;
+      const scheduler = this.scheduler!;
+      const missing = new Set(this.session.tracks.flatMap(track => track.clips
+        .filter(clip => !this.buffers.has(clip.assetId)).map(clip => clip.assetId)));
+      if (context.state !== 'running' || missing.size > 0) {
+        await Promise.all([
+          context.state === 'running' ? undefined : context.resume(),
+          ...Array.from(missing, id => this.preloadAsset(id)),
+        ]);
+      }
+      if (generation !== this.playbackGeneration) return false;
+      if (context.state !== 'running') throw new Error('Audio context is not running');
+
+      clock.start(this.currentTime);
+      scheduler.start(this.currentTime);
+      this._isPlaying = true;
+      this.startTimeUpdates();
+      this.emitState(true);
+      return true;
+    } catch (error) {
+      if (generation !== this.playbackGeneration) return false;
+      this.emitError('Playback failed to start', error as Error);
+      throw error;
+    }
+  }
+
+  /** Pause playback and invalidate pending play. */
   pause(): void {
+    this.playbackGeneration++;
+    this.pendingPlay = null;
     if (!this._isPlaying) {
       return;
     }
@@ -316,10 +355,8 @@ export class AudioEngine {
     
     // Update state
     this._isPlaying = false;
-    this.emitState(false);
-    
-    // Stop time updates
     this.stopTimeUpdates();
+    this.emitState(false);
     
     console.log(`Playback paused at ${this.currentTime}s`);
   }
@@ -328,14 +365,8 @@ export class AudioEngine {
    * Stop playback and reset to start
    */
   stop(): void {
-    if (!this.graph) {
-      return;
-    }
-    
-    // Pause first
-    if (this._isPlaying) {
-      this.pause();
-    }
+    this.pause();
+    if (!this.graph) return;
     
     // Reset to start
     this.currentTime = 0;
@@ -358,30 +389,24 @@ export class AudioEngine {
    * @param seconds - Time in seconds
    */
   seek(seconds: number): void {
-    if (!this.graph || !this.clock || !this.scheduler) {
-      throw new Error('Audio engine not initialized');
-    }
-    
+    if (this.disposed) throw new Error('Audio engine disposed');
     const wasPlaying = this._isPlaying;
     
-    // Stop current playback
-    if (wasPlaying) {
-      this.pause();
-    }
+    this.pause();
     
     // Update time
     this.currentTime = Math.max(0, seconds);
     
     // Reset clock and scheduler
-    this.clock.reset(this.currentTime);
-    this.scheduler.reset(this.currentTime);
+    this.clock?.reset(this.currentTime);
+    this.scheduler?.reset(this.currentTime);
     
     // Emit time update
     this.emitTime(this.currentTime);
     
     // Resume if was playing
     if (wasPlaying) {
-      this.play();
+      void this.play().catch(() => { /* The engine has emitted the error. */ });
     }
     
   }
@@ -510,7 +535,7 @@ export class AudioEngine {
    * @param handler - Event handler
    */
   on(event: EngineEvent, handler: EventHandler): void {
-    this.events.on(event, handler);
+    if (!this.disposed) this.events.on(event, handler);
   }
   
   /**

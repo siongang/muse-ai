@@ -50,7 +50,11 @@ Publish immutable snapshots with playback status, source position, range/rate, m
 | Change rate or loop | Re-anchor at the new transport boundary and cancel prior-generation scheduling. Pre-schedule loop wraps and test attacks at both edges. |
 | Dispose | Cancel timers, queued work and pending operations, detach listeners and close owned resources exactly once. Late completions cannot publish state or recreate output. |
 
-On load or resume failure publish a retryable error for the active session. Stale completions are ignored after cancellation. Treat disposal as terminal for that instance. Specify exact state transitions in MUS-58 tests with controllable resume/decode promises. Record device and system interruption behavior on the supported browser matrix through MUS-60.
+In the studio engine, initialization and asset preparation share in-flight work. Initialization failure releases the failed context so the next attempt can create another. A failed fetch or decode can be retried with the same asset identity. Session replacement aborts pending fetches and discards late decode results. It retains decoded buffers for asset IDs still referenced by the replacement, provided their URLs have not changed. A different URL invalidates the previous buffer and load.
+
+`play()` resolves to true when playback starts or is already running, resolves to false when the request is superseded, and rejects on failure. Pause and seek invalidate pending play independently of asset preparation. An observed non-running context pauses the transport and retains the position. A subsequent running notification leaves the transport paused until a new play request. Disposal closes the owned context, releases the graph and is terminal for that engine instance.
+
+MUS-58 verifies these transitions with controlled resume, fetch and decode operations. MUS-60 owns live device and system interruption behavior across supported browsers.
 
 ### Instruments and slowdown
 

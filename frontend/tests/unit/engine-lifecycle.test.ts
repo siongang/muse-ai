@@ -33,7 +33,7 @@ test('an engine resolving after project cleanup is disposed and cannot publish r
   old.resolve();
   await Promise.resolve();
   assert.deepEqual(oldCallbacks.events, []);
-  assert.equal(old.disposals(), 2);
+  assert.equal(old.disposals(), 1);
   assert.equal(old.emitter.listenerCount(EngineEvent.Time), 0);
 });
 

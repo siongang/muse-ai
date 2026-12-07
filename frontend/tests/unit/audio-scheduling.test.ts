@@ -162,7 +162,7 @@ test('stop cancels refill work and restart schedules one fresh run', t => {
 test('session solo policy and volume changes never reopen muted mixer paths', async t => {
   const gains: { gain: { value: number } }[] = [];
   const node = () => ({ connect() {}, disconnect() {} });
-  class Context {
+  class Context extends EventTarget {
     state = 'running';
     currentTime = 0;
     destination = node();

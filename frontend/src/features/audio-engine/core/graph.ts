@@ -154,6 +154,7 @@ export class AudioGraph {
     
     // Remove from active sources when it ends
     source.onended = () => {
+      source.disconnect();
       const sources = this.activeSources.get(trackId);
       if (sources) {
         const index = sources.findIndex((s) => s.source === source);
@@ -179,6 +180,8 @@ export class AudioGraph {
         } catch {
           // Source may have already stopped
         }
+        activeSource.source.onended = null;
+        activeSource.source.disconnect();
       });
       sources.length = 0;
     }
@@ -188,16 +191,7 @@ export class AudioGraph {
    * Stop all active sources
    */
   stopAllSources(): void {
-    this.activeSources.forEach((sources) => {
-      sources.forEach((activeSource) => {
-        try {
-          activeSource.source.stop();
-        } catch {
-          // Source may have already stopped
-        }
-      });
-      sources.length = 0;
-    });
+    for (const trackId of this.activeSources.keys()) this.stopTrackSources(trackId);
   }
   
   /**
