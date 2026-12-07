@@ -35,12 +35,12 @@ export interface ActiveSource {
  * AudioBufferSourceNode → TrackGainNode → TrackPanNode → MasterGainNode → destination
  */
 export class AudioGraph {
-  private ctx: AudioContext;
+  private ctx: BaseAudioContext;
   private masterGain: GainNode;
   private trackNodes: Map<string, TrackNodes>;
   private activeSources: Map<string, ActiveSource[]>;
   
-  constructor(ctx: AudioContext) {
+  constructor(ctx: BaseAudioContext) {
     this.ctx = ctx;
     this.trackNodes = new Map();
     this.activeSources = new Map();

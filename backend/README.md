@@ -37,6 +37,6 @@ celery -A app.celery_app worker --loglevel=info --pool=solo
 
 ## API and tests
 
-Use [Swagger UI](http://localhost:8000/api/docs) for live routes and schemas, or the [processing workflows](../docs/WORKFLOWS.md) for the sequence of calls. The [health endpoint](http://localhost:8000/api/health) checks that the API responds.
+Use [Swagger UI](http://localhost:8000/api/docs) for live routes and schemas, or the [processing workflows](../docs/API.md) for the sequence of calls. The [health endpoint](http://localhost:8000/api/health) checks that the API responds.
 
 From the repository root, run the existing test suite with `backend/venv/bin/python -m pytest -q`.

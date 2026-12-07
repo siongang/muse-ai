@@ -81,12 +81,23 @@ LLM agent tools (`backend/app/agent/tools/`) must:
 
 ## Current Priority
 
-Follow the [piano transcription execution plan](docs/PIANO_TRANSCRIPTION_PLAN.md).
-Prioritize the model comparison, the upload-to-artifact workflow, and synchronized piano
-playback. The first notation view shows pitches at the playhead. Full score engraving,
-Study mode analysis, live inputs, and mixed recordings follow the playback release.
+Follow the [component build plan](docs/PLAN.md) and the linked Linear issues.
+Build reusable playback, beat/rhythm, MIDI, video, phrase and analysis components inside
+the existing stems studio as a functional integration host. Read [design language](docs/DESIGN.md) before UI changes.
+The user rejected the current visual treatment, including the old palette/specimen pass and
+new piano card shell. Iterate one UI component family at a time under MUS-22 and MUS-48
+through MUS-54; compare concrete variants, refine user feedback and integrate small changes.
+Do not regenerate the whole platform per round. Palette, sizes, composition and Practice/Study
+presets remain open. Preserve shared transport and source identity across tools.
 
 ---
+
+## Workspace ownership
+
+Read the current execution order and worktree table in docs/PLAN.md before implementation.
+The original musicai checkout is the design workbench. Engine work belongs in its separate
+audio-engine worktree. Keep the verified local recovery snapshot intact; never publish the
+whole mixed snapshot or switch a dirty design checkout to start an engine ticket.
 
 ## Planning Before Coding
 

@@ -9,7 +9,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit --incremental false",
     "test:unit": "tsx --test tests/unit/*.test.ts",
-    "check": "npm run lint && npm run typecheck && npm run test:unit"
+    "check": "npm run lint && npm run typecheck && npm run test:unit",
+    "test:audio-render": "node tests/audio-render.mjs"
   },
   "dependencies": {
     "immer": "^11.1.3",
@@ -23,8 +24,10 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "esbuild": "0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.5.0",
+    "playwright-core": "1.62.1",
     "tailwindcss": "^4",
     "tsx": "4.23.15",
     "typescript": "^5"

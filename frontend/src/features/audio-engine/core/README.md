@@ -1,4 +1,13 @@
+> Existing studio implementation. The shared MIDI transport and instrument integration remain separate work; the checks below establish rate-1 audio behavior only.
+
 # Audio Engine
+
+## Timing regression checks
+
+Use Node 22 and run `npm ci` followed by `npm run check` from `frontend`.
+`npm run test:audio-render` additionally bundles the production clock, scheduler and graph into a headless Chromium page and checks actual OfflineAudioContext impulse positions at 44.1/48 kHz. The runner uses installed Google Chrome on macOS, `CHROME_EXECUTABLE` when specified, or Playwright's installed Chromium elsewhere (`npx playwright-core install chromium`). No app server or UI route is needed. To save evidence, pass a JSON destination after `--`.
+
+These checks cover rate-1 audio timing and mix policy. Offline rendering does not measure live scheduling, hardware latency or driver performance. [The foundation journal](../../../../../docs/dev-journal/2026-12-06-audio-clock-foundation.md) records scope and evidence. Current mute/solo keep sources advancing behind track gains; volume changes retain that policy. Shared MIDI, rate/loop consolidation and asynchronous lifecycle hardening remain planned.
 
 Professional browser-based audio playback engine built with Web Audio API.
 
