@@ -1,140 +1,17 @@
-# Agent Framework Documentation
+# Agent integration
 
-**Audience:** backend developers extending the agent layer  
-**Purpose:** explain how the agent integrates with the backend architecture  
-**Status:** aligned with the current provider/job/artifact architecture
+The conversational assistant orchestrates the same services used by normal UI actions. It explains saved evidence and requests background work. [API.md](API.md) owns the processing flow and [ARCHITECTURE.md](ARCHITECTURE.md) owns layer boundaries.
 
----
+## Existing components
 
-## Overview
+AgentExecutor runs the tool loop through ToolRegistry and LLMClient. SessionService retains conversation history and source/project context. The tools are separate_stems, convert_to_midi and get_job_status. Processing tools accept input_artifact_id and return job identity/status immediately. They must not call providers or model libraries.
 
-The agent layer is a thin orchestration layer on top of the regular backend.
+## Contract and current gaps
 
-It should:
+A tool schema must match execute arguments and the backend capability contract. Validate project scope, requested parameters and actual availability through services. The HTTP endpoint validates the effective provider, but does not persist the resolved default; provider pinning and enqueue-failure handling are held work. Agent tools create/enqueue separately. The central submission-service issue closes that gap. The conversion tool still describes CSV and inferred tempo although the working-tree result is versioned JSON and MIDI tempo is an export setting. Update those descriptions with the service integration.
 
-- interpret user requests
-- choose tools
-- create capability-backed jobs
-- check job status
-- explain results conservatively
+Unsupported capabilities return status unavailable. Explanations use native or documented heuristic confidence when present and disclose uncertainty. Missing confidence does not mean an inaccurate or accurate result. A future passage read service will accept the selected result revision and time range, return supporting note IDs/timestamps and enforce access. An LLM should not invent unavailable chord or beat analysis.
 
-It should not:
+## Validation
 
-- run ML inference directly
-- bypass the job system
-- invent confidence or analysis not supported by backend data
-
----
-
-## Position in the System
-
-```
-Chat API
-   │
-   ▼
-AgentExecutor
-   │
-   ├── SessionService
-   ├── ToolRegistry
-   └── LLMClient
-          │
-          ▼
-   Agent tools
-          │
-          ▼
-   Regular backend APIs / services / jobs
-```
-
-The agent is not a separate processing stack. It is a client of the backend architecture.
-
----
-
-## Core Components
-
-### `AgentExecutor`
-
-Location: `backend/app/agent/executor.py`
-
-Responsibilities:
-
-- run the conversational loop
-- supply tool schemas to the LLM
-- execute tool calls
-- preserve session history
-
-### `SessionService`
-
-Location: `backend/app/agent/session_service.py`
-
-Responsibilities:
-
-- manage conversation sessions
-- store step history
-- track primary source artifact context for the session
-- retain supporting metadata such as `project_id` and filename
-
-### `ToolRegistry`
-
-Location: `backend/app/agent/tools/registry.py`
-
-Responsibilities:
-
-- register tools
-- expose tool schemas
-- validate and execute tool calls
-
-### Agent Tools
-
-Current tools are job-backed wrappers around backend capabilities such as:
-
-- stem separation
-- MIDI transcription
-- job status lookup
-
-Tools should align with the same contracts as public backend APIs.
-
----
-
-## Rules for Agent Tools
-
-1. Tools must create or inspect jobs, not call providers directly.
-2. Tools must use backend services and public contracts.
-3. Tools must report unavailable capabilities honestly.
-4. Tools must not fabricate reliability information.
-5. Tools should prefer artifact-backed flows internally.
-
----
-
-## Artifact Context
-
-Chat sessions currently retain a primary source artifact reference for UX convenience.
-
-That context may include:
-
-- `artifact_id`
-- `project_id`
-- filename
-
-This exists to make conversational usage practical while keeping the agent aligned with the
-artifact-first backend contract.
-
----
-
-## Extending the Agent
-
-When adding a new tool:
-
-1. Confirm the backend capability exists
-2. Confirm the capability is job-backed
-3. Implement the tool using services and task enqueueing
-4. Return stable structured outputs
-5. Update this document only if the tool changes framework behavior
-
----
-
-## Operational Guidance
-
-- Prefer simplicity over clever prompting
-- Let the backend remain the source of truth
-- Treat the agent as orchestration, not business logic
-- If backend contracts change, update the agent layer promptly
+Verify tool schema versus signature, both successful and unavailable calls, artifact-backed inputs, scoped job lookups and output artifact IDs. Compare HTTP and agent behavior under changed defaults and a broker outage. A chat session holding a foreign artifact ID must not bypass authorization. Keep real inference outside the fast tool suite.

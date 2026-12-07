@@ -1,0 +1,1393 @@
+{
+  "version": 1,
+  "date": "2026-12-06",
+  "projects": [
+    {
+      "key": "foundation",
+      "name": "Reliable foundations and releases",
+      "outcome": "A new contributor can provision, check and safely run the platform. Jobs recover predictably and recordings survive redeployment.",
+      "doc": "DEV_PROCESS.md",
+      "linear": {
+        "id": "P-MUS-1",
+        "url": "https://linear.app/music-ai-platform/project/reliable-foundations-and-releases-bee7c2742566"
+      }
+    },
+    {
+      "key": "playback",
+      "name": "Shared playback components",
+      "outcome": "One tested transport drives stems, notes and rhythm while remaining independent of the final layout.",
+      "doc": "COMPONENTS.md",
+      "linear": {
+        "id": "P-MUS-2",
+        "url": "https://linear.app/music-ai-platform/project/shared-playback-components-a50388d4d427"
+      }
+    },
+    {
+      "key": "design",
+      "name": "Original studio design and component integration",
+      "outcome": "Extend the original compact stems workspace with reusable controls and docks, following the reference images.",
+      "doc": "DESIGN.md",
+      "linear": {
+        "id": "P-MUS-3",
+        "url": "https://linear.app/music-ai-platform/project/original-studio-design-and-component-integration-9da0886b9aec"
+      }
+    },
+    {
+      "key": "piano",
+      "name": "Piano transcription and note views",
+      "outcome": "A real recording produces versioned notes and MIDI that can be explored inside the original studio.",
+      "doc": "CAPABILITIES.md",
+      "linear": {
+        "id": "P-MUS-4",
+        "url": "https://linear.app/music-ai-platform/project/piano-transcription-and-note-views-f718acc7694a"
+      }
+    },
+    {
+      "key": "rhythm",
+      "name": "Beats, measures and smart metronome",
+      "outcome": "Musicians can correct a beat grid, loop bars and practice with an accurately following click.",
+      "doc": "research/practice-study/rhythm.md",
+      "linear": {
+        "id": "P-MUS-5",
+        "url": "https://linear.app/music-ai-platform/project/beats-measures-and-smart-metronome-c3b0a4d8ea1e"
+      }
+    },
+    {
+      "key": "practice",
+      "name": "Saved phrases and groove practice",
+      "outcome": "A musician can save a passage and backing mix, return to it, and reuse a recorded groove independently.",
+      "doc": "COMPONENTS.md",
+      "linear": {
+        "id": "P-MUS-6",
+        "url": "https://linear.app/music-ai-platform/project/saved-phrases-and-groove-practice-cbbccb07ccd3"
+      }
+    },
+    {
+      "key": "video",
+      "name": "Video and reference playback",
+      "outcome": "Uploaded video follows local playback. Hosted reference playback has explicitly tested capabilities.",
+      "doc": "research/practice-study/engine.md",
+      "linear": {
+        "id": "P-MUS-7",
+        "url": "https://linear.app/music-ai-platform/project/video-and-reference-playback-c744361b391c"
+      }
+    },
+    {
+      "key": "study",
+      "name": "Harmony and passage understanding",
+      "outcome": "A musician can inspect and audition evidence for a musical interpretation without losing their passage.",
+      "doc": "COMPONENTS.md",
+      "linear": {
+        "id": "P-MUS-8",
+        "url": "https://linear.app/music-ai-platform/project/harmony-and-passage-understanding-d56e5f6bc73e"
+      }
+    }
+  ],
+  "issues": [
+    {
+      "key": "F01",
+      "project": "foundation",
+      "title": "Split the current working tree into reviewable changes",
+      "phase": "First",
+      "dependencies": [],
+      "layer": "Repository",
+      "problem": "The current changes mix model experiments, result contracts, UI, dependency updates and comment removal.",
+      "scope": "Use docs/CHANGE_REVIEW.md to assign every changed path or hunk to a ticket. Preserve working files and propose a sequence of independently runnable PRs. Do not bulk reset the tree.",
+      "acceptance": [
+        "Inventory includes tracked and untracked files",
+        "Each proposed PR has one behavior and validation",
+        "Comment-only cleanup and framework upgrades are separated",
+        "No existing work is lost"
+      ],
+      "validation": "Compare the manifest against git diff and untracked paths. Run the relevant baseline on each proposed split.",
+      "paths": [
+        "docs/CHANGE_REVIEW.md"
+      ],
+      "state": "Todo",
+      "priority": 2,
+      "linear": {
+        "id": "MUS-5",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+      }
+    },
+    {
+      "key": "F02",
+      "project": "foundation",
+      "title": "Fix frontend lint and provide one reproducible check command",
+      "phase": "First",
+      "dependencies": [
+        "F01"
+      ],
+      "layer": "Frontend tooling",
+      "problem": "Lint currently reports 10 errors and 27 warnings, and unit tests have no package script.",
+      "scope": "Fix typed API return and React lifecycle findings. Add documented typecheck and unit-test commands using a pinned compatible runner. Keep existing meaningful tests.",
+      "acceptance": [
+        "Lint exits successfully",
+        "Typecheck and unit tests run from a fresh install",
+        "No blanket rule disabling",
+        "Actual API boundary and pedal tests execute"
+      ],
+      "validation": "Run lint, typecheck and unit commands. Record existing test shortcomings rather than turning smoke scripts into passing assertions.",
+      "paths": [
+        "frontend/package.json",
+        "frontend/eslint.config.mjs",
+        "frontend/src/features/audio-engine/hooks/useAudioEngine.ts",
+        "frontend/tests/unit"
+      ],
+      "state": "Backlog",
+      "priority": 2,
+      "linear": {
+        "id": "MUS-6",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-6/fix-frontend-lint-and-provide-one-reproducible-check-command"
+      }
+    },
+    {
+      "key": "F03",
+      "project": "foundation",
+      "title": "Enforce meaningful checks in pull requests",
+      "phase": "First",
+      "dependencies": [
+        "F02"
+      ],
+      "layer": "CI",
+      "problem": "The repository has no checked-in GitHub Actions workflow.",
+      "scope": "Add frontend checks, production build, backend fast suite and a provider-import boundary check. Keep real ML inference separate.",
+      "acceptance": [
+        "Fresh CI install is reproducible",
+        "An out-of-provider ML import fails",
+        "A failing check blocks the documented merge workflow",
+        "PR template requests acceptance evidence and UI images"
+      ],
+      "validation": "Exercise a temporary intentional failure and restore it. Verify all jobs on a PR.",
+      "paths": [
+        "docs/DEV_PROCESS.md",
+        "backend/tests",
+        "frontend/package.json"
+      ],
+      "state": "Backlog",
+      "priority": 2,
+      "linear": {
+        "id": "MUS-7",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-7/enforce-meaningful-checks-in-pull-requests"
+      }
+    },
+    {
+      "key": "F04",
+      "project": "foundation",
+      "title": "Bootstrap and upgrade the database through migrations",
+      "phase": "First",
+      "dependencies": [
+        "F01"
+      ],
+      "layer": "Database",
+      "problem": "Alembic begins with artifacts and assumes projects and jobs already exist. Startup create_all masks this.",
+      "scope": "Establish a safe baseline and an existing-database upgrade path. Restrict startup schema creation to explicit development use.",
+      "acceptance": [
+        "Fresh PostgreSQL has every required table",
+        "Existing fixture data survives upgrade",
+        "Second upgrade is a no-op",
+        "Deployment runs migration explicitly"
+      ],
+      "validation": "Test empty and populated databases in disposable SQLite and PostgreSQL environments.",
+      "paths": [
+        "alembic",
+        "backend/app/main.py",
+        "backend/app/db"
+      ],
+      "state": "Backlog",
+      "priority": 2,
+      "linear": {
+        "id": "MUS-8",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-8/bootstrap-and-upgrade-the-database-through-migrations"
+      }
+    },
+    {
+      "key": "F05",
+      "project": "foundation",
+      "title": "Centralize job submission across HTTP and agent tools",
+      "phase": "First",
+      "dependencies": [
+        "F01"
+      ],
+      "layer": "API, services, registry metadata",
+      "problem": "HTTP pins the provider and handles enqueue failures while agent tools bypass those policies. Endpoints import the provider registry.",
+      "scope": "Add a single submission service for project-scoped input checks, capability params, effective provider metadata and recoverable enqueue. Expose lightweight availability metadata without service imports of provider implementations.",
+      "acceptance": [
+        "HTTP and agent persist the same effective provider",
+        "Unavailable providers fail consistently before inference",
+        "Broker failure leaves an actionable state",
+        "Cross-project inputs are rejected",
+        "Model loading remains inside providers"
+      ],
+      "validation": "Change the default after enqueue, simulate Redis failure and submit through both callers.",
+      "paths": [
+        "backend/app/api/endpoints/project_jobs.py",
+        "backend/app/services/job_service.py",
+        "backend/app/agent/tools",
+        "backend/app/providers/registry.py"
+      ],
+      "state": "Backlog",
+      "priority": 2,
+      "linear": {
+        "id": "MUS-9",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-9/centralize-job-submission-across-http-and-agent-tools"
+      }
+    },
+    {
+      "key": "F06",
+      "project": "foundation",
+      "title": "Claim jobs atomically and publish one result per execution",
+      "phase": "First",
+      "dependencies": [
+        "F04",
+        "F05"
+      ],
+      "layer": "Worker, database, artifacts",
+      "problem": "A succeeded guard cannot stop two workers that start concurrently. Files can be overwritten in a shared job directory.",
+      "scope": "Implement an atomic claim, attempt identity and stale-worker fencing. Publish required artifact rows and success consistently using attempt scratch paths. Define retry eligibility.",
+      "acceptance": [
+        "Concurrent deliveries execute at most one active attempt",
+        "A stale worker cannot replace a newer result",
+        "Partial publication is not exposed as success",
+        "A restart after publication returns existing artifact IDs"
+      ],
+      "validation": "Use two database sessions, duplicate Celery delivery, a mid-inference kill and a post-publication restart.",
+      "paths": [
+        "backend/app/jobs/dispatcher.py",
+        "backend/app/jobs/handlers",
+        "backend/app/tasks/job_tasks.py",
+        "backend/app/artifacts/service.py"
+      ],
+      "state": "Backlog",
+      "priority": 2,
+      "linear": {
+        "id": "MUS-10",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-10/claim-jobs-atomically-and-publish-one-result-per-execution"
+      }
+    },
+    {
+      "key": "F07",
+      "project": "foundation",
+      "title": "Finish artifact-first migration in the original studio",
+      "phase": "First",
+      "dependencies": [
+        "F01"
+      ],
+      "layer": "Frontend API adapter",
+      "problem": "Upload now aliases artifact_id to audio_id, list still calls a legacy route and metadata is cast into an old shape.",
+      "scope": "Migrate source listing, metadata, waveform and downloads together behind one adapter. Keep legacy object/session conversion at this boundary.",
+      "acceptance": [
+        "Studio uploads and lists a canonical source",
+        "Reload resolves artifact metadata correctly",
+        "Waveforms and downloads use scoped artifacts",
+        "No new raw file paths or audio_id aliases enter component contracts"
+      ],
+      "validation": "Exercise create, upload, list, reopen, waveform and download against the current API, including a failed request.",
+      "paths": [
+        "frontend/src/api-client/endpoints/audio.ts",
+        "frontend/src/api-client/types.ts",
+        "frontend/src/features/audio-upload",
+        "frontend/src/adapters"
+      ],
+      "state": "Backlog",
+      "priority": 2,
+      "linear": {
+        "id": "MUS-11",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-11/finish-artifact-first-migration-in-the-original-studio"
+      }
+    },
+    {
+      "key": "F08",
+      "project": "foundation",
+      "title": "Deploy restricted staging with durable media and backups",
+      "phase": "Next",
+      "dependencies": [
+        "F03",
+        "F04",
+        "F06",
+        "F07"
+      ],
+      "layer": "Operations",
+      "problem": "Local directories and permissive defaults have no proven deployment or restore procedure.",
+      "scope": "Run Next.js, FastAPI and worker separately with PostgreSQL, Redis and durable shared media. Configure origins and environment validation.",
+      "acceptance": [
+        "One real upload reaches readable notes and stems",
+        "Media still opens after redeploy",
+        "Restore recovers a saved recording",
+        "Range requests support seeking",
+        "Staging access is restricted"
+      ],
+      "validation": "Execute deployment and restore on disposable staging and record model memory, queue delay and inference duration.",
+      "paths": [
+        "backend/README.md",
+        "frontend/README.md",
+        "backend/app/core/constants.py"
+      ],
+      "state": "Backlog",
+      "priority": 3,
+      "linear": {
+        "id": "MUS-12",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-12/deploy-restricted-staging-with-durable-media-and-backups"
+      }
+    },
+    {
+      "key": "F09",
+      "project": "foundation",
+      "title": "Authorize project, job and artifact access before public uploads",
+      "phase": "Later",
+      "dependencies": [
+        "F08"
+      ],
+      "layer": "API, services, identity",
+      "problem": "Projects have no per-user access checks and a raw storage-relative download route remains.",
+      "scope": "Add user ownership at every access path, including agent context, waveform and downloads. Disable or authorize legacy file access.",
+      "acceptance": [
+        "A second user cannot list, process or download another user’s data",
+        "Indirect artifact references are checked",
+        "Local/restricted deployment behavior is explicit"
+      ],
+      "validation": "Use two authenticated users across all project-scoped and legacy paths.",
+      "paths": [
+        "backend/app/api",
+        "backend/app/services",
+        "backend/app/agent"
+      ],
+      "state": "Backlog",
+      "priority": 4,
+      "linear": {
+        "id": "MUS-13",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-13/authorize-project-job-and-artifact-access-before-public-uploads"
+      }
+    },
+    {
+      "key": "F10",
+      "project": "foundation",
+      "title": "Bound upload and job resource consumption",
+      "phase": "Later",
+      "dependencies": [
+        "F08"
+      ],
+      "layer": "API, workers",
+      "problem": "File size alone does not bound decoded duration, conversion time or concurrent inference.",
+      "scope": "Enforce decoded duration, conversion timeout, queue/concurrency limits and clear recoverable errors. Move conversion off request path if measurements require it.",
+      "acceptance": [
+        "Oversized and corrupt media release resources",
+        "Long conversion cannot block indefinitely",
+        "One user cannot monopolize the queue",
+        "Supported limits are visible before upload"
+      ],
+      "validation": "Test malformed files, duration bombs, timeout and saturated workers.",
+      "paths": [
+        "backend/app/api/endpoints/project_artifacts.py",
+        "backend/app/audio_engine/converter/audio_converter.py"
+      ],
+      "state": "Backlog",
+      "priority": 4,
+      "linear": {
+        "id": "MUS-14",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-14/bound-upload-and-job-resource-consumption"
+      }
+    },
+    {
+      "key": "F11",
+      "project": "foundation",
+      "title": "Add job observability and artifact retention",
+      "phase": "Later",
+      "dependencies": [
+        "F08"
+      ],
+      "layer": "Operations, services",
+      "problem": "Failures lack a complete correlation trail and artifacts accumulate indefinitely.",
+      "scope": "Add job/attempt correlation, queue-age and failure metrics, safe user-facing errors, retention/deletion and orphan cleanup. Protect media used by saved phrases and grooves.",
+      "acceptance": [
+        "Each job can be traced from submission to publication",
+        "Internal paths stay out of user errors",
+        "Deleting a song handles dependent saved content explicitly",
+        "Cleanup dry-run identifies orphaned files"
+      ],
+      "validation": "Run failed jobs, inspect metrics and test deletion of shared references and active attempts.",
+      "paths": [
+        "backend/app/tasks",
+        "backend/app/artifacts",
+        "backend/app/storage"
+      ],
+      "state": "Backlog",
+      "priority": 4,
+      "linear": {
+        "id": "MUS-15",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-15/add-job-observability-and-artifact-retention"
+      }
+    },
+    {
+      "key": "P01",
+      "project": "playback",
+      "title": "Characterize the existing studio and piano players",
+      "phase": "First",
+      "dependencies": [
+        "F01"
+      ],
+      "layer": "Audio engine",
+      "problem": "Two players have different clocks, looping and source-switch behavior.",
+      "scope": "Run the same fixture commands against both and preserve evidence before consolidation.",
+      "acceptance": [
+        "Cover play, pause, seek, source change and disposal",
+        "Seek into a sustained note reconstructs state",
+        "100-wrap output records missing and doubled attacks",
+        "Document gaps without approving the newer page design"
+      ],
+      "validation": "Use authored MIDI, pedal, impulse audio and two aligned stems. Capture actual audio where possible.",
+      "paths": [
+        "frontend/src/features/audio-engine/core",
+        "frontend/src/features/piano/transport.ts"
+      ],
+      "state": "Backlog",
+      "priority": 2,
+      "linear": {
+        "id": "MUS-16",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-16/characterize-the-existing-studio-and-piano-players"
+      }
+    },
+    {
+      "key": "P02",
+      "project": "playback",
+      "title": "Define and adapt the shared transport interface",
+      "phase": "First",
+      "dependencies": [
+        "P01"
+      ],
+      "layer": "Audio core, frontend adapters",
+      "problem": "Components currently depend on different players and session structures.",
+      "scope": "Implement the interface in docs/COMPONENTS.md around existing engines. Share source position, rate, loop, lifecycle and errors.",
+      "acceptance": [
+        "Track, note and rhythm fixtures consume one interface",
+        "Layout changes do not recreate the engine",
+        "Dispose cancels callbacks and releases nodes",
+        "Network/API types stay outside the core"
+      ],
+      "validation": "Run contract fixtures through both adapters. Unmount and remount while play is pending.",
+      "paths": [
+        "frontend/src/features/audio-engine/core",
+        "frontend/src/features/piano/transport.ts"
+      ],
+      "state": "Backlog",
+      "priority": 2,
+      "linear": {
+        "id": "MUS-17",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-17/define-and-adapt-the-shared-transport-interface"
+      }
+    },
+    {
+      "key": "P03",
+      "project": "playback",
+      "title": "Schedule seamless local loops and discontinuities",
+      "phase": "Next",
+      "dependencies": [
+        "P02"
+      ],
+      "layer": "Audio scheduler",
+      "problem": "Recording loops currently wrap in requestAnimationFrame, which can be delayed by rendering.",
+      "scope": "Schedule local source segments and note reconstruction ahead across half-open boundaries. Invalidate old generations on seek and rate changes.",
+      "acceptance": [
+        "No accumulated error over 100 wraps",
+        "No doubled boundary onset",
+        "Seeking during pending play does not resume stale work",
+        "Pause stops queued sound cleanly"
+      ],
+      "validation": "Compare impulse positions under a 150 ms main-thread stall at 0.5x, 0.75x and 1x.",
+      "paths": [
+        "frontend/src/features/audio-engine/core/scheduler.ts",
+        "frontend/src/features/piano/transport.ts"
+      ],
+      "state": "Backlog",
+      "priority": 3,
+      "linear": {
+        "id": "MUS-18",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-18/schedule-seamless-local-loops-and-discontinuities"
+      }
+    },
+    {
+      "key": "P04",
+      "project": "playback",
+      "title": "Share stem mixing and explicit source audition",
+      "phase": "Next",
+      "dependencies": [
+        "P02",
+        "F07"
+      ],
+      "layer": "Audio graph",
+      "problem": "Original, stems and synthesized notes need consistent mute, solo and audition behavior.",
+      "scope": "Reuse gain/pan graph with a defined original-versus-stems policy, ramped gains and explicit temporary MIDI audition.",
+      "acceptance": [
+        "Switching sources preserves position",
+        "Original is not doubled with stems by accident",
+        "Mute and solo combinations are deterministic",
+        "Closing an audition restores the prior mix"
+      ],
+      "validation": "Use aligned impulses and a real mix. Verify peak levels and source disposal.",
+      "paths": [
+        "frontend/src/features/audio-engine/core/graph.ts",
+        "frontend/src/features/tracks"
+      ],
+      "state": "Backlog",
+      "priority": 3,
+      "linear": {
+        "id": "MUS-19",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-19/share-stem-mixing-and-explicit-source-audition"
+      }
+    },
+    {
+      "key": "P05",
+      "project": "playback",
+      "title": "Evaluate pitch-preserving slowdown and latency compensation",
+      "phase": "Next",
+      "dependencies": [
+        "P03",
+        "P04"
+      ],
+      "layer": "Audio DSP",
+      "problem": "Changing playback rate alone changes pitch. Parallel processing can misalign stems and click.",
+      "scope": "Compare suitable stretch implementations and cached renders on drums, vocals and piano. Select one measured path and document license and latency.",
+      "acceptance": [
+        "Speed and semitone shift are independent",
+        "Transients and stereo alignment are acceptable at supported rates",
+        "Startup delay is compensated",
+        "Unsupported devices have a clear fallback"
+      ],
+      "validation": "Blind listening plus impulse alignment and seek recovery on named Chrome and Safari baselines.",
+      "paths": [
+        "frontend/src/features/audio-engine/core",
+        "docs/research/practice-study/engine.md"
+      ],
+      "state": "Backlog",
+      "priority": 3,
+      "linear": {
+        "id": "MUS-20",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-20/evaluate-pitch-preserving-slowdown-and-latency-compensation"
+      }
+    },
+    {
+      "key": "P06",
+      "project": "playback",
+      "title": "Bound media memory and render only visible timeline data",
+      "phase": "Later",
+      "dependencies": [
+        "P03",
+        "P04"
+      ],
+      "layer": "Audio cache, rendering",
+      "problem": "Full-file decoded stems can exceed hundreds of MB and dense views redraw unnecessary data.",
+      "scope": "Profile current path, then add bounded caching, peak levels and visible-range note/track rendering where measurements justify them.",
+      "acceptance": [
+        "Five-minute multistem fixture reports peak and retained memory",
+        "Cache plateaus through repeated seeks",
+        "No missing scheduled event during zoom",
+        "Disposed sessions release resources"
+      ],
+      "validation": "Record p50/p95 responsiveness, paint intervals and underruns on a named laptop and lower-memory device.",
+      "paths": [
+        "frontend/src/features/audio-engine/core/engine.ts",
+        "frontend/src/features/views/waveform",
+        "frontend/src/features/piano/visuals.tsx"
+      ],
+      "state": "Backlog",
+      "priority": 4,
+      "linear": {
+        "id": "MUS-21",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-21/bound-media-memory-and-render-only-visible-timeline-data"
+      }
+    },
+    {
+      "key": "D01",
+      "project": "design",
+      "title": "Extract original studio tokens and reference component specimens",
+      "phase": "First",
+      "dependencies": [],
+      "layer": "Frontend design",
+      "problem": "The new piano page diverges from the preferred original stems view.",
+      "scope": "Implement reusable surfaces and controls using docs/DESIGN.md and the original TrackHeader/AudioViewer as baseline. Include all five source references.",
+      "acceptance": [
+        "Compact aligned rows and fixed headers are retained",
+        "Shared buttons, numeric fields, toggles and focus styles are demonstrated",
+        "Normal, hover, selected, disabled and error states are visible",
+        "No large title/card shell is carried over by default"
+      ],
+      "validation": "Capture a side-by-side component specimen with the committed studio and reference PNGs at desktop and narrow widths.",
+      "paths": [
+        "frontend/src/features/tracks/components/constants.ts",
+        "frontend/src/features/tracks/components/TrackHeader.tsx",
+        "frontend/src/features/transport/components/TransportBar.tsx",
+        "docs/DESIGN.md"
+      ],
+      "state": "Todo",
+      "priority": 2,
+      "linear": {
+        "id": "MUS-22",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-22/extract-original-studio-tokens-and-reference-component-specimens"
+      }
+    },
+    {
+      "key": "D02",
+      "project": "design",
+      "title": "Add optional video and detail docks to the original stems workspace",
+      "phase": "Next",
+      "dependencies": [
+        "D01",
+        "P02"
+      ],
+      "layer": "Frontend composition",
+      "problem": "Notes and video need to coexist with tracks without locking a final page design.",
+      "scope": "Add resizable/collapsible panel slots. Prototype side and stacked video arrangements using the same mounted components.",
+      "acceptance": [
+        "Track headers and waveform lanes stay aligned",
+        "Opening a dock preserves clock, mix and loop",
+        "Hidden panels do not mute sources",
+        "Keyboard users can resize and close panels"
+      ],
+      "validation": "Use recorded media and notes, resize while playing and compare two arrangements with musicians.",
+      "paths": [
+        "frontend/src/features/tracks/components/AudioViewer.tsx",
+        "frontend/src/features/piano/visuals.tsx"
+      ],
+      "state": "Backlog",
+      "priority": 3,
+      "linear": {
+        "id": "MUS-23",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-23/add-optional-video-and-detail-docks-to-the-original-stems-workspace"
+      }
+    },
+    {
+      "key": "D03",
+      "project": "design",
+      "title": "Separate selection, loop, viewport and audible source state",
+      "phase": "Next",
+      "dependencies": [
+        "P02",
+        "D01"
+      ],
+      "layer": "Frontend state",
+      "problem": "The piano page auto-enables loops from selection and uses Study to change zoom.",
+      "scope": "Expose independent selection and armed loop, explicit follow-playhead and audition actions with accessible numeric range fields.",
+      "acceptance": [
+        "Selecting a chord leaves the current loop intact",
+        "Zoom never changes playback",
+        "Every pointer action has a keyboard equivalent",
+        "State survives panel switches"
+      ],
+      "validation": "Exercise selection while looping, keyboard range edits and pointer cancel.",
+      "paths": [
+        "frontend/src/features/piano/workspace.tsx",
+        "frontend/src/features/views/waveform"
+      ],
+      "state": "Backlog",
+      "priority": 3,
+      "linear": {
+        "id": "MUS-24",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-24/separate-selection-loop-viewport-and-audible-source-state"
+      }
+    },
+    {
+      "key": "D04",
+      "project": "design",
+      "title": "Validate component arrangements before choosing navigation",
+      "phase": "Later",
+      "dependencies": [
+        "D02",
+        "D03"
+      ],
+      "layer": "UX research",
+      "problem": "Practice/Study tabs and exact dock positions remain undecided.",
+      "scope": "Compare one studio with detail actions against optional presets using working components and the same five tasks.",
+      "acceptance": [
+        "Five musicians attempt watch, loop, mute, inspect and return",
+        "Record lost loops, source mistakes and help requests",
+        "Publish an evidence-backed layout decision",
+        "No new model work is bundled into UI validation"
+      ],
+      "validation": "Counterbalance prototype order and retain task observations plus desktop/narrow images.",
+      "paths": [
+        "docs/DESIGN.md",
+        "docs/COMPONENTS.md"
+      ],
+      "state": "Backlog",
+      "priority": 4,
+      "linear": {
+        "id": "MUS-25",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-25/validate-component-arrangements-before-choosing-navigation"
+      }
+    },
+    {
+      "key": "M01",
+      "project": "piano",
+      "title": "Land versioned note artifacts and provenance independently of UI",
+      "phase": "First",
+      "dependencies": [
+        "F01"
+      ],
+      "layer": "Capability, handler, artifacts",
+      "problem": "The working tree contains useful JSON-note and pedal changes mixed with a new page.",
+      "scope": "Finish the schema v1 contract and publish readable MIDI plus JSON, including empty output, with lineage and actual model metadata.",
+      "acceptance": [
+        "Zero notes is success with two readable artifacts",
+        "Times are finite and intervals valid",
+        "Ends declare key_release, pedal_extended or unknown",
+        "Reruns retain prior artifacts"
+      ],
+      "validation": "Run handler integration with empty and invalid provider outputs plus one separate real-model smoke.",
+      "paths": [
+        "backend/app/capabilities/midi.py",
+        "backend/app/jobs/handlers/midi_transcription.py",
+        "backend/tests/integration/test_artifact_job_flow.py"
+      ],
+      "state": "Backlog",
+      "priority": 2,
+      "linear": {
+        "id": "MUS-26",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-26/land-versioned-note-artifacts-and-provenance-independently-of-ui"
+      }
+    },
+    {
+      "key": "M02",
+      "project": "piano",
+      "title": "Review and isolate optional piano providers and benchmarks",
+      "phase": "First",
+      "dependencies": [
+        "M01"
+      ],
+      "layer": "Providers, experimental dependencies",
+      "problem": "Transkun and ByteDance work exists with only two benchmark clips and optional dependency stacks.",
+      "scope": "Keep adapters optional, audit availability checks, checkpoint semantics and licenses, and broaden the comparison. Keep framework changes outside this PR.",
+      "acceptance": [
+        "Piano-only install does not require Demucs",
+        "Missing and invalid checkpoints fail clearly",
+        "Installed package and checkpoint hash are recorded",
+        "Recommendation includes sustained, repeated and phone-recorded notes"
+      ],
+      "validation": "Run at least one actual prediction per runnable candidate and report blocked setups, cold/warm latency and memory.",
+      "paths": [
+        "backend/app/providers/midi",
+        "backend/requirements-piano-models.txt",
+        "backend/scripts/dev/measure_piano_transcription.py",
+        "docs/PIANO_BENCHMARK.md"
+      ],
+      "state": "Backlog",
+      "priority": 2,
+      "linear": {
+        "id": "MUS-27",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-27/review-and-isolate-optional-piano-providers-and-benchmarks"
+      }
+    },
+    {
+      "key": "M03",
+      "project": "piano",
+      "title": "Extract a validated performance adapter and local MIDI import",
+      "phase": "Next",
+      "dependencies": [
+        "M01",
+        "F07"
+      ],
+      "layer": "Frontend boundary",
+      "problem": "Performance parsing is reusable but tied to the unapproved piano route.",
+      "scope": "Decode API note artifacts and imported MIDI into one UI-independent performance representation. Preserve MIDI tempo maps as authored metadata when present.",
+      "acceptance": [
+        "Pedal is applied only to key-release offsets",
+        "Invalid schema and missing files have recovery",
+        "Local MIDI needs no worker",
+        "IDs remain stable within a result"
+      ],
+      "validation": "Test explicit authored MIDI, no-tempo MIDI, retriggers, pedal-up and already extended durations.",
+      "paths": [
+        "frontend/src/features/piano/performance.ts",
+        "frontend/src/features/piano/api.ts",
+        "frontend/tests/unit/piano.test.ts"
+      ],
+      "state": "Backlog",
+      "priority": 3,
+      "linear": {
+        "id": "MUS-28",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-28/extract-a-validated-performance-adapter-and-local-midi-import"
+      }
+    },
+    {
+      "key": "M04",
+      "project": "piano",
+      "title": "Mount note roll, keyboard and staff as reusable studio details",
+      "phase": "Next",
+      "dependencies": [
+        "M03",
+        "P02",
+        "D01"
+      ],
+      "layer": "Frontend note views",
+      "problem": "Useful note views currently live under a visually rejected page.",
+      "scope": "Extract the roll, keys and active-pitch staff with shared transport inputs and original studio styling. Start read-only.",
+      "acceptance": [
+        "All three agree when paused and seeking into held notes",
+        "No result fetch or model names inside renderers",
+        "Display split is not represented as hand assignment",
+        "Empty results show an explanation"
+      ],
+      "validation": "Run known chord and pedal fixtures, keyboard navigation and real artifact playback inside studio.",
+      "paths": [
+        "frontend/src/features/piano/visuals.tsx",
+        "frontend/src/features/piano/workspace.tsx"
+      ],
+      "state": "Backlog",
+      "priority": 3,
+      "linear": {
+        "id": "MUS-29",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-29/mount-note-roll-keyboard-and-staff-as-reusable-studio-details"
+      }
+    },
+    {
+      "key": "M05",
+      "project": "piano",
+      "title": "Reopen selected transcription revisions in the song workspace",
+      "phase": "Next",
+      "dependencies": [
+        "M03",
+        "F07"
+      ],
+      "layer": "Frontend routing, job results",
+      "problem": "Saved piano identity currently depends on a separate project/job route.",
+      "scope": "Resolve a source and selected result revision inside the song without a mixer write requirement. Migrate existing links through an adapter.",
+      "acceptance": [
+        "Refresh resolves the same source and job result",
+        "Failed jobs can be retried without losing original playback",
+        "New results do not silently replace selected notes",
+        "MIDI download survives reload"
+      ],
+      "validation": "Exercise old links, refresh, empty notes, failed jobs and a second result for the same source.",
+      "paths": [
+        "frontend/app/piano",
+        "frontend/src/features/piano/api.ts",
+        "frontend/src/features/projects"
+      ],
+      "state": "Backlog",
+      "priority": 3,
+      "linear": {
+        "id": "MUS-30",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-30/reopen-selected-transcription-revisions-in-the-song-workspace"
+      }
+    },
+    {
+      "key": "R01",
+      "project": "rhythm",
+      "title": "Implement beat-map validation and musical time conversion",
+      "phase": "Next",
+      "dependencies": [
+        "P02"
+      ],
+      "layer": "Shared rhythm contract",
+      "problem": "Seconds alone cannot express reliable bar loops or compound-meter accents.",
+      "scope": "Implement versioned fixture maps, grouping, support gaps and invertible source-seconds to fractional-pulse conversion. Keep source audio unchanged.",
+      "acceptance": [
+        "Handle drifting tempo, pickup, 6/8 and meter change",
+        "Unknown regions disable confident bar snapping",
+        "Round trip is within numerical tolerance",
+        "No implicit bar-one or MIDI default-tempo assumption"
+      ],
+      "validation": "Use hand-authored fixtures from docs/research/practice-study/rhythm.md.",
+      "paths": [
+        "docs/COMPONENTS.md",
+        "frontend/src/features/audio-engine/core",
+        "backend/app/capabilities"
+      ],
+      "state": "Backlog",
+      "priority": 3,
+      "linear": {
+        "id": "MUS-31",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-31/implement-beat-map-validation-and-musical-time-conversion"
+      }
+    },
+    {
+      "key": "R02",
+      "project": "rhythm",
+      "title": "Add editable beat and measure ruler with revision history",
+      "phase": "Next",
+      "dependencies": [
+        "R01",
+        "D03"
+      ],
+      "layer": "Frontend ruler, persistence",
+      "problem": "Automatic beat estimates will be wrong on some recordings.",
+      "scope": "Add tap/anchor, beat-one, half/double pulse, meter grouping, undo and revision save. Preview shifted measures.",
+      "acceptance": [
+        "Dragging keeps anchor ordering valid",
+        "Correction never moves notes or audio",
+        "Saved source ranges do not change silently",
+        "Undo and reopen retain edits"
+      ],
+      "validation": "Test pickup and changing-tempo fixtures, invalid edits and revision conflicts.",
+      "paths": [
+        "frontend/src/features/tracks/components/TimelineRuler.tsx",
+        "docs/COMPONENTS.md"
+      ],
+      "state": "Backlog",
+      "priority": 3,
+      "linear": {
+        "id": "MUS-32",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-32/add-editable-beat-and-measure-ruler-with-revision-history"
+      }
+    },
+    {
+      "key": "R03",
+      "project": "rhythm",
+      "title": "Schedule following metronome and count-in",
+      "phase": "Next",
+      "dependencies": [
+        "R01",
+        "P03"
+      ],
+      "layer": "Audio rhythm component",
+      "problem": "A fixed BPM click drifts against expressive recordings.",
+      "scope": "Schedule actual beat timestamps with accents, subdivisions, independent volume and one-time or repeated count-in. Include fixed-tempo standalone mode.",
+      "acceptance": [
+        "Click stays aligned through rate changes and 100 wraps",
+        "Count-in lands on the intended beat",
+        "Compound group accents are correct",
+        "Turning click off cancels queued events"
+      ],
+      "validation": "Use impulse output to measure common-delay-compensated click alignment. Test 0.5x, 0.75x and 1x.",
+      "paths": [
+        "frontend/src/features/audio-engine/core",
+        "docs/research/practice-study/rhythm.md"
+      ],
+      "state": "Backlog",
+      "priority": 3,
+      "linear": {
+        "id": "MUS-33",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-33/schedule-following-metronome-and-count-in"
+      }
+    },
+    {
+      "key": "R04",
+      "project": "rhythm",
+      "title": "Add beat and bar snapping for free loop controls",
+      "phase": "Next",
+      "dependencies": [
+        "R02",
+        "P03"
+      ],
+      "layer": "Timeline interaction",
+      "problem": "Free loop handles need musical snapping while preserving manual overrides.",
+      "scope": "Support free, beat and bar modes, temporary bypass and one/two/four-bar actions. Treat boundaries as half-open.",
+      "acceptance": [
+        "Loop ends at the next actual downbeat",
+        "A free range remains available without a map",
+        "Poorly supported regions avoid guessed bars",
+        "Selecting a new range requires an explicit loop action"
+      ],
+      "validation": "Use changing-tempo, partial-last-bar and mid-bar fixtures plus keyboard input.",
+      "paths": [
+        "frontend/src/features/tracks",
+        "docs/COMPONENTS.md"
+      ],
+      "state": "Backlog",
+      "priority": 3,
+      "linear": {
+        "id": "MUS-34",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-34/add-beat-and-bar-snapping-for-free-loop-controls"
+      }
+    },
+    {
+      "key": "R05",
+      "project": "rhythm",
+      "title": "Compare beat and downbeat providers on an annotated corpus",
+      "phase": "First",
+      "dependencies": [],
+      "layer": "Model experiment",
+      "problem": "No automatic tracker has been selected or evaluated for our material.",
+      "scope": "Compare simple/manual baseline, Beat This and a constrained decoder. Use held-out songs across pop, swing, rubato, compound meter, pickups and sparse music.",
+      "acceptance": [
+        "Report beat/downbeat F1 and signed/p95 timing error",
+        "Measure wrong beat-one and half/double errors",
+        "Report four-bar correction time and CPU memory/latency",
+        "Audit code and weight terms separately"
+      ],
+      "validation": "Use at least 24 authorized excerpts and full-track drift checks. Retain alternate valid pulse interpretations.",
+      "paths": [
+        "docs/research/practice-study/rhythm.md",
+        "backend/app/providers"
+      ],
+      "state": "Backlog",
+      "priority": 2,
+      "linear": {
+        "id": "MUS-35",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-35/compare-beat-and-downbeat-providers-on-an-annotated-corpus"
+      }
+    },
+    {
+      "key": "R06",
+      "project": "rhythm",
+      "title": "Publish automatic beat maps through the job pipeline",
+      "phase": "Later",
+      "dependencies": [
+        "R01",
+        "R05",
+        "F05",
+        "F06"
+      ],
+      "layer": "Capability, provider, handler",
+      "problem": "Beat analysis must remain model-independent and replayable.",
+      "scope": "Add schemas, chosen provider, registry metadata and handler for source-audio beat maps with immutable revisions and provenance.",
+      "acceptance": [
+        "Output has project, source and producing job lineage",
+        "Runs without MIDI or stems",
+        "Failure leaves free loops usable",
+        "Corrected revisions preserve the estimate"
+      ],
+      "validation": "Test actual provider output, empty/support-gap output and invalid timestamps through upload-job-artifact flow.",
+      "paths": [
+        "backend/app/capabilities",
+        "backend/app/providers",
+        "backend/app/jobs/handlers",
+        "docs/CAPABILITIES.md"
+      ],
+      "state": "Backlog",
+      "priority": 4,
+      "linear": {
+        "id": "MUS-36",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-36/publish-automatic-beat-maps-through-the-job-pipeline"
+      }
+    },
+    {
+      "key": "L01",
+      "project": "practice",
+      "title": "Open local media immediately while analysis progresses",
+      "phase": "Next",
+      "dependencies": [
+        "F07",
+        "P02"
+      ],
+      "layer": "Import, media lifecycle",
+      "problem": "The new piano flow waits for inference before opening playable results.",
+      "scope": "Open original media before transcription or separation. Present independent tool states and retain source identity when upload completes.",
+      "acceptance": [
+        "Upload or inference failure leaves permitted local practice usable",
+        "Progress does not reset the loop",
+        "Object URLs release on close",
+        "No model choice is required to begin listening"
+      ],
+      "validation": "Use a delayed API, failed upload, absent worker and cancellation while local audio plays.",
+      "paths": [
+        "frontend/src/features/audio-upload",
+        "frontend/src/features/piano/api.ts"
+      ],
+      "state": "Backlog",
+      "priority": 3,
+      "linear": {
+        "id": "MUS-37",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-37/open-local-media-immediately-while-analysis-progresses"
+      }
+    },
+    {
+      "key": "L02",
+      "project": "practice",
+      "title": "Persist saved phrases with mix and result revision",
+      "phase": "Next",
+      "dependencies": [
+        "D03",
+        "M05"
+      ],
+      "layer": "API, services, frontend library",
+      "problem": "A musician needs to return to the exact passage and backing mix.",
+      "scope": "Persist source range, title, tags, selected artifact revisions and optional mix/rate/count-in using project-scoped services.",
+      "acceptance": [
+        "Reload restores the same source endpoints and mix, paused",
+        "Missing source offers recovery",
+        "A new beat map does not silently re-snap",
+        "Authorization follows the owning song"
+      ],
+      "validation": "Save during playback, reload and restore after new transcription and map revisions.",
+      "paths": [
+        "backend/app/services",
+        "backend/app/models",
+        "frontend/src/features/projects"
+      ],
+      "state": "Backlog",
+      "priority": 3,
+      "linear": {
+        "id": "MUS-38",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-38/persist-saved-phrases-with-mix-and-result-revision"
+      }
+    },
+    {
+      "key": "L03",
+      "project": "practice",
+      "title": "Save and audition a recorded groove from aligned stems",
+      "phase": "Later",
+      "dependencies": [
+        "L02",
+        "P04",
+        "R04"
+      ],
+      "layer": "Practice service, audio",
+      "problem": "The first groove library should retain the feel of a real rhythm section.",
+      "scope": "Save exact range, selected stems, mix, optional map/meter/bar count and seam settings. Reuse source artifacts or register any generated render.",
+      "acceptance": [
+        "Preview last-to-first transition without truncating the attack",
+        "Original cut remains editable",
+        "A free cut can be saved without guessed bars",
+        "Missing source has relink or retained-render behavior"
+      ],
+      "validation": "Compare a two-bar and rubato four-bar groove at original timing and verify artifact lineage.",
+      "paths": [
+        "docs/COMPONENTS.md",
+        "backend/app/artifacts",
+        "frontend/src/features/audio-engine"
+      ],
+      "state": "Backlog",
+      "priority": 4,
+      "linear": {
+        "id": "MUS-39",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-39/save-and-audition-a-recorded-groove-from-aligned-stems"
+      }
+    },
+    {
+      "key": "L04",
+      "project": "practice",
+      "title": "Play saved grooves from the standalone metronome",
+      "phase": "Later",
+      "dependencies": [
+        "L03",
+        "R03",
+        "P05"
+      ],
+      "layer": "Frontend rhythm library",
+      "problem": "Saved grooves should be accessible without reopening a whole song.",
+      "scope": "Add browse/tags, repeat, trim and speed with explicit free versus song-follow mode. Start with original timing.",
+      "acceptance": [
+        "Opening groove does not unexpectedly launch song audio",
+        "State clearly identifies the active clock",
+        "Stop and restart preserve loop boundaries",
+        "Unsupported meter transfer is explicit"
+      ],
+      "validation": "Open from Library with no song loaded, repeat 100 wraps and switch to straight click.",
+      "paths": [
+        "docs/COMPONENTS.md",
+        "frontend/src/features/audio-engine"
+      ],
+      "state": "Backlog",
+      "priority": 4,
+      "linear": {
+        "id": "MUS-40",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-40/play-saved-grooves-from-the-standalone-metronome"
+      }
+    },
+    {
+      "key": "L05",
+      "project": "practice",
+      "title": "Record and replay a practice take against the source",
+      "phase": "Later",
+      "dependencies": [
+        "P03",
+        "P04",
+        "L02"
+      ],
+      "layer": "Capture, artifacts",
+      "problem": "Musicians need to compare their performance with the selected passage.",
+      "scope": "Add explicit device permission, count-in, record/stop, latency offset and source-linked take storage.",
+      "acceptance": [
+        "Monitoring cannot create automatic feedback",
+        "Take carries source start and latency metadata",
+        "Denied permission leaves playback usable",
+        "Generated files are registered and access-scoped"
+      ],
+      "validation": "Record a loopback impulse and a real phrase. Compare alignment, device change and interrupted capture.",
+      "paths": [
+        "backend/app/artifacts",
+        "frontend/src/features/audio-engine"
+      ],
+      "state": "Backlog",
+      "priority": 4,
+      "linear": {
+        "id": "MUS-41",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-41/record-and-replay-a-practice-take-against-the-source"
+      }
+    },
+    {
+      "key": "V01",
+      "project": "video",
+      "title": "Establish hosted-video capabilities before committing the import flow",
+      "phase": "First",
+      "dependencies": [],
+      "layer": "Video integration experiment",
+      "problem": "YouTube embeds cannot be treated as raw samples or promise local-file loop precision.",
+      "scope": "Prototype official embed playback, supported rates, buffering and seeks. Review developer constraints using official docs. No media extraction.",
+      "acceptance": [
+        "Record achievable seek/loop and drift behavior",
+        "State which analysis features need a separately authorized file",
+        "Unavailable embeds recover via open-original",
+        "Test isolation headers with player embedding"
+      ],
+      "validation": "Run representative public embeddable videos in supported browsers and record restrictions and observations.",
+      "paths": [
+        "docs/research/practice-study/engine.md"
+      ],
+      "state": "Backlog",
+      "priority": 2,
+      "linear": {
+        "id": "MUS-42",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-42/establish-hosted-video-capabilities-before-committing-the-import-flow"
+      }
+    },
+    {
+      "key": "V02",
+      "project": "video",
+      "title": "Import local video with stable audio/video alignment",
+      "phase": "Next",
+      "dependencies": [
+        "L01",
+        "F07"
+      ],
+      "layer": "Media ingest, artifacts",
+      "problem": "Video can have nonzero start timestamps, lead-in silence and variable frame rate.",
+      "scope": "Retain original video, canonical audio and explicit mapping through registered artifacts. Keep original media available while processing.",
+      "acceptance": [
+        "No duplicate audible source",
+        "Derived audio retains a known time origin",
+        "Rotation and variable frame rate are handled",
+        "Partial import has retry/recovery"
+      ],
+      "validation": "Test audio-leading, video-leading, rotated and variable-rate fixtures.",
+      "paths": [
+        "backend/app/api/endpoints/project_artifacts.py",
+        "backend/app/services",
+        "frontend/src/features/audio-upload"
+      ],
+      "state": "Backlog",
+      "priority": 3,
+      "linear": {
+        "id": "MUS-43",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-43/import-local-video-with-stable-audiovideo-alignment"
+      }
+    },
+    {
+      "key": "V03",
+      "project": "video",
+      "title": "Synchronize a reusable video dock with shared transport",
+      "phase": "Later",
+      "dependencies": [
+        "V02",
+        "P03",
+        "P05",
+        "D02",
+        "V01"
+      ],
+      "layer": "Frontend video",
+      "problem": "Video must follow loops and speed without owning a second independent local clock.",
+      "scope": "Use presented frame time for local-video drift correction, buffering recovery, mirror and expand. Maintain separate embed mode as established by V01.",
+      "acceptance": [
+        "Seek and rate changes keep one audible source",
+        "Measure steady p95 local sync error with a proposed 50 ms target",
+        "Loop recovery is measured separately",
+        "Closing video preserves song and loop"
+      ],
+      "validation": "Use ten-minute fixture with seeks, buffering and three rates. Record frame versus audible time.",
+      "paths": [
+        "docs/COMPONENTS.md",
+        "frontend/src/features/audio-engine"
+      ],
+      "state": "Backlog",
+      "priority": 4,
+      "linear": {
+        "id": "MUS-44",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-44/synchronize-a-reusable-video-dock-with-shared-transport"
+      }
+    },
+    {
+      "key": "S01",
+      "project": "study",
+      "title": "Compute inspectable chord candidates from selected notes",
+      "phase": "Later",
+      "dependencies": [
+        "M04",
+        "R01"
+      ],
+      "layer": "Music analysis capability",
+      "problem": "A chord label needs evidence and alternative readings instead of fabricated certainty.",
+      "scope": "Add deterministic note-based candidates, bass/inversion, spelling context and key override. Use a provider/job artifact for persisted analysis.",
+      "acceptance": [
+        "Show supporting note IDs and range",
+        "Pedal and passing tones are handled explicitly",
+        "Ambiguous sets show alternatives",
+        "No whole-song key certainty from one chord"
+      ],
+      "validation": "Use labeled voicings, inversions, pedal overlap and a G-sharp-to-G resolution fixture.",
+      "paths": [
+        "backend/app/capabilities/chords.py",
+        "frontend/src/features/piano/performance.ts",
+        "docs/CAPABILITIES.md"
+      ],
+      "state": "Backlog",
+      "priority": 4,
+      "linear": {
+        "id": "MUS-45",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-45/compute-inspectable-chord-candidates-from-selected-notes"
+      }
+    },
+    {
+      "key": "S02",
+      "project": "study",
+      "title": "Add evidence-linked passage explanations and replay actions",
+      "phase": "Later",
+      "dependencies": [
+        "S01",
+        "L02",
+        "F05"
+      ],
+      "layer": "Read service, agent tools, inspector",
+      "problem": "Chat should explain actual notes and analysis at the current selection.",
+      "scope": "Build a scoped passage read service keyed by source/result revision, range and note IDs. Feed evidence to the existing agent and attach replay links.",
+      "acceptance": [
+        "Explanation cites playable timestamps or notes",
+        "Unavailable analysis returns unavailable",
+        "Missing confidence is not invented",
+        "Replay preserves loop and restores the prior mix"
+      ],
+      "validation": "Test a known transition, ambiguous chord, absent provider, cross-project access and stale revision.",
+      "paths": [
+        "backend/app/agent",
+        "backend/app/services",
+        "frontend/src/features/piano"
+      ],
+      "state": "Backlog",
+      "priority": 4,
+      "linear": {
+        "id": "MUS-46",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-46/add-evidence-linked-passage-explanations-and-replay-actions"
+      }
+    },
+    {
+      "key": "S03",
+      "project": "study",
+      "title": "Prototype per-voice groove analysis and timing auditions",
+      "phase": "Later",
+      "dependencies": [
+        "R06",
+        "L03",
+        "P05"
+      ],
+      "layer": "Analysis experiment, rendering",
+      "problem": "Perceived swing cannot be represented by a single scalar and separation can bias measurements.",
+      "scope": "Retain per-voice attacks, explicit reference, signed ms and pulse residuals. Compare original versus straightened timing in a bounded experiment.",
+      "acceptance": [
+        "Reference and uncertainty are visible",
+        "Ghost notes and flams remain distinct",
+        "Changing reference reveals circular bias",
+        "No millisecond-accuracy claim without validation"
+      ],
+      "validation": "Compare authored timing, labeled attacks and a real ensemble. Measure separation/onset bias before publishing analysis.",
+      "paths": [
+        "docs/research/practice-study/rhythm.md",
+        "backend/app/providers"
+      ],
+      "state": "Backlog",
+      "priority": 4,
+      "linear": {
+        "id": "MUS-47",
+        "url": "https://linear.app/music-ai-platform/issue/MUS-47/prototype-per-voice-groove-analysis-and-timing-auditions"
+      }
+    }
+  ]
+}
