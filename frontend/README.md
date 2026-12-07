@@ -1,6 +1,6 @@
 # Frontend
 
-The Next.js studio currently provides project navigation, audio uploads, waveform display, and playback. The [piano transcription plan](../docs/PIANO_TRANSCRIPTION_PLAN.md) describes the proposed piano roll.
+The Next.js studio currently provides project navigation, audio uploads, waveform display, and playback. The [piano transcription plan](../docs/PLAN.md) describes the proposed piano roll.
 
 ## Run locally
 
@@ -17,7 +17,7 @@ Open [the studio](http://localhost:3000/studio). Point `NEXT_PUBLIC_API_BASE_URL
 ## Code entry points
 
 - [App routes](app) contain the studio and project screens.
-- [API client](src/api-client) and [adapters](src/adapters) connect screens to the backend. New processing flows should follow the [artifact API contract](../docs/FRONTEND_API_MIGRATION.md).
+- [API client](src/api-client) and [adapters](src/adapters) connect screens to the backend. New processing flows should follow the [artifact API contract](../docs/API.md).
 - [Audio engine](src/features/audio-engine/core/README.md) documents playback and timing for the existing studio.
 - [Upload feature](src/features/audio-upload/README.md) documents the current frontend upload components.
 

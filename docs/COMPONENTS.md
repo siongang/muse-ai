@@ -1,0 +1,48 @@
+# Shared component contracts
+
+Target contracts for incremental implementation. They do not claim the repository already implements these interfaces. The current engines are adapters during migration. Use the existing stems studio as a functional integration host. Its current styling is not approved; iterate visual components under [the design process](DESIGN.md).
+
+## Domain identity and time
+
+A song is the user-facing recording context. Initially adapt the existing Project plus selected source artifact instead of immediately adding a parallel Song database. Keep multiple result revisions linked to that source. A selected job identifies one result, not the whole song. Stable artifact IDs, project scope and schema versions cross the network boundary.
+
+Source seconds begin at the canonical recording origin. Retain original-to-canonical media offsets and stem alignment. Never trim silence without recording the mapping. Note times, beats, video and loops map to source seconds. Musical time is a separate mapping with explicit meter grouping, pickups and unsupported regions. UI position, selected range, armed loop and viewport are independent. Ranges are [start, end).
+
+## Transport
+
+Commands are load, play, pause, stop, seek(sourceSeconds), setRate, setLoop(range or null), setMix, auditionSource and dispose. Validate finite inputs, rate bounds and valid ranges. The published snapshot contains status, source position, rate, loop, audible source, duration and error. The audio clock and scheduler own progression. React subscribers receive snapshots. Renderers paint from clock state and do not advance it.
+
+One mounted transport coordinates local audio, stems, notes and click. Source switching retains position and uses explicit gain policy. Stop returns to the declared start, pause retains position and seek reconstructs notes held at destination. Pending play has a cancellation generation. Rate changes, loop edits, seek and dispose invalidate stale events. Missing/buffering media is a visible state. Audio context interruptions pause safely and have a defined resume path.
+
+The original engine graph supplies mixing. The piano transport supplies useful note/pedal scheduling. Characterize both before consolidation. A layout or route panel change must not create a new clock. Hosted video has a separately advertised coarse timing mode, driven by its official player. Do not promise raw-audio access from a hosted embed.
+
+The [MUS-57 timing foundation](dev-journal/2026-12-06-audio-clock-foundation.md) implements fixed-epoch source/context conversion in the studio core at rate 1. Refills recover late audio at its current source offset; mute/solo affect gain rather than source progression. Authored unit and offline browser renders verify this subset. The studio and piano still have separate transports; shared MIDI, loops, lifecycle cancellation and device behavior are not established by these checks.
+
+## Views and media boundary
+
+| Component | Receives | Emits |
+|---|---|---|
+| Track lanes | Aligned source descriptors, peaks, viewport, transport snapshot, mix | Seek, select, mix change |
+| MIDI roll | Validated notes, pedal semantics, viewport and selection | Seek, select note/range, zoom intent |
+| Keys/staff | Active pitches, spelling/display split, paused position | Optional note audition |
+| Video dock | Media descriptor, offset, transport snapshot, presentation state | Visibility, mirror, expand, explicit playback error |
+| Rhythm | Beat map revision, click/groove settings and snapshot | Count-in, click gain, snap and groove choice |
+| Passage inspector | Selected source/result revision, range and evidence | Replay range, audition notes, save phrase |
+
+Fetching, job polling and artifact decoding occur at an adapter edge. Components receive validated data without model-library knowledge, raw storage paths or database sessions. No renderer creates inference work during render or on every playhead tick. Capability controls are available, unavailable, queued, running, ready, empty or failed. Their state never determines whether the original can play.
+
+## Beat map
+
+A proposed versioned map holds increasing beat times, stable IDs, optional downbeat/bar/position, explicit pulse unit and meter grouping, support gaps and provenance. Use actual adjacent anchors for interpolation. Unknown meter remains unknown. Keep the estimated artifact immutable and corrections as revisions. Undo is local until save. Saved source ranges retain their endpoints after a map correction unless explicitly re-snapped. See [rhythm research](research/practice-study/rhythm.md) for fixtures, evaluation and click/count-in semantics.
+
+## Notes and confidence
+
+The working tree adds schema v1 PerformanceNotes with duration, stable result-local IDs, pitches, starts, ends, velocity, sustain and note-end semantics. Apply CC64 extension only to key_release offsets. Keep unknown and pedal_extended distinct. MIDI export tempo is not detected tempo. Zero notes is valid. Confidence may be null. Old amplitude values must not appear as accuracy. Identify source artifact, selected note artifact and analysis revision separately.
+
+## Persistence
+
+A saved phrase has owner/project, source artifact, source endpoints, name/tags, selected result revisions and optional mix, rate and count-in. Reopen paused. An analysis rerun does not replace a saved exercise. A groove stores cut, selected stems/mix, optional meter/bar count/map revision and seam treatment. A retained audio render has its own artifact row and lineage. Source deletion has an explicit dependent-content policy. Recording a take adds source offset and capture latency metadata. See the API guide for current persistence versus planned services.
+
+## Contract verification
+
+Use fixture-driven checks before final composition. Cover no notes, invalid schema, unavailable providers, missing media, held/retriggered notes, changing tempo, compound meter, pending playback cancellation, duplicate jobs and disposal. Then verify with a real provider and a real recording separately. Timeline views use the same clock and source origin across all panel arrangements. Measure exact local audio timing independently of visuals and automatic model error.

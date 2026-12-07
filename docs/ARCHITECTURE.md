@@ -1,5 +1,7 @@
 # Architecture
 
+Scope after workspace separation: descriptions of the mixed working tree and piano/optional-provider prototype below are historical evidence from the preserved local recovery checkout. They do not establish those changes on main or in the isolated engine PR. See [current execution order and worktree ownership](PLAN.md#current-execution-order-and-worktree-ownership); source code and Linear remain authoritative for current availability.
+
 > Last updated: 2026-12-06
 > See `docs/dev-journal/` for decision history.
 
@@ -35,28 +37,55 @@ The API, worker, and frontend share capability and artifact contracts. Model-spe
 code lives inside providers, so the piano workspace can consume transcription results
 regardless of the model used.
 
-## Piano Workspace Direction
+## Local interaction and background processing
 
-The first piano workflow uses an existing project to own one source recording and its
-transcription results. A project and a selected job identify the performance to open.
-The frontend maps the job's note events and source audio into a performance timeline.
-A note scheduler and transport control sound and playback position. The MIDI roll draws
-events from the timeline, and the keyboard and staff share the active-note state. The
-staff is a pitch view at the playhead. Full score engraving is a separate capability.
-Study mode uses the same performance and transport with additional analysis available.
+```mermaid
+flowchart LR
+    Controls[Workspace controls] --> Transport[Local transport and audio clock]
+    Transport --> Graph[Audio mix, notes and click]
+    Transport --> Views[Tracks, note views and video]
+    Adapter[API and artifact adapter] --> Transport
+    Adapter --> Services[FastAPI services]
+    Services --> Queue[Celery queue]
+    Queue --> Handler[Handler and provider]
+    Handler --> Artifacts[(Database and media artifacts)]
+    Artifacts --> Adapter
+```
 
-The mixer workspace uses track sessions and object-tree snapshots. The planned piano route
-reads project artifacts directly and does not depend on those mixer structures. Solo piano
-audio goes directly to MIDI transcription. Stem separation is an optional capability for
-future mixed recordings.
+The diagram describes the target component boundary. Current studio and piano transports
+still need consolidation. Controls never wait for inference to schedule a local gesture.
 
-See the [execution plan](PIANO_TRANSCRIPTION_PLAN.md) for the boundary between current code
-and planned work.
+## Current implementation and target components
+
+The existing studio uses track sessions and object-tree snapshots with a Web Audio graph,
+clock and scheduler. The uncommitted piano route reads selected transcription artifacts,
+imports local MIDI and uses a second transport. Those are current paths, not the target
+page composition. The existing stems studio is the functional integration host; its visual language is under component-by-component review in DESIGN.md.
+
+The target is independently testable playback, tracks, note views, rhythm, video and
+passage inspection sharing one source timeline and transport. API fetching and artifact
+decoding stay in adapters. Existing mixer/session types stay at that edge. Displaying notes
+must not require creating a mixer snapshot. A song initially adapts Project plus a source
+artifact, with independently selected result revisions. Keep source identity separate from
+a selected analysis job. Components mount in a fixture host before final navigation or
+panel arrangement is selected. Practice and Study presets remain optional.
+
+The first staff view shows pitches at the playhead. Full score engraving, multi-instrument
+transcription and live capture need separate contracts and quality evaluation. Solo piano
+can transcribe directly. Existing separation is available for practicing mixed recordings.
+
+Playback, mixing, note scheduling, click and gestures execute on the user's device. Current
+processing executes in server workers. Future local processing can implement the same
+capability and artifact contracts without requiring a native rewrite now. Web and desktop
+must not be assumed to have identical media capabilities.
+
+See [component contracts](COMPONENTS.md), [build plan](PLAN.md), [design](DESIGN.md) and
+[current implementation gaps](CHANGE_REVIEW.md).
 
 ## Boundaries for Product Changes
 
-- **Frontend:** Keep fetching, API types, and artifact decoding at the edge of the piano
-  workspace. The player and roll receive notes, duration, and transport state. A layout
+- **Frontend:** Keep fetching, API types, and artifact decoding at the workspace
+  adapter edge. The player and roll receive notes, duration, and transport state. A layout
   change, direct MIDI import, or a second renderer can reuse that data. Keep the job status
   and durable result identity separate from playback, zoom, and selection.
 - **Backend:** Resolve the model when creating a job and record what actually ran in its
@@ -134,13 +163,16 @@ not be treated as the primary execution input.
 
 | Layer | May import | Must not import |
 |---|---|---|
-| API endpoints | Services, schemas | Providers, model libraries |
-| Services | DB models, artifact/job helpers, storage helpers | Providers, model libraries |
+| API endpoints | Services, schemas | Provider implementations, model libraries |
+| Services | DB models, helpers, lightweight capability/provider metadata | Provider implementations, model libraries |
 | Job handlers | Providers via registry, services, artifacts | Model libraries directly |
 | Providers | Model libraries, capability schemas | Services, DB models |
 | Agent tools | Services, schemas, task enqueueing | Providers, model libraries |
 
-This one-directional dependency rule is the most important architectural constraint.
+This is the target dependency direction. Current endpoints still import the provider registry.
+The centralized submission ticket separates lightweight metadata/availability from provider
+execution and prevents services from loading model adapters. Do not treat current leakage
+as an example to extend.
 
 ## Runtime Flow
 
@@ -154,7 +186,7 @@ This one-directional dependency rule is the most important architectural constra
 ### Processing flow
 
 1. Client creates a job for a capability
-2. API resolves or validates the input artifact
+2. Submission service resolves or validates the input artifact (target consolidation)
 3. Celery worker receives the job
 4. `JobDispatcher` resolves the provider
 5. Handler constructs provider input and output directory
@@ -204,3 +236,7 @@ The API, job dispatcher, handlers, and frontend contracts should remain unchange
 | 2026-03-24 | Confidence optional | Some models expose no trustworthy score |
 | 2026-03-24 | Canonical processing input is WAV | Keeps provider behavior predictable |
 | 2026-12-06 | [Piano workspace reads transcription artifacts](dev-journal/2026-12-06-piano-study-workspace.md) | Lets the player and study views share the same timeline |
+
+## Current decision
+
+The [component-first studio decision](dev-journal/2026-12-06-component-foundations.md) supersedes the earlier separate piano workspace composition. API, provider and artifact boundaries remain. Atomic job claim, full agent submission parity and fresh migration provisioning are planned fixes, not guarantees of the current code.

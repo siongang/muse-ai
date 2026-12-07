@@ -45,13 +45,23 @@ class MidiTranscriptionOutput(BaseModel):
 
 | Provider key | Model | Status | Notes |
 |---|---|---|---|
-| `basic_pitch_v2` | Basic Pitch | working | Default provider |
+| `basic_pitch_v2` | Basic Pitch 0.4.0 | registered; runtime dependencies required | Current default, 50 ms minimum |
+
+Transkun and ByteDance adapters, split piano requirements and checkpoint configuration remain held local experiments under MUS-27. Their [benchmark evidence](PIANO_BENCHMARK.md) does not mean those providers are registered on the published base. Extract and validate them in a separate PR before documenting installation or selection as supported behavior.
 
 **Notes**
 
-- Solo piano recordings go directly to transcription. See the [execution plan](PIANO_TRANSCRIPTION_PLAN.md).
-- Per-note confidence should be preserved in the `note_events` output
+- Solo piano recordings go directly to transcription. See the [component build plan](PLAN.md).
+- Basic Pitch leaves confidence unset and uses note amplitude for MIDI velocity.
+- Basic Pitch records the installed package version and bundled checkpoint. The MIDI tempo is an export setting, not a tempo estimate.
 - Agent responses should mention confidence when present and avoid inventing it when absent
+
+Successful MIDI jobs return a `midi_file` and a JSON `note_events` artifact, including when no notes
+were found. The JSON uses schema version 1 with seconds relative to the recording, stable note IDs,
+duration, note-ending semantics, and any sustain events. A player should extend a note using
+CC64 only when the source declares key-release offsets.
+
+Before publication, the handler revalidates provider output, parses the MIDI with `mido`, and rejects wrong-project sources or output paths outside the job directory. Note counts must match the events; times and durations are finite, intervals are positive, and result-local note IDs are unique. The persisted extent covers the source and all emitted note/pedal events. Distinct jobs keep distinct artifact IDs and paths. This validation does not establish note accuracy or concurrency-safe publication; the latter remains MUS-10.
 
 ---
 
@@ -141,15 +151,16 @@ class ModelMetadata(BaseModel):
 This metadata is persisted into output artifact metadata so the system can explain what ran
 without rerunning the model.
 
+## Planned components and capabilities
 
-## MIDI note artifact version 1
+These are backlog contracts, with no provider or endpoint implied by their presence here.
 
-Successful transcription publishes both a readable MIDI file and JSON note_events, including a valid empty result. The JSON has schema_version 1, duration_seconds, note_end_semantics, notes and sustain. Notes have result-local unique IDs, MIDI pitch/velocity, finite nonnegative start_time and later end_time, and optional confidence. Sustain events carry finite nonnegative time and CC64 value. Duration covers the source and all emitted events. Consumers must inspect format/schema metadata: older note_events artifacts may be CSV and are not rewritten.
+| Work | Proposed input/output | Execution |
+|---|---|---|
+| Beat tracking | Source audio to versioned beat/downbeat map with grouping and support gaps | New capability/provider/job after benchmark |
+| Chord analysis | Selected note revision and context to candidates, bass/inversion and evidence | Finish stub contract before selecting a provider |
+| Groove timing | Aligned stems and beat revision to per-voice attacks and residuals | Experiment before production integration |
+| Video ingest | Original video to registered media and aligned canonical audio | Media service/background processing, no ML import needed |
+| Phrases and groove library | Source ranges, result revisions and mix/settings | Scoped persistence/read services, artifact rows for generated files |
 
-The handler revalidates provider output, parses the MIDI with mido and rejects wrong-project sources or paths outside the job directory before publication. Output artifact rows retain source parent, producing job, project and actual model metadata; job.output contains artifact IDs. A new job preserves prior outputs. Atomic duplicate-worker publication and queue/submission parity remain separate reliability work.
-
-Basic Pitch 0.4.0 expects minimum note length in milliseconds; the adapter converts from the seconds contract and uses 50ms when unspecified. MIDI tempo defaults to 120 for export and is not detected tempo. Basic Pitch amplitudes become velocity, with confidence left null. The installed package version, checkpoint, actual thresholds and export tempo are recorded.
-
-End semantics are key_release, pedal_extended or unknown. Extend notes using CC64 only for key_release data. The first notation view remains pitches at the playhead; no full score or harmonic analysis is implied.
-
-Fast tests use fake providers plus authored readable MIDI. To exercise the actual installed Basic Pitch model and FFmpeg separately, run from the repository root with the runtime environment installed: `PYTHONPATH=backend backend/venv/bin/python backend/scripts/dev/smoke_note_artifacts.py --output /tmp/musicai-note-smoke.json`. It uses isolated SQLite/media and original authored tones, replacing broker enqueue only. This checks pipeline readback and provenance, not note accuracy.
+Playback, drawing keys/staff, metronome scheduling and layout are local components. Do not run jobs per UI tick. Exact new contracts follow [COMPONENTS.md](COMPONENTS.md) and the linked tickets in [the plan](planning/README.md).

@@ -1,0 +1,51 @@
+# API and processing guide
+
+Scope after workspace separation: descriptions of the mixed working tree and piano/optional-provider prototype below are historical evidence from the preserved local recovery checkout. They do not establish those changes on main or in the isolated engine PR. See [current execution order and worktree ownership](PLAN.md#current-execution-order-and-worktree-ownership); source code and Linear remain authoritative for current availability.
+
+Current code owns exact fields through FastAPI OpenAPI, app/schemas, app/capabilities and app/artifacts/schemas.py. This guide consolidates former schema, workflow and frontend migration documents. [Component contracts](COMPONENTS.md) describe planned consumers.
+
+## Upload and results
+
+1. Create or select an existing project with the project API.
+2. POST /api/projects/{project_id}/artifacts/source-audio with multipart file. Read artifact_id and media metadata. Current upload conversion runs synchronously and produces canonical WAV while retaining original-path metadata.
+3. POST /api/projects/{project_id}/jobs with capability and input.input_artifact_id, plus optional validated params. The HTTP path currently persists effective provider_key in params and marks a broker submission failure failed. The agent path has not adopted all of that policy.
+4. Poll GET /api/projects/{project_id}/jobs/{job_id}. Successful output.artifact_ids identifies durable results.
+5. Resolve GET /api/projects/{project_id}/artifacts/{artifact_id}, then its scoped download URL. List artifacts through the project artifact endpoint. Waveform requests use the artifact route.
+
+```json
+{
+  "capability": "midi_transcription",
+  "input": {"input_artifact_id": "source-artifact-uuid"},
+  "params": {"provider_key": "basic_pitch_v2"}
+}
+```
+
+Use capability/provider discovery to populate available tools. Capability status and runtime availability differ. A missing optional model is unavailable, not a completed analysis. Current job params use typed schemas and capability discovery exposes basic accepted parameter metadata. Rich enums and per-provider option limits need further work.
+
+## Artifacts and lineage
+
+An artifact has id, type, project, optional producing job, optional parent, relative storage path, size, metadata and creation time. Sources have no parent. Derived MIDI, notes and stems reference their actual input. Metadata holds duration/sample format where relevant and actual provider, package/checkpoint, params, processing time and optional confidence. Keep paths internal to adapters and storage, and prefer scoped download handles in client code. Original-path metadata is a compatibility detail.
+
+MIDI jobs in the current working tree publish a MIDI file and versioned JSON notes even when no notes were detected. Notes carry stable result-local IDs, velocity and explicit key-release/pedal-extended/unknown endings. Do not interpret MIDI export tempo as an estimate. Retain prior CSV artifacts as historical outputs and provide deliberate re-transcription or compatibility handling. New notes do not rewrite old saved results.
+
+## Worker path
+
+Celery invokes process_audio_job, which uses JobDispatcher, a selected provider and the capability handler. The provider produces files and model data. The handler registers required files and updates the job. Job states currently include queued, running, succeeded and failed. Atomic claim and restart-safe publication are planned fixes. A completed-job shortcut does not provide concurrency safety. Do not invoke handlers directly from endpoints.
+
+## Frontend migration still required
+
+The original studio is only partially migrated. uploadProjectAudio now returns a legacy audio_id alias, listProjectAudio still uses /projects/{id}/audio, and metadata helpers cast artifact responses to the old type. Waveform/download calls have moved. Complete the adapter as one ticket before declaring the original studio compatible. Reuse its controls and graph while isolating old session/object-tree structures at the boundary.
+
+The piano prototype has an independent /api adapter and opens project/job URLs. Extract its validated note decoding and result identity into the shared song adapter. A job is one analysis revision. A source can have several independent analyses. The player should open the original while these jobs run.
+
+## Agent tools
+
+See [agent integration](AGENT.md). separate_stems and convert_to_midi create jobs from input_artifact_id, and get_job_status reads results. They must converge on the same submission service as HTTP. Correct stale tool descriptions that mention CSV or detected MIDI tempo as part of that ticket. Session context does not replace project ownership checks.
+
+## Upcoming contracts
+
+Beat maps, manual corrections, phrases, grooves and takes are planned in COMPONENTS.md and have separate Linear tickets. They are not implemented endpoints. Persist estimated results as immutable artifacts and mutable user annotations as revisioned records linked to those artifacts. Any generated audio/video file must be registered. Define deletion dependencies before exposing retained groove renders publicly.
+
+## Access and operations
+
+Project scoping currently checks container identity, not per-user ownership. The legacy /api/audio/files/{relative_path} route remains and must be disabled or authorized for public use. Browser range requests, correct media type, durable storage and deletion must be validated on deployment. Restricted staging is the initial deployment target used for planning. Public signup is a separate release gate.
