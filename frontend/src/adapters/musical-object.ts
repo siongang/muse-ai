@@ -9,7 +9,6 @@ import type { JobDTO } from '@/api-client/types';
 import type {
   MusicalObject,
   AudioObject,
-  AudioMetadata,
   MidiObject,
   StemsObject,
 } from '@/types';

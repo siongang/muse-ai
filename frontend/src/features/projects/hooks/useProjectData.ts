@@ -18,32 +18,37 @@ import { useObjectTreeStore } from '@/features/object-tree/store/object-tree-sto
 import type { Project } from '@/types';
 
 export function useProjectData(projectId: string | null) {
-  const [project, setProject] = useState<Project | null>(null);
-  const [loading, setLoading] = useState(!!projectId);
-  const [error, setError] = useState<string | null>(null);
-  const hasHydrated = useRef(false);
+  const [result, setResult] = useState<{
+    projectId: string;
+    project: Project | null;
+    error: string | null;
+  } | null>(null);
+  const [requestedProjectId, setRequestedProjectId] = useState(projectId);
+  if (requestedProjectId !== projectId) {
+    setRequestedProjectId(projectId);
+    setResult(null);
+  }
+  const currentResult = result?.projectId === projectId ? result : null;
+  const project = currentResult?.project ?? null;
+  const error = currentResult?.error ?? null;
+  const loading = !!projectId && !currentResult;
+  const hydratedProjectId = useRef<string | null>(null);
 
   const { clearAll, addObject } = useObjectTreeStore();
 
   // Load project and tree
   useEffect(() => {
-    if (!projectId) {
-      setLoading(false);
-      return;
-    }
-    
-    setLoading(true);
-    setError(null);
+    if (!projectId) return;
     let cancelled = false;
 
     Promise.all([getProject(projectId), getProjectTree(projectId)])
       .then(([projectDto, tree]) => {
         if (cancelled) return;
-        setProject(apiProjectToProject(projectDto));
+        setResult({ projectId, project: apiProjectToProject(projectDto), error: null });
 
         // Hydrate object-tree store
         clearAll();
-        hasHydrated.current = true;
+        hydratedProjectId.current = projectId;
         const objs = tree.objects || {};
         
         const toApiObj = (o: Record<string, unknown>): ApiTreeObject => ({
@@ -69,11 +74,8 @@ export function useProjectData(projectId: string | null) {
       })
       .catch((e) => {
         if (!cancelled) {
-          setError(e instanceof Error ? e.message : 'Failed to load project');
+          setResult({ projectId, project: null, error: e instanceof Error ? e.message : 'Failed to load project' });
         }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
       });
 
     return () => {
@@ -98,7 +100,7 @@ export function useProjectData(projectId: string | null) {
   // Save on unmount as backup
   useEffect(() => {
     return () => {
-      if (!projectId || !hasHydrated.current) return;
+      if (!projectId || hydratedProjectId.current !== projectId) return;
       const state = useObjectTreeStore.getState();
       if (!state.isDirty) return;
       saveTree().catch(() => {});

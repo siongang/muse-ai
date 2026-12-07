@@ -27,8 +27,6 @@ export default function StudioPage() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
     listProjects({ limit: 50, offset: 0 })
       .then((dtos) => {
         if (!cancelled) {

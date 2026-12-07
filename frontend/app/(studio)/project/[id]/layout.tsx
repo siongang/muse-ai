@@ -37,11 +37,13 @@ function toApiObj(o: Record<string, unknown>): ApiTreeObject {
   };
 }
 
-export default function ProjectLayout({
-  children,
-}: Readonly<{ children: React.ReactNode }>) {
+export default function ProjectLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const params = useParams();
   const projectId = typeof params?.id === "string" ? params.id : null;
+  return <ProjectWorkspace key={projectId ?? 'invalid'} projectId={projectId}>{children}</ProjectWorkspace>;
+}
+
+function ProjectWorkspace({ children, projectId }: Readonly<{ children: React.ReactNode; projectId: string | null }>) {
   const [project, setProject] = useState<Project | null>(null);
   const [loading, setLoading] = useState(!!projectId);
   const [error, setError] = useState<string | null>(null);
@@ -72,12 +74,7 @@ export default function ProjectLayout({
 
   // Load project and tree when projectId changes
   useEffect(() => {
-    if (!projectId) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
+    if (!projectId) return;
     let cancelled = false;
 
     Promise.all([getProject(projectId), getProjectTree(projectId)])

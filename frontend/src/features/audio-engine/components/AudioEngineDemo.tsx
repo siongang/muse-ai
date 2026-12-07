@@ -6,7 +6,7 @@
 
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useParams } from "next/navigation";
 import {
   AudioEngine,
@@ -100,12 +100,12 @@ export function AudioEngineDemo() {
   const projectId = typeof params?.id === "string" ? params.id : null;
 
   const { objects, removeObject } = useObjectTreeStore();
-  const audioObjects = Object.values(objects)
+  const audioObjects = useMemo(() => Object.values(objects)
     .filter((object): object is AudioObject => object.parentId === null && isAudioObject(object))
-    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()), [objects]);
 
-  const [engine, setEngine] = useState<AudioEngine | null>(null);
-  const [session, setSession] = useState<Session>({ tracks: [], masterGain: 1.0 });
+  const [engine] = useState(() => new AudioEngine());
+  const [storedSession, setSession] = useState<Session>({ tracks: [], masterGain: 1.0 });
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -114,8 +114,13 @@ export function AudioEngineDemo() {
   const [loadingSession, setLoadingSession] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const session = useMemo(
+    () => loadingSession ? storedSession : syncSessionWithAudioObjects(storedSession, audioObjects),
+    [storedSession, audioObjects, loadingSession]
+  );
+
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const loadedAssetIdsRef = useRef<Set<string>>(new Set());
+  const assetLoadsRef = useRef<Map<string, Promise<number>>>(new Map());
   const trackStructureKeyRef = useRef("");
 
   useEffect(() => {
@@ -173,7 +178,7 @@ export function AudioEngineDemo() {
   }, [projectId]);
 
   useEffect(() => {
-    const audioEngine = new AudioEngine();
+    const audioEngine = engine;
 
     audioEngine.on(EngineEvent.Time, (payload: TimeEventPayload) => {
       setCurrentTime(payload.currentTime);
@@ -187,18 +192,10 @@ export function AudioEngineDemo() {
       setError(payload.message);
     });
 
-    setEngine(audioEngine);
-
     return () => {
       audioEngine.dispose();
     };
-  }, []);
-
-  useEffect(() => {
-    if (loadingSession) return;
-
-    setSession((previousSession) => syncSessionWithAudioObjects(previousSession, audioObjects));
-  }, [audioObjects, loadingSession]);
+  }, [engine]);
 
   const initializeAudioContext = useCallback(async (): Promise<boolean> => {
     if (!engine) return false;
@@ -310,85 +307,64 @@ export function AudioEngineDemo() {
     engine.loadSession(session);
   }, [engine, isInitialized, session]);
 
-  const ensureSessionAssetsLoaded = useCallback(async (): Promise<boolean> => {
-    if (!engine || !isInitialized || !projectId || session.tracks.length === 0) {
-      return true;
-    }
-
-    setLoadingAssets(true);
+  const ensureSessionAssetsLoaded = useCallback(async (): Promise<Map<string, number> | null> => {
+    const durations = new Map<string, number>();
+    if (!projectId || session.tracks.length === 0) return durations;
     try {
       for (const track of session.tracks) {
         for (const clip of track.clips) {
-          if (loadedAssetIdsRef.current.has(clip.assetId)) {
-            continue;
-          }
-
+          let loading = assetLoadsRef.current.get(clip.assetId);
+          if (!loading) {
           const asset: AudioAsset = {
             id: clip.assetId,
             url: `/api/projects/${projectId}/audio/${clip.assetId}/download`,
           };
-
           engine.addAsset(asset);
-          const duration = await engine.preloadAsset(clip.assetId);
-          loadedAssetIdsRef.current.add(clip.assetId);
-
-          setSession((previousSession) => {
-            let changed = false;
-            const tracks = previousSession.tracks.map((existingTrack) => {
-              if (existingTrack.id !== track.id) {
-                return existingTrack;
-              }
-
-              const clips = existingTrack.clips.map((existingClip) => {
-                if (existingClip.assetId !== clip.assetId) {
-                  return existingClip;
-                }
-
-                if (Math.abs(existingClip.duration - duration) < 0.01) {
-                  return existingClip;
-                }
-
-                changed = true;
-                return {
-                  ...existingClip,
-                  duration,
-                };
-              });
-
-              return changed
-                ? {
-                    ...existingTrack,
-                    clips,
-                  }
-                : existingTrack;
-            });
-
-            return changed
-              ? {
-                  ...previousSession,
-                  tracks,
-                }
-              : previousSession;
+          loading = engine.preloadAsset(clip.assetId);
+          assetLoadsRef.current.set(clip.assetId, loading);
+          const currentLoad = loading;
+          void loading.catch(() => {
+            if (assetLoadsRef.current.get(clip.assetId) === currentLoad) assetLoadsRef.current.delete(clip.assetId);
           });
+          }
+          durations.set(clip.assetId, await loading);
         }
       }
-
-      setError(null);
-      return true;
+      return durations;
     } catch (loadError) {
-      setError("Failed to load audio files");
       console.error("Failed to load assets:", loadError);
-      return false;
-    } finally {
-      setLoadingAssets(false);
+      return null;
     }
-  }, [engine, isInitialized, projectId, session.tracks]);
+  }, [engine, projectId, session.tracks]);
+
+  const applyLoadedDurations = useCallback((durations: Map<string, number>) => {
+    if (durations.size === 0) return;
+    setSession(stored => {
+      const previous = syncSessionWithAudioObjects(stored, audioObjects);
+      let changed = false;
+      const tracks = previous.tracks.map(track => ({
+        ...track,
+        clips: track.clips.map(clip => {
+          const duration = durations.get(clip.assetId);
+          if (duration === undefined || Math.abs(clip.duration - duration) < 0.01) return clip;
+          changed = true;
+          return { ...clip, duration };
+        }),
+      }));
+      return changed ? { ...previous, tracks } : previous;
+    });
+  }, [audioObjects]);
 
   useEffect(() => {
-    if (!engine || !isInitialized || session.tracks.length === 0) return;
-
-    void ensureSessionAssetsLoaded();
-  }, [engine, isInitialized, session.tracks, ensureSessionAssetsLoaded]);
+    if (!isInitialized || session.tracks.length === 0) return;
+    let cancelled = false;
+    ensureSessionAssetsLoaded().then(durations => {
+      if (cancelled) return;
+      if (durations) applyLoadedDurations(durations);
+      else setError("Failed to load audio files");
+    });
+    return () => { cancelled = true; };
+  }, [isInitialized, session.tracks, ensureSessionAssetsLoaded, applyLoadedDurations]);
 
   const handlePlay = useCallback(async () => {
     if (!engine) return;
@@ -396,9 +372,15 @@ export function AudioEngineDemo() {
     const ready = await initializeAudioContext();
     if (!ready) return;
 
-    const assetsLoaded = await ensureSessionAssetsLoaded();
-    if (!assetsLoaded) return;
+    setLoadingAssets(true);
+    const loadedDurations = await ensureSessionAssetsLoaded();
+    setLoadingAssets(false);
+    if (!loadedDurations) {
+      setError("Failed to load audio files");
+      return;
+    }
 
+    applyLoadedDurations(loadedDurations);
     try {
       engine.play();
       setError(null);
@@ -406,7 +388,7 @@ export function AudioEngineDemo() {
       setError("Playback failed to start");
       console.error(playError);
     }
-  }, [engine, ensureSessionAssetsLoaded, initializeAudioContext]);
+  }, [engine, ensureSessionAssetsLoaded, initializeAudioContext, applyLoadedDurations]);
 
   const handlePause = useCallback(() => {
     if (!engine) return;
@@ -433,13 +415,16 @@ export function AudioEngineDemo() {
   const handleTrackDelete = useCallback(
     (trackId: string) => {
       removeObject(trackId);
-      loadedAssetIdsRef.current.delete(trackId);
-      setSession((previousSession) => ({
-        ...previousSession,
-        tracks: previousSession.tracks.filter((track) => track.id !== trackId),
-      }));
+      assetLoadsRef.current.delete(trackId);
+      setSession((stored) => {
+        const previousSession = syncSessionWithAudioObjects(stored, audioObjects);
+        return {
+          ...previousSession,
+          tracks: previousSession.tracks.filter((track) => track.id !== trackId),
+        };
+      });
     },
-    [removeObject]
+    [removeObject, audioObjects]
   );
 
   const handleTrackUpdate = useCallback(
@@ -461,14 +446,17 @@ export function AudioEngineDemo() {
         }
       }
 
-      setSession((previousSession) => ({
-        ...previousSession,
-        tracks: previousSession.tracks.map((track) =>
-          track.id === trackId ? { ...track, ...updates } : track
-        ),
-      }));
+      setSession((stored) => {
+        const previousSession = syncSessionWithAudioObjects(stored, audioObjects);
+        return {
+          ...previousSession,
+          tracks: previousSession.tracks.map((track) =>
+            track.id === trackId ? { ...track, ...updates } : track
+          ),
+        };
+      });
     },
-    [engine, isInitialized]
+    [engine, isInitialized, audioObjects]
   );
 
   // Must be defined before any early returns to satisfy Rules of Hooks

@@ -24,7 +24,7 @@ export interface FilePickerOptions {
  * ```
  */
 export function openFilePicker(options: FilePickerOptions = {}): Promise<File[]> {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     // Create hidden file input
     const input = document.createElement('input');
     input.type = 'file';

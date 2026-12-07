@@ -5,7 +5,7 @@
  * Schedules clips ahead of time to prevent drift and gaps.
  */
 
-import type { Clip, Track, Session } from './types';
+import type { Session } from './types';
 import { AudioGraph } from './graph';
 import { Clock } from './clock';
 import { getClipsInWindow, calculateClipScheduling, shouldTrackPlay } from './utils';

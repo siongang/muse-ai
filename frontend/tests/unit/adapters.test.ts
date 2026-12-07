@@ -1,3 +1,4 @@
+import { test } from 'node:test';
 /**
  * Adapter Tests
  * 
@@ -33,6 +34,7 @@ import { JobStatus, JobType } from '@/api-client/types';
 import type { JobDTO } from '@/api-client/types';
 import { ObjectType } from '@/types';
 
+test('legacy adapters assertions', () => {
 console.log('🧪 Testing Phase 3: Adapters (API ↔ App Models)\n');
 
 // ===== Test 1: Job to MusicalObject (Stem Separation) =====
@@ -304,3 +306,5 @@ console.log('   ✅ Project validation (name, tempo, key)');
 console.log('   ✅ Time signature parsing and formatting');
 console.log('   ✅ Status color mapping for UI');
 console.log('\n✨ Ready for Phase 4: Object Tree State Management\n');
+
+});

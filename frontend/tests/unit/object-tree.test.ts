@@ -1,3 +1,4 @@
+import { test } from 'node:test';
 /**
  * Object Tree Store Tests
  * 
@@ -6,8 +7,9 @@
 
 import { useObjectTreeStore } from '@/features/object-tree/store/object-tree-store';
 import { ObjectType } from '@/types';
-import type { MusicalObject, AudioObject } from '@/types';
+import type { AudioObject } from '@/types';
 
+test('legacy object-tree assertions', () => {
 console.log('🧪 Testing Phase 4: Object Tree State Management\n');
 
 // Helper to create a test audio object
@@ -69,13 +71,13 @@ state1.addObject(child1, 'audio-1');
 
 const state2 = useObjectTreeStore.getState();
 console.log(`   - Total objects: ${Object.keys(state2.objects).length}`);
-console.log(`   - Parent has children: ${state2.objects['audio-1'].children.length}`);
+console.log(`   - Parent has children: ${state2.getChildren('audio-1').length}`);
 console.log(`   - Child's parent ID: ${state2.objects['child-1'].parentId}`);
 
 if (Object.keys(state2.objects).length !== 2) {
   throw new Error('Expected 2 objects');
 }
-if (state2.objects['audio-1'].children.length !== 1) {
+if (state2.getChildren('audio-1').length !== 1) {
   throw new Error('Expected 1 child');
 }
 if (state2.objects['child-1'].parentId !== 'audio-1') {
@@ -221,7 +223,7 @@ const state9 = useObjectTreeStore.getState();
 console.log(`   - Objects after remove: ${Object.keys(state9.objects).length}`);
 console.log(`   - child-1 exists: ${state9.objects['child-1'] ? 'Yes' : 'No'}`);
 console.log(`   - grandchild-1 exists: ${state9.objects['grandchild-1'] ? 'Yes' : 'No'}`);
-console.log(`   - audio-1 children: ${state9.objects['audio-1'].children.length}`);
+console.log(`   - audio-1 children: ${state9.getChildren('audio-1').length}`);
 
 if (Object.keys(state9.objects).length !== 1) {
   throw new Error('Expected 1 object (only audio-1)');
@@ -229,7 +231,7 @@ if (Object.keys(state9.objects).length !== 1) {
 if (state9.objects['child-1'] || state9.objects['grandchild-1']) {
   throw new Error('Expected children to be removed');
 }
-if (state9.objects['audio-1'].children.length !== 0) {
+if (state9.getChildren('audio-1').length !== 0) {
   throw new Error('Expected audio-1 to have no children');
 }
 
@@ -320,3 +322,5 @@ console.log('   ✅ Hierarchical path traversal');
 console.log('   ✅ Object queries (getObject, getChildren, etc.)');
 console.log('   ✅ Complex tree structures supported');
 console.log('\n✨ Ready for Phase 5: Layout Shell\n');
+
+});

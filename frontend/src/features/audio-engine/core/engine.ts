@@ -11,7 +11,6 @@ import { AssetStatus, EngineEvent } from './types';
 import type {
   AudioAsset,
   Session,
-  Track,
   EventHandler,
   TimeEventPayload,
   StateEventPayload,

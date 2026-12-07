@@ -176,7 +176,7 @@ export class AudioGraph {
       sources.forEach((activeSource) => {
         try {
           activeSource.source.stop();
-        } catch (e) {
+        } catch {
           // Source may have already stopped
         }
       });
@@ -192,7 +192,7 @@ export class AudioGraph {
       sources.forEach((activeSource) => {
         try {
           activeSource.source.stop();
-        } catch (e) {
+        } catch {
           // Source may have already stopped
         }
       });
