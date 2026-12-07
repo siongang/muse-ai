@@ -41,6 +41,8 @@ Each meter describes its notated denominator and the number of those units in ea
 
 Keep estimated artifacts immutable and record corrections as revisions. Saved source ranges retain their endpoints after a map correction unless explicitly re-snapped. See [rhythm research](research/practice-study/rhythm.md) for fixtures and click semantics.
 
+The metronome adapter prepares follow-mode clicks at authored beat anchors. It uses explicit downbeats for accents and interpolates subdivisions only inside a supported run with known grouping and bar phase. Fixed mode takes BPM in pulses per minute and an explicit grouping. Both produce click clips on the shared transport with their own gain. Muting a click track cancels its queued sources and skips its pulses until it is enabled again.
+
 ## Notes and confidence
 
 The working tree adds schema v1 PerformanceNotes with duration, stable result-local IDs, pitches, starts, ends, velocity, sustain and note-end semantics. Apply CC64 extension only to key_release offsets. Keep unknown and pedal_extended distinct. MIDI export tempo is not detected tempo. Zero notes is valid. Confidence may be null. Old amplitude values must not appear as accuracy. Identify source artifact, selected note artifact and analysis revision separately.

@@ -1,3 +1,5 @@
+import { prepareMetronome } from '../src/features/rhythm/metronome';
+import { prepareTransportSession } from '../src/features/audio-engine/adapters/prepared-sources';
 import { AudioEngine, type Session } from '../src/features/audio-engine/core';
 import { Clock } from '../src/features/audio-engine/core/clock';
 import { AudioGraph } from '../src/features/audio-engine/core/graph';
@@ -14,10 +16,18 @@ function fixture(output: OfflineAudioContext): { session: Session; buffers: Map<
     }
     return buffer;
   };
+  const attack = pulse(.01, [0]);
+  const click = prepareMetronome('click', { mode: 'follow', map: {
+    version: 1, revision: 'loop-click', provenance: { kind: 'authored', source: 'loop fixture' },
+    runs: [{ firstPulse: 0, anchors: [{ id: 'beat', seconds: .10 }] }], meters: [],
+  } }, { duration: .14, subdivisions: false, gain: 1 },
+  { downbeat: attack, pulse: attack, subdivision: attack });
+  const prepared = prepareTransportSession([{ ...click, pan: 1 }]);
   return {
     session: {
       masterGain: 1,
       tracks: [
+        ...prepared.session.tracks,
         { id: 'stem', clips: [
           { id: 'loop-start', assetId: 'attack', start: loop.start, in: 0, duration: .01 },
           { id: 'loop-end', assetId: 'attack', start: loop.end, in: 0, duration: .01 },
@@ -27,7 +37,7 @@ function fixture(output: OfflineAudioContext): { session: Session; buffers: Map<
         ], gain: 1, pan: 1, mute: false, solo: false },
       ],
     },
-    buffers: new Map([['attack', pulse(.01, [0])], ['held', pulse(.1, [.04, .09])]]),
+    buffers: new Map([...prepared.buffers, ['attack', attack], ['held', pulse(.1, [.04, .09])]]),
   };
 }
 
@@ -84,7 +94,7 @@ export async function runLoopRenders() {
       }
       const starts = Array.from({ length: 101 }, (_, i) => i * period);
       const channels = compare(await output.startRendering(),
-        [starts, starts.map(start => start + .02 / rate)], `100 wraps at ${rate}× with 150 ms stall`);
+        [starts, starts.flatMap(start => [start + .02 / rate, start + .04 / rate])], `100 wraps at ${rate}× with 150 ms stall`);
       scheduler.stop();
       graph.dispose();
       results.push({ sampleRate, rate, wraps: 100, stallMilliseconds: 150, channels });
@@ -102,7 +112,7 @@ export async function runLoopRenders() {
       await suspended;
       transport.pause();
       await output.resume();
-      const channels = compare(await rendering, [[0, .06], [.02, .08]], 'pause after two rendered occurrences');
+      const channels = compare(await rendering, [[0, .06], [.02, .04, .08]], 'pause after two rendered occurrences');
       results.push({ sampleRate, rate: 1, pauseAtSeconds: .09, channels });
     } finally {
       transport.dispose();
