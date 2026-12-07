@@ -12,12 +12,12 @@
  * Handles start/stop and provides current timeline position.
  */
 export class Clock {
-  private ctx: AudioContext;
+  private ctx: Pick<BaseAudioContext, 'currentTime'>;
   private startTime: number = 0;      // AudioContext time when play started
   private startOffset: number = 0;    // Timeline seconds at play start
   private running: boolean = false;
   
-  constructor(ctx: AudioContext) {
+  constructor(ctx: Pick<BaseAudioContext, 'currentTime'>) {
     this.ctx = ctx;
   }
   
@@ -37,6 +37,7 @@ export class Clock {
    */
   stop(): number {
     const currentTime = this.getCurrentTime();
+    this.startOffset = currentTime;
     this.running = false;
     return currentTime;
   }
@@ -46,12 +47,25 @@ export class Clock {
    * @returns Timeline time in seconds
    */
   getCurrentTime(): number {
+    return this.toTimelineTime(this.ctx.currentTime);
+  }
+
+  /** Map a render timestamp to source seconds using this playback epoch. */
+  toTimelineTime(contextTime: number): number {
     if (!this.running) {
       return this.startOffset;
     }
     
-    const elapsed = this.ctx.currentTime - this.startTime;
+    const elapsed = contextTime - this.startTime;
     return this.startOffset + elapsed;
+  }
+
+  /** Schedule source seconds against the fixed epoch, never a timer's wake-up time. */
+  toContextTime(timelineSeconds: number): number {
+    if (!this.running) {
+      throw new Error('Cannot schedule against a stopped clock');
+    }
+    return this.startTime + timelineSeconds - this.startOffset;
   }
   
   /**
