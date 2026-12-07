@@ -8,20 +8,9 @@ Next.js studio has project navigation, track controls, waveforms and a Web Audio
 
 ## Current execution order and worktree ownership
 
-Workspace separation established 6 December 2026. This section owns implementation order; Linear owns live status. Design reviews can proceed alongside engine work. A component's appearance does not need to be accepted before its timing/state contracts can be tested.
+Workspace separation established 6 December 2026. This section records worktree ownership and the review stack. Design reviews can proceed alongside engine work. A component's appearance does not need to be accepted before its timing/state contracts can be tested.
 
-| Order | Outcome | Review boundary |
-|---|---|---|
-| 1 | Bring the reviewed frontend checks, toolchain and CI onto main | [PR #13](https://github.com/siongang/music-ai-assistant/pull/13). PR #9 reached main; #10–#12 merged into feature branches, so their combined result still needs this final integration. |
-| 2 | Establish correct rate-1 audio clock, scheduling and mix continuity | [PR #14](https://github.com/siongang/music-ai-assistant/pull/14), MUS-57. Authored unit and offline audio renders; no UI redesign or shared-MIDI claim. |
-| 3 | Make initialization, loading, pending play and disposal safe | MUS-58. Deferred resume/fetch/decode fixtures and explicit interruption/recovery behavior. |
-| 4 | Characterize both players, then consolidate transport and concurrent sources | MUS-16 and MUS-17, with MUS-19 mixing. Audio, aligned stems, MIDI and click must use one clock and mixer; retain parity fixtures before removing the second transport. |
-| 5 | Add a replaceable MIDI instrument and complete musical loop/click behavior | MUS-59 instrument evaluation; MUS-18 loop discontinuities and MUS-33 following click. Instrument research can start earlier; production integration follows the shared transport. MUS-28 owns extracting the held performance adapter. |
-| 6 | Evaluate pitch-preserving speed and harden long-session playback | MUS-20 and MUS-21. Measure processing delay, relative alignment, memory and supported device/browser behavior. |
-| Parallel | Iterate visual component families | MUS-22 and MUS-48–54; follow DESIGN.md. Accepted controls and views integrate through the shared transport interface, one small component PR at a time. |
-| Parallel discovery | Establish device/backend limits and platform feasibility | MUS-60. Browser capabilities first; native drivers/VST hosting need measured requirements and their own backend implementation. |
-
-The engine implementation lives under frontend/src/features/audio-engine/core because it currently runs on the user's device. It stays independent of React layout, network schemas and ML providers. UI controls send commands; views consume transport state. During the split, both the design checkout and documentation branch include the engine parent commit for a runnable base, but new engine edits belong only in the audio-engine worktree.
+The [audio engine TDD](tdd/audio-engine.md) owns engine architecture, implementation sequence and verification. Linear owns the remaining ticket scope and dependencies. Design reviews follow [DESIGN.md](DESIGN.md).
 
 Local workspace layout (paths are relative to the parent of the original repository):
 

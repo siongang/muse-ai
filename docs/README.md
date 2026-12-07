@@ -11,6 +11,7 @@ Music Assistant helps musicians learn recordings by listening, isolating parts, 
 | [Architecture](ARCHITECTURE.md) | Runtime boundaries and current versus target implementation |
 | [Component contracts](COMPONENTS.md) | Timing, playback, visible panels and persistent identity |
 | [Design language](DESIGN.md) | Component review sequence, reference images, design decisions and UI acceptance |
+| [Technical design documents](tdd/README.md) | Implementation decisions, acceptance evidence and linked tickets |
 | [Development process](DEV_PROCESS.md) | Tickets, branches, review, checks and definition of done |
 | [API guide](API.md) | Upload/job/artifact flow and remaining client migration |
 | [Capabilities](CAPABILITIES.md) | Implemented operations, providers and output semantics |

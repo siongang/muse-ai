@@ -43,3 +43,5 @@ Acceptance checks pass, evidence is attached, appropriate checks pass, migration
 ## Documentation ownership
 
 Use one authoritative page per concern, linked from docs/README.md. Keep exact schema fields in code and explain the contract in API.md and COMPONENTS.md. Research retains sources and uncertainty, not execution status. Journal entries are historical. Linear owns status, priority and assignees. Update the initial local ticket snapshot only when reconciling planning metadata, not as a parallel task tracker.
+
+Write implementation details for cross-component work in a [technical design document](tdd/README.md). For smaller changes, use the Linear ticket for rationale, scope and verification. Link the TDD to its anchor ticket and the ticket back to the TDD. Use the existing product roadmap for milestones and Linear for execution status.

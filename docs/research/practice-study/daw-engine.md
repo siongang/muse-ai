@@ -2,7 +2,7 @@
 
 Researched 6 December 2026. This is an implementation proposal, not a claim of implemented behavior or an adopted replacement for [component contracts](../../COMPONENTS.md). No production engine code changed in this research pass. The existing [playback research](engine.md) owns broader performance, streaming, slowdown and video evaluation details; this page adds DAW processing principles, a current-code audit and build sequence.
 
-Subsequent implementation: [MUS-57 timing foundation](../../dev-journal/2026-12-06-audio-clock-foundation.md) corrects the scheduling calculation and mix-continuity issues below, with unit and offline browser rendering evidence. The audit describes the pre-fix baseline; the remaining build sequence is still proposed work.
+Subsequent implementation: [MUS-57 timing foundation](../../dev-journal/2026-12-06-audio-clock-foundation.md) corrects the scheduling calculation and mix-continuity issues below, with unit and offline browser rendering evidence. The audit describes the pre-fix baseline; the build sequence below records the research proposal. The [audio engine TDD](../../tdd/audio-engine.md) owns the current design and delivery sequence.
 
 ## What a DAW does
 

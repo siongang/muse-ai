@@ -10,6 +10,8 @@ Source seconds begin at the canonical recording origin. Retain original-to-canon
 
 ## Transport
 
+See the [audio engine TDD](tdd/audio-engine.md) for implementation boundaries, lifecycle behavior and verification.
+
 Commands are load, play, pause, stop, seek(sourceSeconds), setRate, setLoop(range or null), setMix, auditionSource and dispose. Validate finite inputs, rate bounds and valid ranges. The published snapshot contains status, source position, rate, loop, audible source, duration and error. The audio clock and scheduler own progression. React subscribers receive snapshots. Renderers paint from clock state and do not advance it.
 
 One mounted transport coordinates local audio, stems, notes and click. Source switching retains position and uses explicit gain policy. Stop returns to the declared start, pause retains position and seek reconstructs notes held at destination. Pending play has a cancellation generation. Rate changes, loop edits, seek and dispose invalidate stale events. Missing/buffering media is a visible state. Audio context interruptions pause safely and have a defined resume path.
