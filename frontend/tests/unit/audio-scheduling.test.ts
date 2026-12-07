@@ -258,3 +258,31 @@ test('count-in freezes source time and scales with the shared rate at repeated w
     [false, .25, .75], [true, .75, 1], [false, 1, 1.5],
   ]);
 });
+
+test('later scheduler ticks finish a full count-in and queue it again at a wrap', t => {
+  const f = fixture(t, [clip('song', 1, .5)], 1);
+  const cue = clip('opening-click', 1, .05);
+  const buffer = { duration: .05 } as AudioBuffer;
+  f.buffers.set(cue.assetId, buffer);
+  f.session.tracks.push({ ...track('click', [cue]), kind: 'click' });
+  const countIn = {
+    trackId: 'click', targetSeconds: 1, duration: 2, repeat: true,
+    pulses: [0, .5, 1, 1.5].map(seconds => ({ seconds, buffer })),
+  };
+  f.clock.start(1, { loop: { start: 1, end: 1.5 }, lead: 2, repeatLead: 2 });
+  f.scheduler.start(1, countIn);
+  assert.deepEqual(f.starts.map(({ trackId, when }) => [trackId, when]), [['click', 0]]);
+
+  for (let tick = 1; tick <= 180; tick++) {
+    f.context.currentTime = tick * .025;
+    f.timer.tick();
+  }
+
+  assert.deepEqual(f.starts.map(({ id, when }) => [id, when]).slice(0, 12), [
+    ['0', 0], ['1', .5], ['2', 1], ['3', 1.5],
+    ['song', 2], ['opening-click', 2],
+    ['0', 2.5], ['1', 3], ['2', 3.5], ['3', 4],
+    ['song', 4.5], ['opening-click', 4.5],
+  ]);
+  assert.equal(f.starts.length, 12);
+});
