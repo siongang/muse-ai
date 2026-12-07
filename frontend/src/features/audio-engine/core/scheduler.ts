@@ -1,4 +1,5 @@
-import type { Session } from './types';
+import type { Clip, Session } from './types';
+import type { PreparedCountIn } from './transport';
 import type { AudioGraph } from './graph';
 import { Clock } from './clock';
 import { getClipsInWindow, calculateClipScheduling } from './utils';
@@ -22,6 +23,7 @@ export class Scheduler {
   private tickTimer: number | null = null;
   private running = false;
   private generation = 0;
+  private countIn: { trackId: string; clips: Clip[]; buffers: Map<string, AudioBuffer> } | null = null;
 
   constructor(
     private readonly ctx: Pick<BaseAudioContext, 'currentTime'>,
@@ -32,8 +34,18 @@ export class Scheduler {
     private readonly timer: SchedulerTimer = browserTimer,
   ) {}
 
-  start(startTime: number): void {
+  start(startTime: number, countIn?: PreparedCountIn): void {
     if (this.running) return;
+    this.countIn = null;
+    if (countIn) {
+      const buffers = new Map<string, AudioBuffer>();
+      const clips = countIn.pulses.map(({ seconds, buffer }, index) => {
+        const id = String(index);
+        buffers.set(id, buffer);
+        return { id, assetId: id, start: seconds, in: 0, duration: buffer.duration };
+      });
+      this.countIn = { trackId: countIn.trackId, clips, buffers };
+    }
     this.running = true;
     this.scheduleCursor = startTime;
     this.scheduled.clear();
@@ -42,6 +54,7 @@ export class Scheduler {
 
   stop(): void {
     this.running = false;
+    this.countIn = null;
     this.generation++;
     if (this.tickTimer !== null) {
       this.timer.clearTimeout(this.tickTimer);
@@ -84,6 +97,7 @@ export class Scheduler {
       }
 
       for (const track of this.session.tracks) {
+        if (span.countIn && track.id !== this.countIn?.trackId) continue;
         // Click is an onset. A late tick or seek skips its tail instead of replaying it.
         if (track.kind === 'click' && track.mute) continue;
         let scheduled = occurrence.tracks.get(track.id);
@@ -93,14 +107,16 @@ export class Scheduler {
         }
         // Other muted sources stay aligned behind the mixer.
         const click = track.kind === 'click';
-        const includePlaybackStart = click && firstTick && span.occurrence === 0;
+        const includePlaybackStart = click && firstTick && (span.occurrence === 0 || span.occurrence === -1);
         const windowStart = includePlaybackStart ? span.sourceStart : sourceNow;
-        for (const clip of getClipsInWindow(track.clips, windowStart, sourceHorizon)) {
+        const clips = span.countIn ? this.countIn!.clips : track.clips;
+        const buffers = span.countIn ? this.countIn!.buffers : this.buffers;
+        for (const clip of getClipsInWindow(clips, windowStart, sourceHorizon)) {
           if (scheduled.has(clip.id)) continue;
           const atPlaybackStart = includePlaybackStart && clip.start === span.sourceStart;
           if (click && clip.start < sourceNow && !atPlaybackStart) continue;
           const scheduleFrom = atPlaybackStart ? clip.start : sourceNow;
-          const buffer = this.buffers.get(clip.assetId);
+          const buffer = buffers.get(clip.assetId);
           if (!buffer) continue;
 
           const scheduling = calculateClipScheduling(clip, scheduleFrom);

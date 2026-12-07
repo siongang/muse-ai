@@ -246,3 +246,15 @@ test('the opening click still attacks when the audio clock advances before the f
   near(f.starts[0].offset, 0);
   near(f.starts[0].duration, .01);
 });
+
+test('count-in freezes source time and scales with the shared rate at repeated wraps', () => {
+  const clock = new Clock({ currentTime: 0, sampleRate: 48000 });
+  clock.start(1, { loop: { start: 1, end: 1.25 }, rate: .5, lead: .125, repeatLead: .125 });
+  assert.equal(clock.toTimelineTime(.125), 1);
+  assert.equal(clock.toTimelineTime(.5), 1.125);
+  assert.equal(clock.toTimelineTime(.875), 1);
+  assert.equal(clock.toTimelineTime(1.25), 1.125);
+  assert.deepEqual([...clock.spansBetween(.7, 1.1)].map(span => [span.countIn ?? false, span.contextStart, span.contextEnd]), [
+    [false, .25, .75], [true, .75, 1], [false, 1, 1.5],
+  ]);
+});

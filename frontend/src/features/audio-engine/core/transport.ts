@@ -28,9 +28,18 @@ export interface TransportSnapshot {
   readonly error: string | null;
 }
 
+export interface PreparedCountIn {
+  readonly trackId: string;
+  readonly targetSeconds: number;
+  readonly duration: number;
+  readonly repeat: boolean;
+  readonly pulses: readonly { readonly seconds: number; readonly buffer: AudioBuffer }[];
+}
+
 export interface PreparedTransportSession {
   readonly session: Session;
   readonly buffers: ReadonlyMap<string, AudioBuffer>;
+  readonly countIn?: PreparedCountIn;
 }
 
 /** One source-seconds snapshot and command endpoint for all views of a session. */

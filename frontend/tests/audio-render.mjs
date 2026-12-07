@@ -18,13 +18,14 @@ try {
   const results = await page.evaluate('AudioRenderChecks.run()');
   const sharedTransport = await page.evaluate('AudioRenderChecks.runSharedTransportRenders()');
   const loops = await page.evaluate('AudioRenderChecks.runLoopRenders()');
+  const countIn = await page.evaluate('AudioRenderChecks.runCountInRenders()');
   const evidence = {
     browser: await browser.version(), platform: process.platform, architecture: process.arch,
     mode: 'OfflineAudioContext; no hardware-output or live-timer latency measurement',
-    toleranceFrames: 1, results, sharedTransport, loops,
+    toleranceFrames: 1, results, sharedTransport, loops, countIn,
   };
   if (process.argv[2]) writeFileSync(process.argv[2], JSON.stringify(evidence, null, 2) + '\n');
-  console.log(`Passed ${results.length} clock foundation and ${sharedTransport.length} shared transport and ${loops.length} loop browser audio renders at 44.1/48 kHz (within one sample frame).`);
+  console.log(`Passed ${results.length} clock foundation and ${sharedTransport.length} shared transport and ${loops.length} loop and ${countIn.length} count-in browser audio renders at 44.1/48 kHz (within one sample frame).`);
 } finally {
   await browser.close();
 }
