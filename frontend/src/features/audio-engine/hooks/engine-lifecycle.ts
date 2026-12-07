@@ -13,18 +13,22 @@ export function connectAudioEngine(engine: Engine, callbacks: Callbacks): () => 
   let cancelled = false;
   const time = (payload: TimeEventPayload) => { if (!cancelled) callbacks.time(payload); };
   const state = (payload: StateEventPayload) => { if (!cancelled) callbacks.state(payload); };
-  const error = (payload: ErrorEventPayload) => { if (!cancelled) callbacks.error(payload); };
+  let errorReported = false;
+  const error = (payload: ErrorEventPayload) => {
+    if (cancelled) return;
+    errorReported = true;
+    callbacks.error(payload);
+  };
   engine.on(EngineEvent.Time, time);
   engine.on(EngineEvent.State, state);
   engine.on(EngineEvent.Error, error);
   engine.init().then(() => {
-    // AudioContext.resume may resolve after cleanup; dispose newly created graph nodes too.
-    if (cancelled) engine.dispose();
-    else callbacks.ready();
+    if (!cancelled) callbacks.ready();
   }).catch(() => {
-    if (!cancelled) callbacks.error({ message: 'Failed to initialize audio engine' });
+    if (!cancelled && !errorReported) callbacks.error({ message: 'Failed to initialize audio engine' });
   });
   return () => {
+    if (cancelled) return;
     cancelled = true;
     engine.off(EngineEvent.Time, time);
     engine.off(EngineEvent.State, state);
