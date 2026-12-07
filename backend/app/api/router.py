@@ -12,7 +12,6 @@ from app.api.endpoints.project_jobs import router as project_jobs_router
 from app.api.endpoints.project_artifacts import router as project_artifacts_router
 from app.api.endpoints.audio import router as audio_router
 from app.api.endpoints.capabilities import router as capabilities_router
-from app.api.endpoints.chat import router as chat_router
 from app.api.endpoints.waveform import router as waveform_router
 from app.api.endpoints.sessions import router as sessions_router
 
@@ -26,4 +25,3 @@ api_router.include_router(sessions_router, prefix="/projects/{project_id}/sessio
 api_router.include_router(project_jobs_router, prefix="/projects/{project_id}/jobs")
 api_router.include_router(capabilities_router)
 api_router.include_router(audio_router)  # GET /api/audio/files/{path} for job outputs
-api_router.include_router(chat_router)
