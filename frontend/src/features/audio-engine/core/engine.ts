@@ -508,7 +508,7 @@ export class AudioEngine implements SharedTransport {
     if (current?.start === loop?.start && current?.end === loop?.end) return;
     const next = loop ? Object.freeze({ start: loop.start, end: loop.end }) : null;
     const wasPlaying = this.haltPlayback();
-    if (wasPlaying) this.resetPosition(enterLoop(this.currentTime, next));
+    if (wasPlaying) this.resetPosition(next?.start ?? this.currentTime);
     this.finishDiscontinuity(wasPlaying, next);
   }
 

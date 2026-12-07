@@ -499,6 +499,8 @@ test('the armed loop is immutable and play, seek, edits, stop and replacement re
   const starts = f.counts().starts;
   f.engine.setLoop({ start: .5, end: .625 });
   assert.equal(f.counts().starts, starts, 'unchanged loop must not restart the graph');
+  f.engine.setLoop({ start: .4375, end: .625 });
+  assert.equal(f.engine.getCurrentTime(), .4375, 'an active edit restarts even when the playhead is inside the new range');
   f.engine.setLoop({ start: 1, end: 1.125 });
   assert.equal(f.engine.getCurrentTime(), 1);
   assert.ok(f.counts().stops > 0, 'editing the loop must silence queued nodes');
@@ -513,10 +515,12 @@ test('the armed loop is immutable and play, seek, edits, stop and replacement re
   assert.equal(f.engine.getSnapshot().position, 2, 'paused seek may inspect a point outside the armed loop');
   assert.equal(await f.engine.play(), true);
   assert.equal(f.engine.getCurrentTime(), 1);
+  f.context.currentTime += .0625;
   f.engine.setLoop(null);
   assert.equal(f.engine.isPlaying(), true);
+  assert.equal(f.engine.getCurrentTime(), 1.0625, 'clearing an active loop retains the playhead');
   f.context.currentTime += .25;
-  assert.equal(f.engine.getCurrentTime(), 1.25);
+  assert.equal(f.engine.getCurrentTime(), 1.3125);
 
   f.engine.setLoop({ start: 1, end: 1.5 });
   f.engine.loadPreparedSession({ session, buffers: new Map([[asset.id, buffer]]) });

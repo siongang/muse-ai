@@ -64,7 +64,7 @@ The prepared-source adapter lowers recordings, aligned stems, MIDI note spans an
 
 ### Loop scheduling
 
-`setLoop` arms a half-open source range within the current session. A range must span at least one 128-frame render quantum at the active context's sample rate. During playback, changing the loop or seeking outside it cancels queued sources and restarts at the loop start. A paused seek can inspect any source position. Play enters the loop at its start if the paused position is outside it. Stop returns to the session start and keeps the loop armed. Replacing the session clears it.
+`setLoop` arms a half-open source range within the current session. A range must span at least one 128-frame render quantum at the active context's sample rate. During playback, arming a different loop or seeking outside it cancels queued sources and restarts at the loop start. Clearing the loop preserves the current position. A paused seek can inspect any source position. Play enters the loop at its start if the paused position is outside it. Stop returns to the session start and keeps the loop armed. Replacing the session clears it.
 
 The scheduler derives each wrap directly from the same audio-clock epoch and queues each clip once per occurrence. It bounds clips at the loop end and reconstructs a sounding note by entering its prepared buffer at the corresponding source offset. The 200 ms look-ahead stays in context time. A tick that arrives after its look-ahead expires skips missed audio and catches up within the current occurrence. Pause, seek and loop changes invalidate pending play and previously queued occurrences.
 
