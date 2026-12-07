@@ -2,6 +2,7 @@ import { Clock } from '../src/features/audio-engine/core/clock';
 import { AudioGraph } from '../src/features/audio-engine/core/graph';
 import { Scheduler } from '../src/features/audio-engine/core/scheduler';
 export { runSharedTransportRenders } from './shared-transport.fixture';
+export { runLoopRenders } from './loop-render.fixture';
 import type { Clip, Session } from '../src/features/audio-engine/core/types';
 
 /** Render the production graph/scheduler; no app route or physical audio device is involved. */
@@ -10,7 +11,7 @@ export async function run() {
   for (const sampleRate of [44100, 48000]) {
     for (const scenario of ['delayed', 'seek', 'late-buffer', 'stall', 'cancel', '100-epochs']) {
       const output = new OfflineAudioContext(2, Math.round(sampleRate * 2), sampleRate);
-      const time = { currentTime: 0 };
+      const time = { currentTime: 0, sampleRate };
       const clock = new Clock(time);
       const graph = new AudioGraph(output);
       const pending = new Map<number, () => void>();

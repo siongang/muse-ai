@@ -1,10 +1,3 @@
-/**
- * Audio Scheduler
- * 
- * Lookahead scheduler for precise audio playback.
- * Schedules clips ahead of time to prevent drift and gaps.
- */
-
 import type { Session } from './types';
 import type { AudioGraph } from './graph';
 import { Clock } from './clock';
@@ -20,199 +13,108 @@ const browserTimer: SchedulerTimer = {
   clearTimeout: id => window.clearTimeout(id),
 };
 
-/**
- * Lookahead scheduler for audio clips
- * 
- * Uses a lookahead window (200ms) with frequent ticks (25ms)
- * to schedule audio sources ahead of time. This prevents
- * drift and ensures smooth playback.
- */
+/** Replenishes 200 ms of audio clock scheduling in 25 ms ticks. */
 export class Scheduler {
-  private ctx: Pick<BaseAudioContext, 'currentTime'>;
-  private graph: Pick<AudioGraph, 'createClipSource'>;
-  private clock: Clock;
-  private session: Session;
-  private buffers: Map<string, AudioBuffer>;
-  
-  private lookAhead: number = 0.2;          // 200ms lookahead
-  private tickInterval: number = 25;        // 25ms tick interval
-  private scheduleCursor: number = 0;       // Timeline position of last scheduled audio
-  private scheduledClips: Set<string> = new Set(); // Clips already scheduled
+  private readonly lookAhead = 0.2;
+  private readonly tickInterval = 25;
+  private scheduleCursor = 0;
+  private scheduled = new Map<number, { end: number; clips: Set<string> }>();
   private tickTimer: number | null = null;
-  private running: boolean = false;
-  
+  private running = false;
+  private generation = 0;
+
   constructor(
-    ctx: Pick<BaseAudioContext, 'currentTime'>,
-    graph: Pick<AudioGraph, 'createClipSource'>,
-    clock: Clock,
-    session: Session,
-    buffers: Map<string, AudioBuffer>,
+    private readonly ctx: Pick<BaseAudioContext, 'currentTime'>,
+    private readonly graph: Pick<AudioGraph, 'createClipSource'>,
+    private readonly clock: Clock,
+    private session: Session,
+    private readonly buffers: Map<string, AudioBuffer>,
     private readonly timer: SchedulerTimer = browserTimer,
-  ) {
-    this.ctx = ctx;
-    this.graph = graph;
-    this.clock = clock;
-    this.session = session;
-    this.buffers = buffers;
-  }
-  
-  /**
-   * Start scheduling
-   * @param startTime - Timeline time to start from
-   */
+  ) {}
+
   start(startTime: number): void {
-    if (this.running) {
-      return;
-    }
-    
+    if (this.running) return;
     this.running = true;
     this.scheduleCursor = startTime;
-    this.scheduledClips.clear();
-    
-    // Start ticking
-    this.tick();
+    this.scheduled.clear();
+    this.tick(++this.generation);
   }
-  
-  /**
-   * Stop scheduling
-   */
+
   stop(): void {
     this.running = false;
-    
+    this.generation++;
     if (this.tickTimer !== null) {
       this.timer.clearTimeout(this.tickTimer);
       this.tickTimer = null;
     }
-    
-    this.scheduledClips.clear();
+    this.scheduled.clear();
   }
-  
-  /**
-   * Reset scheduler to a new timeline position
-   * @param timelineSeconds - New timeline position
-   */
+
   reset(timelineSeconds: number): void {
     this.scheduleCursor = timelineSeconds;
-    this.scheduledClips.clear();
+    this.scheduled.clear();
   }
-  
-  /**
-   * Update session data
-   * @param session - New session configuration
-   */
+
   updateSession(session: Session): void {
     this.session = session;
   }
-  
-  /**
-   * Tick function - called repeatedly to schedule audio
-   */
-  private tick(): void {
-    if (!this.running) {
-      return;
+
+  private tick(generation: number): void {
+    if (!this.running || generation !== this.generation) return;
+
+    const now = this.ctx.currentTime;
+    const scheduleUntil = now + this.lookAhead;
+    for (const [index, occurrence] of this.scheduled) {
+      if (occurrence.end <= now) this.scheduled.delete(index);
     }
-    
-    const currentTime = this.clock.getCurrentTime();
-    const scheduleUntil = currentTime + this.lookAhead;
-    
-    // Revisit active, unscheduled clips so late buffers can catch up. After a
-    // stalled tick, skip expired audio instead of replaying the missed window.
-    this.scheduleClipsInWindow(currentTime, scheduleUntil);
-    
-    // Move cursor forward
-    this.scheduleCursor = scheduleUntil;
-    
-    // Schedule next tick
-    this.tickTimer = this.timer.setTimeout(() => {
-      this.tick();
-    }, this.tickInterval);
+
+    for (const span of this.clock.spansBetween(now, scheduleUntil)) {
+      const sourceNow = span.sourceStart + Math.max(0, now - span.contextStart) * span.rate;
+      const sourceHorizon = scheduleUntil >= span.contextEnd
+        ? span.sourceEnd
+        : span.sourceStart + (scheduleUntil - span.contextStart) * span.rate;
+      let occurrence = this.scheduled.get(span.occurrence);
+      if (!occurrence) {
+        occurrence = { end: span.contextEnd, clips: new Set() };
+        this.scheduled.set(span.occurrence, occurrence);
+      }
+
+      for (const track of this.session.tracks) {
+        // Muted sources stay aligned behind the mixer. Active clips are revisited if a buffer was late.
+        for (const clip of getClipsInWindow(track.clips, sourceNow, sourceHorizon)) {
+          const key = JSON.stringify([track.id, clip.id]);
+          if (occurrence.clips.has(key)) continue;
+          const buffer = this.buffers.get(clip.assetId);
+          if (!buffer) continue;
+
+          const scheduling = calculateClipScheduling(clip, sourceNow);
+          if (!scheduling) continue;
+          const sourceStart = Math.max(clip.start, sourceNow);
+          const when = Math.max(now, span.contextStart + (sourceStart - span.sourceStart) / span.rate);
+          const offset = Math.max(scheduling.bufferOffset, 0);
+          // Queue through the clip or loop end, even when that end is beyond this tick's horizon.
+          const duration = Math.min(scheduling.duration, span.sourceEnd - sourceStart, buffer.duration - offset);
+          if (duration > 0) {
+            try {
+              this.graph.createClipSource(clip, buffer, track.id, when, offset, duration, span.rate);
+            } catch (error) {
+              console.error(`Failed to schedule clip ${clip.id}:`, error);
+              continue;
+            }
+          }
+          occurrence.clips.add(key);
+        }
+      }
+    }
+
+    if (!this.running || generation !== this.generation) return;
+    this.scheduleCursor = this.clock.toTimelineTime(scheduleUntil);
+    this.tickTimer = this.timer.setTimeout(() => this.tick(generation), this.tickInterval);
   }
-  
-  /**
-   * Schedule all clips in a time window
-   * @param windowStart - Window start time (timeline seconds)
-   * @param windowEnd - Window end time (timeline seconds)
-   */
-  private scheduleClipsInWindow(windowStart: number, windowEnd: number): void {
-    const currentContextTime = this.ctx.currentTime;
-    const currentTimelineTime = this.clock.toTimelineTime(currentContextTime);
-    
-    this.session.tracks.forEach((track) => {
-      // Mute/solo belongs to the gain graph. Keep sources aligned underneath it
-      // so unmuting does not restart them or wait for another look-ahead window.
-      
-      // Get clips in this time window
-      const clipsToSchedule = getClipsInWindow(track.clips, windowStart, windowEnd);
-      
-      clipsToSchedule.forEach((clip) => {
-        // Skip if already scheduled
-        const clipKey = JSON.stringify([track.id, clip.id]);
-        if (this.scheduledClips.has(clipKey)) {
-          return;
-        }
-        
-        // Get audio buffer
-        const buffer = this.buffers.get(clip.assetId);
-        if (!buffer) {
-          console.warn(`Buffer not loaded for asset ${clip.assetId}`);
-          return;
-        }
-        
-        // Calculate scheduling parameters
-        const scheduling = calculateClipScheduling(clip, currentTimelineTime);
-        if (!scheduling) {
-          // Clip is in the past, mark as scheduled to avoid re-checking
-          this.scheduledClips.add(clipKey);
-          return;
-        }
-        
-        const { bufferOffset, duration } = scheduling;
-        
-        // Calculate when to start in AudioContext time
-        const startTime = this.clock.toContextTime(Math.max(clip.start, currentTimelineTime));
-        
-        // Ensure buffer offset is within bounds
-        const clampedOffset = Math.max(bufferOffset, 0);
-        const clampedDuration = Math.min(duration, buffer.duration - clampedOffset);
-        
-        if (clampedDuration <= 0) {
-          // No duration left to play
-          this.scheduledClips.add(clipKey);
-          return;
-        }
-        
-        try {
-          // Create and schedule the source
-          this.graph.createClipSource(
-            clip,
-            buffer,
-            track.id,
-            startTime,
-            clampedOffset,
-            clampedDuration
-          );
-          
-          // Mark as scheduled
-          this.scheduledClips.add(clipKey);
-        } catch (error) {
-          console.error(`Failed to schedule clip ${clip.id}:`, error);
-        }
-      });
-    });
-  }
-  
-  /**
-   * Get scheduler status
-   */
-  getStatus(): {
-    running: boolean;
-    scheduleCursor: number;
-    scheduledClipCount: number;
-  } {
-    return {
-      running: this.running,
-      scheduleCursor: this.scheduleCursor,
-      scheduledClipCount: this.scheduledClips.size,
-    };
+
+  getStatus(): { running: boolean; scheduleCursor: number; scheduledClipCount: number } {
+    let scheduledClipCount = 0;
+    for (const occurrence of this.scheduled.values()) scheduledClipCount += occurrence.clips.size;
+    return { running: this.running, scheduleCursor: this.scheduleCursor, scheduledClipCount };
   }
 }

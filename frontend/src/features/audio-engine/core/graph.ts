@@ -115,7 +115,8 @@ export class AudioGraph {
     trackId: string,
     when: number = 0,
     offset: number = 0,
-    duration?: number
+    duration?: number,
+    rate = 1,
   ): AudioBufferSourceNode {
     const nodes = this.trackNodes.get(trackId);
     if (!nodes) {
@@ -126,8 +127,7 @@ export class AudioGraph {
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
     
-    // FUTURE: Apply playbackRate for time-stretch
-    // source.playbackRate.value = clip.playbackRate ?? 1.0;
+    if (rate !== 1) source.playbackRate.value = rate;
     
     // Connect to track gain
     source.connect(nodes.gain);

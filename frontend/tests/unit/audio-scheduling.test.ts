@@ -33,7 +33,7 @@ const clip = (id: string, start: number, duration = 1, sourceIn = 0): Clip => ({
 });
 
 function fixture(t: TestContext, clips: Clip[], origin = 0, contextOrigin = 0) {
-  const context = { currentTime: contextOrigin };
+  const context = { currentTime: contextOrigin, sampleRate: 48000 };
   const clock = new Clock(context);
   const timer = timers();
   const starts: { id: string; trackId: string; when: number; offset: number; duration: number }[] = [];
@@ -52,7 +52,7 @@ function fixture(t: TestContext, clips: Clip[], origin = 0, contextOrigin = 0) {
 }
 
 test('paused clock retains the position reached, including conversion after a seek origin', () => {
-  const context = { currentTime: 100 };
+  const context = { currentTime: 100, sampleRate: 48000 };
   const clock = new Clock(context);
   clock.start(12);
   context.currentTime = 100.75;
@@ -190,4 +190,48 @@ test('session solo policy and volume changes never reopen muted mixer paths', as
   assert.equal(gains[2].gain.value, 0, 'volume must respect mute');
   engine.setTrackMute('b', false);
   near(gains[2].gain.value, .6);
+});
+
+test('one epoch maps the exact right boundary to the left and bounds unsafe occurrences', () => {
+  const context = { currentTime: 8, sampleRate: 48000 };
+  const clock = new Clock(context);
+  assert.throws(() => clock.start(0, { loop: { start: 0, end: Number.MIN_VALUE } }), /render quantum/);
+  clock.start(2.125, { loop: { start: 2, end: 2.25 }, rate: .5 });
+  near(clock.toTimelineTime(8.125), 2.1875);
+  near(clock.toTimelineTime(8.25), 2);
+  near(clock.toTimelineTime(8.25 + 100 * .5), 2);
+  clock.start(0, { loop: { start: 0, end: .004 } });
+  assert.deepEqual([...clock.spansBetween(1e14, 1e14 + .2)], []);
+});
+
+test('an already-dispatched timer from an old occurrence cannot refill after a restart', t => {
+  const f = fixture(t, [clip('pulse', .1, .05)]);
+  f.clock.start(.1, { loop: { start: .1, end: .2 } });
+  f.scheduler.start(.1);
+  const oldTick = f.timer.pending.values().next().value;
+  assert.ok(oldTick);
+  f.scheduler.stop();
+  f.context.currentTime = 2;
+  f.clock.start(.4, { loop: { start: .4, end: .58 } });
+  f.scheduler.start(.4);
+  const count = f.starts.length;
+  oldTick();
+  assert.equal(f.timer.pending.size, 1);
+  assert.equal(f.starts.length, count);
+});
+
+test('after losing a loop horizon, recovery trims an active clip inside the current occurrence', t => {
+  const f = fixture(t, [clip('held', .75, .6, .25)], 1);
+  f.clock.start(1, { loop: { start: 1, end: 1.125 } });
+  f.scheduler.start(1);
+  assert.equal(f.starts.length, 2);
+
+  f.context.currentTime = .5625;
+  f.timer.tick();
+  const resumed = f.starts[2];
+  near(resumed.when, .5625);
+  near(resumed.offset, .5625);
+  near(resumed.duration, .0625);
+  assert.ok(f.starts.slice(2).every(source => source.when >= f.context.currentTime));
+  assert.equal(f.scheduler.getStatus().scheduledClipCount, 3);
 });

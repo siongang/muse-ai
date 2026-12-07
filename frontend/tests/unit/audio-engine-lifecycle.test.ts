@@ -25,6 +25,7 @@ function fixture(t: TestContext, initialState: AudioContextState = 'running') {
   const context = Object.assign(new EventTarget(), {
     state: initialState,
     currentTime: 0,
+    sampleRate: 48000,
     destination: {},
     resume: async () => { await resume.result; context.state = 'running'; },
     close: async () => { closes++; context.state = 'closed'; },
@@ -133,7 +134,7 @@ test('preloads share one fetch and decode and leave the decoded duration cached'
   assert.deepEqual(f.loaded, [4]);
 });
 
-for (const cancel of ['pause', 'seek', 'session replacement', 'interruption', 'disposal'] as const) {
+for (const cancel of ['pause', 'seek', 'loop edit', 'session replacement', 'interruption', 'disposal'] as const) {
   test(`${cancel} cancels play waiting for resume without scheduling sound`, async t => {
     const f = fixture(t);
     await f.engine.init();
@@ -142,11 +143,13 @@ for (const cancel of ['pause', 'seek', 'session replacement', 'interruption', 'd
     f.response.resolve(new Response(new ArrayBuffer(8)));
     f.decode.resolve(buffer);
     await f.engine.preloadAsset(asset.id);
+    if (cancel === 'seek') f.engine.setLoop({ start: .5, end: 1.5 });
     f.context.state = 'suspended';
     const playing = f.engine.play();
     assert.equal(f.engine.play(), playing);
     if (cancel === 'pause') f.engine.pause();
     if (cancel === 'seek') f.engine.seek(2);
+    if (cancel === 'loop edit') f.engine.setLoop({ start: .5, end: 1.5 });
     if (cancel === 'session replacement') f.engine.loadSession(empty);
     if (cancel === 'interruption') f.interrupt();
     if (cancel === 'disposal') f.engine.dispose();
@@ -471,4 +474,53 @@ test('unsubscribing before the notification turn prevents a stale callback after
   await nextTurn();
   assert.deepEqual(positions, [3]);
   unsubscribeRemounted();
+});
+
+test('the armed loop is immutable and play, seek, edits, stop and replacement respect its range', async t => {
+  const f = fixture(t);
+  await f.engine.init();
+  f.engine.loadPreparedSession({ session, buffers: new Map([[asset.id, buffer]]) });
+  const range = { start: .5, end: .625 };
+  f.engine.setLoop(range);
+  range.start = .1;
+  assert.deepEqual(f.engine.getSnapshot().loop, { start: .5, end: .625 });
+  assert.ok(Object.isFrozen(f.engine.getSnapshot().loop));
+  for (const invalid of [
+    { start: NaN, end: 1 }, { start: 0, end: Infinity }, { start: -1, end: .2 },
+    { start: .2, end: .2 }, { start: .4, end: .2 }, { start: 0, end: Number.MIN_VALUE },
+    { start: 3, end: 5 },
+  ]) assert.throws(() => f.engine.setLoop(invalid), RangeError);
+  assert.equal(f.engine.getSnapshot().position, 0);
+
+  assert.equal(await f.engine.play(), true);
+  assert.equal(f.engine.getCurrentTime(), .5);
+  f.context.currentTime = .1875;
+  assert.equal(f.engine.getCurrentTime(), .5625);
+  const starts = f.counts().starts;
+  f.engine.setLoop({ start: .5, end: .625 });
+  assert.equal(f.counts().starts, starts, 'unchanged loop must not restart the graph');
+  f.engine.setLoop({ start: 1, end: 1.125 });
+  assert.equal(f.engine.getCurrentTime(), 1);
+  assert.ok(f.counts().stops > 0, 'editing the loop must silence queued nodes');
+  assert.equal(f.engine.isPlaying(), true);
+  f.engine.seek(1.125);
+  assert.equal(f.engine.getCurrentTime(), 1, 'running seek at the exclusive end re-enters at the start');
+
+  f.engine.stop();
+  assert.equal(f.engine.getSnapshot().position, 0);
+  assert.deepEqual(f.engine.getSnapshot().loop, { start: 1, end: 1.125 });
+  f.engine.seek(2);
+  assert.equal(f.engine.getSnapshot().position, 2, 'paused seek may inspect a point outside the armed loop');
+  assert.equal(await f.engine.play(), true);
+  assert.equal(f.engine.getCurrentTime(), 1);
+  f.engine.setLoop(null);
+  assert.equal(f.engine.isPlaying(), true);
+  f.context.currentTime += .25;
+  assert.equal(f.engine.getCurrentTime(), 1.25);
+
+  f.engine.setLoop({ start: 1, end: 1.5 });
+  f.engine.loadPreparedSession({ session, buffers: new Map([[asset.id, buffer]]) });
+  assert.equal(f.engine.getSnapshot().loop, null);
+  assert.equal(f.engine.getSnapshot().position, 0);
+  assert.equal(f.engine.isPlaying(), false);
 });
