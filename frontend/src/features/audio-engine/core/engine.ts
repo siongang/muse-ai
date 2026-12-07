@@ -18,13 +18,13 @@ import type {
   ErrorEventPayload,
 } from './types';
 import { EventEmitter } from './events';
-import { Clock } from './clock';
+import { Clock, enterLoop, minimumLoopSeconds } from './clock';
 import { AudioGraph } from './graph';
 import { Scheduler } from './scheduler';
 import { clamp, hasAnySoloTracks } from './utils';
 import {
   emptyTransportSnapshot, type PreparedTransportSession, type SharedTransport,
-  type TrackMix, type TransportSnapshot,
+  type TrackMix, type TransportLoop, type TransportSnapshot,
 } from './transport';
 
 type EngineContext = BaseAudioContext & Pick<AudioContext, 'resume' | 'close'>;
@@ -365,7 +365,7 @@ export class AudioEngine implements SharedTransport {
     for (const track of session.tracks) {
       for (const clip of track.clips) duration = Math.max(duration, clip.start + clip.duration);
     }
-    this.publish({ status: 'ready', position: 0, duration, error: null, ...mix });
+    this.publish({ status: 'ready', position: 0, duration, loop: null, error: null, ...mix });
     this.emitHalt(wasPlaying);
     console.log(`Loaded session with ${session.tracks.length} tracks`);
   }
@@ -423,8 +423,11 @@ export class AudioEngine implements SharedTransport {
       if (generation !== this.playbackGeneration) return false;
       if (context.state !== 'running') throw new Error('Audio context is not running');
 
-      clock.start(this.currentTime);
-      scheduler.start(this.currentTime);
+      const loop = this.snapshot.loop;
+      const position = enterLoop(this.currentTime, loop);
+      clock.start(position, { loop });
+      scheduler.start(position);
+      this.currentTime = position;
       this._isPlaying = true;
       this.startTimeUpdates();
       this.publish({ status: 'playing', position: this.getCurrentTime(), error: null });
@@ -486,9 +489,32 @@ export class AudioEngine implements SharedTransport {
     if (!Number.isFinite(seconds)) throw new RangeError('Seek position must be finite');
 
     const wasPlaying = this.haltPlayback();
-    this.resetPosition(Math.max(0, seconds));
+    const position = Math.max(0, seconds);
+    this.resetPosition(wasPlaying ? enterLoop(position, this.snapshot.loop) : position);
+    this.finishDiscontinuity(wasPlaying, this.snapshot.loop);
+  }
+
+  setLoop(loop: TransportLoop | null): void {
+    if (this.disposed) throw new Error('Audio engine disposed');
+    if (loop && (!Number.isFinite(loop.start) || !Number.isFinite(loop.end) ||
+        loop.start < 0 || loop.end > this.snapshot.duration || loop.end <= loop.start)) {
+      throw new RangeError('Loop must be a finite, positive range within the session');
+    }
+    if (loop && (!this.ctx || loop.end - loop.start < minimumLoopSeconds(this.ctx.sampleRate))) {
+      throw new RangeError('Loop must span at least one audio render quantum');
+    }
+
+    const current = this.snapshot.loop;
+    if (current?.start === loop?.start && current?.end === loop?.end) return;
+    const next = loop ? Object.freeze({ start: loop.start, end: loop.end }) : null;
+    const wasPlaying = this.haltPlayback();
+    if (wasPlaying) this.resetPosition(next?.start ?? this.currentTime);
+    this.finishDiscontinuity(wasPlaying, next);
+  }
+
+  private finishDiscontinuity(wasPlaying: boolean, loop: TransportLoop | null): void {
     const pausedStatus = this.snapshot.status === 'starting' ? 'paused' : this.snapshot.status;
-    this.publish({ status: wasPlaying ? 'starting' : pausedStatus, position: this.currentTime });
+    this.publish({ status: wasPlaying ? 'starting' : pausedStatus, position: this.currentTime, loop });
     if (this.emitHalt(wasPlaying) && wasPlaying) {
       void this.play().catch(() => { /* The engine has emitted the error. */ });
     }

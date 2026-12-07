@@ -11,12 +11,18 @@ export interface TransportSourceSnapshot extends Readonly<TrackMix> {
   readonly audible: boolean;
 }
 
+/** A half-open range in source seconds. */
+export interface TransportLoop {
+  readonly start: number;
+  readonly end: number;
+}
+
 export interface TransportSnapshot {
   readonly status: TransportStatus;
   readonly position: number;
   readonly duration: number;
   readonly rate: 1;
-  readonly loop: null;
+  readonly loop: TransportLoop | null;
   readonly masterGain: number;
   readonly sources: readonly TransportSourceSnapshot[];
   readonly error: string | null;
@@ -37,6 +43,7 @@ export interface SharedTransport {
   pause(): void;
   stop(): void;
   seek(sourceSeconds: number): void;
+  setLoop(loop: TransportLoop | null): void;
   setTrackMix(trackId: string, mix: Partial<TrackMix>): void;
   setMasterGain(gain: number): void;
   dispose(): void;
