@@ -1,0 +1,71 @@
+{
+  "fixture": "Original authored 2-second three-tone PCM WAV; synthesis is not a piano-quality benchmark",
+  "source_sha256": "c4760267f3d3c53b73b6fea003fbc5b32d05b59edc3ca02f6fdcb32d693b3501",
+  "source_duration_seconds": 2,
+  "provider": "basic_pitch_v2",
+  "execution": "Real installed provider, real FFmpeg conversion, isolated SQLite/storage; only broker enqueue replaced with direct task invocation",
+  "elapsed_seconds": 2.348,
+  "outputs": [
+    {
+      "type": "midi_file",
+      "bytes": 438,
+      "sha256": "be2c197c0df05a2202085353166e64d452db54af5177f82fb744f7048e86d6d5",
+      "metadata": {
+        "confidence": null,
+        "model_provider_key": "basic_pitch_v2",
+        "model_name": "basic_pitch",
+        "model_version": "0.4.0",
+        "model_params": {
+          "checkpoint": "icassp_2022/nmp.mlpackage",
+          "onset_threshold": 0.5,
+          "frame_threshold": 0.3,
+          "minimum_note_length_seconds": 0.05,
+          "midi_tempo": 120
+        },
+        "processing_time_seconds": 0.51,
+        "duration_seconds": 2.0,
+        "sample_rate": null,
+        "channels": null,
+        "stem_name": null,
+        "extra": {}
+      },
+      "readback": {
+        "tracks": 2,
+        "note_on_events": 5
+      }
+    },
+    {
+      "type": "note_events",
+      "bytes": 702,
+      "sha256": "7d99e148f9ae238fd319ecdad145b6f837e208c9cf3abbbb813d5a2dfee6dd0b",
+      "metadata": {
+        "confidence": null,
+        "model_provider_key": "basic_pitch_v2",
+        "model_name": "basic_pitch",
+        "model_version": "0.4.0",
+        "model_params": {
+          "checkpoint": "icassp_2022/nmp.mlpackage",
+          "onset_threshold": 0.5,
+          "frame_threshold": 0.3,
+          "minimum_note_length_seconds": 0.05,
+          "midi_tempo": 120
+        },
+        "processing_time_seconds": 0.51,
+        "duration_seconds": 2.0,
+        "sample_rate": null,
+        "channels": null,
+        "stem_name": null,
+        "extra": {
+          "format": "json",
+          "schema_version": 1,
+          "note_count": 5
+        }
+      },
+      "readback": {
+        "note_count": 5,
+        "note_end_semantics": "unknown"
+      }
+    }
+  ],
+  "limits": "No note-accuracy, production database, concurrency, broker, browser playback or optional-model adoption claim"
+}

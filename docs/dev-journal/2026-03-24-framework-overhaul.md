@@ -54,8 +54,8 @@ Every `BaseCapabilityOutput` requires a `confidence: float`. Providers must supp
 - `docs/PRODUCT_VISION.md`
 - `docs/ARCHITECTURE.md`
 - `docs/CAPABILITIES.md`
-- `docs/SCHEMAS.md`
-- `docs/WORKFLOWS.md`
+- `docs/API.md`
+- `docs/API.md`
 - `docs/TECH_DEBT.md`
 - `docs/DEV_PROCESS.md`
 - `.cursor/rules/` — 5 rule files for AI agents

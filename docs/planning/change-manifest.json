@@ -1,0 +1,1292 @@
+{
+  "version": 2,
+  "base": "8ac4c01770ec2bc38a03870aca15252f1d279b38",
+  "date": "2026-12-06",
+  "scope": "Immutable pre-orchestration baseline:89 tracked/untracked paths, including documentation and five deleted pages. New parallel-agent changes are excluded. This is an inventory, not live task status.",
+  "baseline": {
+    "path": "/tmp/musicai-orchestration-baseline",
+    "status_sha256": "044d2d8698b935fd7a2e46c90ff64a07066b435db2ab107cc131b86301b77e92",
+    "tracked_patch_sha256": "f9a2a49ba904b47c2db006b1e876e2b4e5901f809dd78a6b34ec86bd198178f2",
+    "working_files_archive_sha256": "90acb86136809d86d3e5fb338bfe6d1d47a3778a8aac723de540ec4083870f69",
+    "extant_files": 84,
+    "deleted_files": 5,
+    "hash_verification": "84 archived file contents match status SHA-256; all five deleted paths are absent in the captured status."
+  },
+  "groups": {
+    "DOC": {
+      "ticket": "MUS-5",
+      "outcome": "Planning, reference evidence and documentation consolidation"
+    },
+    "NOTES": {
+      "ticket": "MUS-26",
+      "outcome": "Versioned JSON note artifacts and Basic Pitch correctness"
+    },
+    "MODELS": {
+      "ticket": "MUS-27",
+      "outcome": "Optional piano model environments and benchmark"
+    },
+    "SUBMIT": {
+      "ticket": "MUS-9",
+      "outcome": "Centralized submission; preserve HTTP-only precursor for review"
+    },
+    "CLAIM": {
+      "ticket": "MUS-10",
+      "outcome": "Atomic claim/publication; preserve completed-job precursor for review"
+    },
+    "CLIENT": {
+      "ticket": "MUS-11",
+      "outcome": "Artifact-first client and API-origin normalization"
+    },
+    "PERFORMANCE": {
+      "ticket": "MUS-28",
+      "outcome": "Validated performance adapter and local MIDI import"
+    },
+    "TRANSPORT": {
+      "ticket": "MUS-17",
+      "outcome": "Shared transport adapter; characterization precedes adoption"
+    },
+    "VIEWS": {
+      "ticket": "MUS-29",
+      "outcome": "Reusable note views; rejected prototype shell held for extraction"
+    },
+    "NAV": {
+      "ticket": "MUS-23",
+      "outcome": "Navigation destination after accepted studio integration"
+    },
+    "UPGRADE": {
+      "ticket": "MUS-5",
+      "outcome": "Separate framework compatibility candidate; not part of a feature"
+    },
+    "CLEANUP": {
+      "ticket": "MUS-5",
+      "outcome": "Comment-only cleanup; keep outside functional patches"
+    }
+  },
+  "files": [
+    {
+      "status": " M",
+      "path": ".gitignore",
+      "baseline_sha256": "253536efebfdccdff88462ba9cc18584d7afb12022861242572e1a061e2d4319",
+      "pr_groups": [
+        "MODELS"
+      ],
+      "ticket": "MUS-27",
+      "disposition": "Optional piano model environments and benchmark",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-27/review-and-isolate-optional-piano-providers-and-benchmarks"
+    },
+    {
+      "status": " M",
+      "path": "AGENTS.md",
+      "baseline_sha256": "8931f3916f6c05fd4a4b92c09393018918a290b96f22dcf4247eb78c0701cc3b",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "README.md",
+      "baseline_sha256": "db10aa66ca49aa7f2bcd6df136722dc161c5204e11ce52ebe784d9a91b085677",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "backend/README.md",
+      "baseline_sha256": "7fbd13125984b670861a2fbb0a3def80b3ca7441f153b37933d7859fce9449e8",
+      "pr_groups": [
+        "DOC",
+        "MODELS"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes",
+      "hunks": [
+        {
+          "owner": "DOC",
+          "scope": "Consolidated processing-workflow link."
+        },
+        {
+          "owner": "MODELS",
+          "scope": "Python3.11, requirements-piano install, optional models/checkpoint/default-provider setup and benchmark link."
+        }
+      ]
+    },
+    {
+      "status": " M",
+      "path": "backend/app/api/endpoints/audio.py",
+      "baseline_sha256": "7d763215d9ffc1821a790dbf1e4be3f9a793c06c11ec8cf9326769e9d11e8958",
+      "pr_groups": [
+        "CLEANUP"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Comment-only cleanup; keep outside functional patches",
+      "comment_only_ast": true,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "backend/app/api/endpoints/project_artifacts.py",
+      "baseline_sha256": "abc4b11e576bf7b8cbcc2f1637f6363aaf85b5389df509b7bf700a354331e47d",
+      "pr_groups": [
+        "CLEANUP"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Comment-only cleanup; keep outside functional patches",
+      "comment_only_ast": true,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "backend/app/api/endpoints/project_jobs.py",
+      "baseline_sha256": "455a24434ef08d1099b56f011c620bb9d5d767ad814bfe9c7640d7631fba2dd8",
+      "pr_groups": [
+        "SUBMIT"
+      ],
+      "ticket": "MUS-9",
+      "disposition": "Centralized submission; preserve HTTP-only precursor for review",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-9/centralize-job-submission-across-http-and-agent-tools",
+      "hunks": [
+        {
+          "owner": "SUBMIT",
+          "scope": "Artifact-type validation, resolved provider_key persistence and enqueue failure state."
+        },
+        {
+          "owner": "CLEANUP",
+          "scope": "Module/function docstring removal."
+        }
+      ]
+    },
+    {
+      "status": " M",
+      "path": "backend/app/artifacts/schemas.py",
+      "baseline_sha256": "58c1a875c531df08a392d40ed2591246c853044754d543219a42a7667da078e5",
+      "pr_groups": [
+        "CLEANUP"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Comment-only cleanup; keep outside functional patches",
+      "comment_only_ast": true,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "backend/app/artifacts/service.py",
+      "baseline_sha256": "e2023c7355c75c02dd41b4d04425377ece2cda0298cd1a545144975337754d01",
+      "pr_groups": [
+        "CLEANUP"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Comment-only cleanup; keep outside functional patches",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "backend/app/audio_engine/converter/audio_converter.py",
+      "baseline_sha256": "c488ea09fa16b04c4cebe372197796637f5de24a2f108852952a7e47cbe9721b",
+      "pr_groups": [
+        "CLEANUP"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Comment-only cleanup; keep outside functional patches",
+      "comment_only_ast": true,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "backend/app/capabilities/midi.py",
+      "baseline_sha256": "9d7ca87ee46e2cdbbae94b9133667f50f0df514f7184ba00ebbbcb8d872defcf",
+      "pr_groups": [
+        "NOTES"
+      ],
+      "ticket": "MUS-26",
+      "disposition": "Versioned JSON note artifacts and Basic Pitch correctness",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-26/land-versioned-note-artifacts-and-provenance-independently-of-ui",
+      "hunks": [
+        {
+          "owner": "CLEANUP",
+          "scope": "Unrelated old module/function docstring removals stay outside the functional patch."
+        }
+      ]
+    },
+    {
+      "status": " M",
+      "path": "backend/app/core/constants.py",
+      "baseline_sha256": "2bfbd70c56adeb5c0b8c1b0bbb457349041bc17730499bc306ebba60db037f63",
+      "pr_groups": [
+        "MODELS"
+      ],
+      "ticket": "MUS-27",
+      "disposition": "Optional piano model environments and benchmark",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-27/review-and-isolate-optional-piano-providers-and-benchmarks"
+    },
+    {
+      "status": " M",
+      "path": "backend/app/jobs/dispatcher.py",
+      "baseline_sha256": "584ee34157a2585f9db4fafe5426361c6ced78693c295433e6ace0657c019807",
+      "pr_groups": [
+        "CLAIM"
+      ],
+      "ticket": "MUS-10",
+      "disposition": "Atomic claim/publication; preserve completed-job precursor for review",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-10/claim-jobs-atomically-and-publish-one-result-per-execution",
+      "hunks": [
+        {
+          "owner": "CLAIM",
+          "scope": "Already-succeeded early return; incomplete precursor, not an atomic execution claim."
+        },
+        {
+          "owner": "CLEANUP",
+          "scope": "Module/method docstrings and inline-comment removal."
+        }
+      ]
+    },
+    {
+      "status": " M",
+      "path": "backend/app/jobs/handlers/midi_transcription.py",
+      "baseline_sha256": "c2f9f06cb972d213b2eec78e3afa84c62c506f8b6644239d731a44d3b0db078a",
+      "pr_groups": [
+        "NOTES"
+      ],
+      "ticket": "MUS-26",
+      "disposition": "Versioned JSON note artifacts and Basic Pitch correctness",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-26/land-versioned-note-artifacts-and-provenance-independently-of-ui",
+      "hunks": [
+        {
+          "owner": "CLEANUP",
+          "scope": "Unrelated old module/function docstring removals stay outside the functional patch."
+        }
+      ]
+    },
+    {
+      "status": " M",
+      "path": "backend/app/jobs/handlers/stem_separation.py",
+      "baseline_sha256": "0ac162873499f4529e378886ac733347e49266e26c14560ae05ad6dc9dfada64",
+      "pr_groups": [
+        "CLEANUP"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Comment-only cleanup; keep outside functional patches",
+      "comment_only_ast": true,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "backend/app/models/artifact.py",
+      "baseline_sha256": "2235b1291ab73cca6ff182f9671193bb0dd621c3d044e31646998e3e29416b85",
+      "pr_groups": [
+        "CLEANUP"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Comment-only cleanup; keep outside functional patches",
+      "comment_only_ast": true,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "backend/app/models/job.py",
+      "baseline_sha256": "a03cef45a42340b0d5bee475f9db88548706fd6ee8ddb22a426fc495da878746",
+      "pr_groups": [
+        "CLEANUP"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Comment-only cleanup; keep outside functional patches",
+      "comment_only_ast": true,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "backend/app/providers/midi/basic_pitch.py",
+      "baseline_sha256": "78e77d29e0a47bc46b3f62e9971d4c05372ea6402dbd2e1d2cb18652f9504ee1",
+      "pr_groups": [
+        "NOTES"
+      ],
+      "ticket": "MUS-26",
+      "disposition": "Versioned JSON note artifacts and Basic Pitch correctness",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-26/land-versioned-note-artifacts-and-provenance-independently-of-ui",
+      "hunks": [
+        {
+          "owner": "CLEANUP",
+          "scope": "Unrelated old module/function docstring removals stay outside the functional patch."
+        }
+      ]
+    },
+    {
+      "status": " M",
+      "path": "backend/app/providers/registry.py",
+      "baseline_sha256": "97d56f4c519f49a2c45bc055dbdee647600f1301ff9b7922d75b5fd1c7b44923",
+      "pr_groups": [
+        "MODELS"
+      ],
+      "ticket": "MUS-27",
+      "disposition": "Optional piano model environments and benchmark",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-27/review-and-isolate-optional-piano-providers-and-benchmarks"
+    },
+    {
+      "status": " M",
+      "path": "backend/app/schemas/artifact.py",
+      "baseline_sha256": "c66eb9eebdc54f2705f66f6ccbf4bcde5ebed54979883763badc9e4cb7800247",
+      "pr_groups": [
+        "CLEANUP"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Comment-only cleanup; keep outside functional patches",
+      "comment_only_ast": true,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "backend/app/schemas/job.py",
+      "baseline_sha256": "d3908adfdd6fbfbf441c8bea70dcbca8941e6f624ba094fda7da33ed8d6d5236",
+      "pr_groups": [
+        "CLEANUP"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Comment-only cleanup; keep outside functional patches",
+      "comment_only_ast": true,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "backend/app/services/audio_conversion_service.py",
+      "baseline_sha256": "bebc8e7522f5fb05ef1432186a268a0f43e078af0841414f9544baeff07db057",
+      "pr_groups": [
+        "CLEANUP"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Comment-only cleanup; keep outside functional patches",
+      "comment_only_ast": true,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "backend/app/services/job_service.py",
+      "baseline_sha256": "df2cc4c9b060c54b242842f3c7a96753a6af33914bc786a7e7bd888bd7a2d6ab",
+      "pr_groups": [
+        "CLEANUP"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Comment-only cleanup; keep outside functional patches",
+      "comment_only_ast": true,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "backend/app/storage/base.py",
+      "baseline_sha256": "8b68610d13f0f13eddecfe7fa1e07eaa3907ca093c04c162f3261c27e55ad132",
+      "pr_groups": [
+        "CLEANUP"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Comment-only cleanup; keep outside functional patches",
+      "comment_only_ast": true,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "backend/app/storage/local_storage.py",
+      "baseline_sha256": "c8a1b0c7084d88ebccbbab65fa6f9e0cd54595c3557eb77e7368b5ac0fe9b6b5",
+      "pr_groups": [
+        "CLEANUP"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Comment-only cleanup; keep outside functional patches",
+      "comment_only_ast": true,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "backend/app/tasks/job_tasks.py",
+      "baseline_sha256": "df8693395905117edaa29ae2b407173f8b912e1b1782ec5605c995eae961a222",
+      "pr_groups": [
+        "CLEANUP"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Comment-only cleanup; keep outside functional patches",
+      "comment_only_ast": true,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "backend/app/utils/security.py",
+      "baseline_sha256": "3c4e74acd0c61cf23c0bdfc2bf1e868e30aab755693a0d735f408aab024d2ca2",
+      "pr_groups": [
+        "CLEANUP"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Comment-only cleanup; keep outside functional patches",
+      "comment_only_ast": true,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "backend/requirements.txt",
+      "baseline_sha256": "d5ef9168b141ed0dced4e149b9c3735da951e29e7d0e9f84d776c85aa61fadb1",
+      "pr_groups": [
+        "MODELS"
+      ],
+      "ticket": "MUS-27",
+      "disposition": "Optional piano model environments and benchmark",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-27/review-and-isolate-optional-piano-providers-and-benchmarks"
+    },
+    {
+      "status": " M",
+      "path": "backend/tests/integration/test_artifact_job_flow.py",
+      "baseline_sha256": "7e22f28ea6c966fdfaf2d39997faa0e50a84812f8c28788055e19bb2bf3acb92",
+      "pr_groups": [
+        "NOTES",
+        "SUBMIT",
+        "CLAIM"
+      ],
+      "ticket": "MUS-26",
+      "disposition": "Versioned JSON note artifacts and Basic Pitch correctness",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-26/land-versioned-note-artifacts-and-provenance-independently-of-ui",
+      "hunks": [
+        {
+          "owner": "NOTES",
+          "scope": "FakeMidiProvider empty-result option, JSON output assertions and two parameterized cases. classmethod monkeypatch corrections are the shared test harness fix."
+        },
+        {
+          "owner": "SUBMIT",
+          "scope": "Pinned provider assertion and test_queue_failure_leaves_a_failed_job_with_its_source."
+        },
+        {
+          "owner": "CLAIM",
+          "scope": "Second task invocation equality assertion; sequential redelivery only."
+        }
+      ]
+    },
+    {
+      "status": " M",
+      "path": "docs/AGENT.md",
+      "baseline_sha256": "0b408dfd993f383b9bd2c1138ec5d02d7278729bcf8b005debf723cfba453540",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "docs/ARCHITECTURE.md",
+      "baseline_sha256": "c96c3e2ed1dc5b27cf6e58129801ebb87d8f41f58595f8455adefc5c4581fa3a",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "docs/CAPABILITIES.md",
+      "baseline_sha256": "fb2f0a9c9b82fb8109e08f6774c58e610e5c1908a468bc57bc09e4c331e4f242",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "docs/DEV_PROCESS.md",
+      "baseline_sha256": "41286ab10ad48b9649f9f36897657f4bddbc4ec7ee947c9eea5b0ce2e3fa4773",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " D",
+      "path": "docs/FRONTEND_API_MIGRATION.md",
+      "baseline_sha256": null,
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " D",
+      "path": "docs/PIANO_TRANSCRIPTION_PLAN.md",
+      "baseline_sha256": null,
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "docs/PRODUCT_VISION.md",
+      "baseline_sha256": "24a294d9e8908ebb32dcf29eb0abe4dba0adeaacfd750378da415d04cadae3e3",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " D",
+      "path": "docs/SCHEMAS.md",
+      "baseline_sha256": null,
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "docs/TECH_DEBT.md",
+      "baseline_sha256": "c1342758d22b7ba7d2373425b565e6be1773b4b626364819474898317ef5f2ca",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " D",
+      "path": "docs/TOOLS.md",
+      "baseline_sha256": null,
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " D",
+      "path": "docs/WORKFLOWS.md",
+      "baseline_sha256": null,
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "docs/dev-journal/2026-03-24-framework-overhaul.md",
+      "baseline_sha256": "59aa4d00f18d1e3577eaa73e4f8226e6448d371a2a8973211c7f2b71e53db4bc",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "docs/dev-journal/2026-12-06-piano-study-workspace.md",
+      "baseline_sha256": "ded7dee7adfe0b15c58e64e41a642f8f105d56dbbabe2080309b914d813c1f8d",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "frontend/.env.example",
+      "baseline_sha256": "93dc7d54c41f7e2b6c401650c9a68f0aec2725be859bc84bfa6cea10151dc3fd",
+      "pr_groups": [
+        "CLIENT"
+      ],
+      "ticket": "MUS-11",
+      "disposition": "Artifact-first client and API-origin normalization",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-11/finish-artifact-first-migration-in-the-original-studio"
+    },
+    {
+      "status": " M",
+      "path": "frontend/README.md",
+      "baseline_sha256": "1b3b6e09f1c5d7648b95a17213e815fa5922daa342f9f199eb7574449b78a96d",
+      "pr_groups": [
+        "DOC",
+        "NAV"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes",
+      "hunks": [
+        {
+          "owner": "DOC",
+          "scope": "Plan/API/design/component links and current implementation caveats."
+        },
+        {
+          "owner": "NAV",
+          "scope": "Open piano playback recommendation is prototype navigation; revise with accepted studio destination."
+        }
+      ]
+    },
+    {
+      "status": " M",
+      "path": "frontend/app/(marketing)/page.tsx",
+      "baseline_sha256": "183ab6965232b5ada411976be28051fe9d71f642f53bdc81533c7c64698ffe7f",
+      "pr_groups": [
+        "NAV"
+      ],
+      "ticket": "MUS-23",
+      "disposition": "Navigation destination after accepted studio integration",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-23/add-optional-video-and-detail-docks-to-the-original-stems-workspace"
+    },
+    {
+      "status": " M",
+      "path": "frontend/next.config.ts",
+      "baseline_sha256": "31a7389f68fb944fb876c56eed93a1d8b38ae2ae1aa56e0d66d7d0cf8860bbe3",
+      "pr_groups": [
+        "CLIENT"
+      ],
+      "ticket": "MUS-11",
+      "disposition": "Artifact-first client and API-origin normalization",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-11/finish-artifact-first-migration-in-the-original-studio"
+    },
+    {
+      "status": " M",
+      "path": "frontend/package-lock.json",
+      "baseline_sha256": "a71ddddda05aa8c0539b061234f6f7f389cd824f4204ab1d150a842d83114541",
+      "pr_groups": [
+        "PERFORMANCE",
+        "UPGRADE"
+      ],
+      "ticket": "MUS-28",
+      "disposition": "Validated performance adapter and local MIDI import",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-28/extract-a-validated-performance-adapter-and-local-midi-import",
+      "hunks": [
+        {
+          "owner": "PERFORMANCE",
+          "scope": "@tonejs/midi 2.0.28 dependency and its transitive lock entries only."
+        },
+        {
+          "owner": "UPGRADE",
+          "scope": "Next/eslint-config-next 16.1.4 to16.5.0 and framework transitive lock entries; rebuild each lockfile from its package manifest rather than staging arbitrary lock hunks."
+        }
+      ]
+    },
+    {
+      "status": " M",
+      "path": "frontend/package.json",
+      "baseline_sha256": "cb073c2305a5fdc5aa8803fc36202aa3dc9c15b7e3d1d95a615cc65c208acf3c",
+      "pr_groups": [
+        "PERFORMANCE",
+        "UPGRADE"
+      ],
+      "ticket": "MUS-28",
+      "disposition": "Validated performance adapter and local MIDI import",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-28/extract-a-validated-performance-adapter-and-local-midi-import",
+      "hunks": [
+        {
+          "owner": "PERFORMANCE",
+          "scope": "@tonejs/midi 2.0.28 dependency and its transitive lock entries only."
+        },
+        {
+          "owner": "UPGRADE",
+          "scope": "Next/eslint-config-next 16.1.4 to16.5.0 and framework transitive lock entries; rebuild each lockfile from its package manifest rather than staging arbitrary lock hunks."
+        }
+      ]
+    },
+    {
+      "status": " M",
+      "path": "frontend/src/api-client/endpoints/audio.ts",
+      "baseline_sha256": "39e2fb6bd7064a3ede153fc9843b9a4119a01eccd5ca9e8fdc14c225faf97496",
+      "pr_groups": [
+        "CLIENT"
+      ],
+      "ticket": "MUS-11",
+      "disposition": "Artifact-first client and API-origin normalization",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-11/finish-artifact-first-migration-in-the-original-studio"
+    },
+    {
+      "status": " M",
+      "path": "frontend/src/features/audio-engine/components/AudioEngineDemo.tsx",
+      "baseline_sha256": "0a8b8682a3aaf842591a1eda973ad9bfd74ead59928437fc9530fda35fff1879",
+      "pr_groups": [
+        "CLIENT"
+      ],
+      "ticket": "MUS-11",
+      "disposition": "Artifact-first client and API-origin normalization",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-11/finish-artifact-first-migration-in-the-original-studio"
+    },
+    {
+      "status": " M",
+      "path": "frontend/src/features/audio-engine/core/README.md",
+      "baseline_sha256": "1ef60d6b76f6c4a749d531baf0ab4f59d87f19571460777c42a9e907d4383fc8",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "frontend/src/features/audio-engine/hooks/useWaveformData.ts",
+      "baseline_sha256": "4d089e2b70e1d4ca8706449496806f6050d78cae79c20513214b9a5b654985a8",
+      "pr_groups": [
+        "CLIENT"
+      ],
+      "ticket": "MUS-11",
+      "disposition": "Artifact-first client and API-origin normalization",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-11/finish-artifact-first-migration-in-the-original-studio"
+    },
+    {
+      "status": " M",
+      "path": "frontend/src/features/audio-upload/README.md",
+      "baseline_sha256": "7d629af4f97cf9a0b4616a6de7dba22e06166b848ff88a9c87282e3e686e824d",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": " M",
+      "path": "frontend/src/features/tracks/components/AudioViewer.tsx",
+      "baseline_sha256": "8d4c2f408415026358171ca196c9cb71ee3ebaf6d48bff9a8c6208d34d2c92ca",
+      "pr_groups": [
+        "CLIENT"
+      ],
+      "ticket": "MUS-11",
+      "disposition": "Artifact-first client and API-origin normalization",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-11/finish-artifact-first-migration-in-the-original-studio"
+    },
+    {
+      "status": "??",
+      "path": "backend/app/providers/midi/_piano_midi.py",
+      "baseline_sha256": "066c713711dbfdd5ac77aad3ed7c04eaf6763f9894a9b44c453b1ab195b49947",
+      "pr_groups": [
+        "MODELS"
+      ],
+      "ticket": "MUS-27",
+      "disposition": "Optional piano model environments and benchmark",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-27/review-and-isolate-optional-piano-providers-and-benchmarks"
+    },
+    {
+      "status": "??",
+      "path": "backend/app/providers/midi/bytedance.py",
+      "baseline_sha256": "03978915d1be10a6a5bee95698ed0b1f2a4898483484ec9be7e12c4ee95f323f",
+      "pr_groups": [
+        "MODELS"
+      ],
+      "ticket": "MUS-27",
+      "disposition": "Optional piano model environments and benchmark",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-27/review-and-isolate-optional-piano-providers-and-benchmarks"
+    },
+    {
+      "status": "??",
+      "path": "backend/app/providers/midi/transkun.py",
+      "baseline_sha256": "8993380f7736e550b1a4d032d9d8c67672a49a30312360005503359f2779f723",
+      "pr_groups": [
+        "MODELS"
+      ],
+      "ticket": "MUS-27",
+      "disposition": "Optional piano model environments and benchmark",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-27/review-and-isolate-optional-piano-providers-and-benchmarks"
+    },
+    {
+      "status": "??",
+      "path": "backend/requirements-piano-models.txt",
+      "baseline_sha256": "c2e651c8956b351a5dc917f846333e0940fe57b8afc9414a3200f9fd67769435",
+      "pr_groups": [
+        "MODELS"
+      ],
+      "ticket": "MUS-27",
+      "disposition": "Optional piano model environments and benchmark",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-27/review-and-isolate-optional-piano-providers-and-benchmarks"
+    },
+    {
+      "status": "??",
+      "path": "backend/requirements-piano.txt",
+      "baseline_sha256": "45839cab4a70a953c407ba9d0e4cedd4cd4314641943b3c7a6ec30dcdc3b76dc",
+      "pr_groups": [
+        "MODELS"
+      ],
+      "ticket": "MUS-27",
+      "disposition": "Optional piano model environments and benchmark",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-27/review-and-isolate-optional-piano-providers-and-benchmarks"
+    },
+    {
+      "status": "??",
+      "path": "backend/scripts/dev/measure_piano_transcription.py",
+      "baseline_sha256": "d282fdf75a13d1649f658f43af5c5f86654fb3fb646f7f54c4e2587273623a21",
+      "pr_groups": [
+        "MODELS"
+      ],
+      "ticket": "MUS-27",
+      "disposition": "Optional piano model environments and benchmark",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-27/review-and-isolate-optional-piano-providers-and-benchmarks"
+    },
+    {
+      "status": "??",
+      "path": "backend/tests/test_basic_pitch_provider.py",
+      "baseline_sha256": "af05ac5bb94dd83201f40b78034d2a40c55b1a947e831339080a25cf136bcd65",
+      "pr_groups": [
+        "NOTES"
+      ],
+      "ticket": "MUS-26",
+      "disposition": "Versioned JSON note artifacts and Basic Pitch correctness",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-26/land-versioned-note-artifacts-and-provenance-independently-of-ui",
+      "hunks": [
+        {
+          "owner": "CLEANUP",
+          "scope": "Unrelated old module/function docstring removals stay outside the functional patch."
+        }
+      ]
+    },
+    {
+      "status": "??",
+      "path": "docs/API.md",
+      "baseline_sha256": "fa1cb774b45ff14b48e16a2e820ba5a5cb5a2ee70719b62732b20477bcd016b3",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "docs/CHANGE_REVIEW.md",
+      "baseline_sha256": "4a398212ecf527bcc9aeb6dc9eb977636d29e32e904eaaa963d9e7c5b436d962",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "docs/COMPONENTS.md",
+      "baseline_sha256": "7c5aea70764321c5cca4d24d109769f39b5a1a9f1770d3e29e27c71a20bb95df",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "docs/DESIGN.md",
+      "baseline_sha256": "b1050fc883ae1bb54f6f32b6759051db2564179e8df5e82912028874a1e5d536",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "docs/PIANO_BENCHMARK.md",
+      "baseline_sha256": "4f6af2b5b75304928af34e134c86d3bfe7311173da2240dd3260ab97931ea23e",
+      "pr_groups": [
+        "MODELS"
+      ],
+      "ticket": "MUS-27",
+      "disposition": "Optional piano model environments and benchmark",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-27/review-and-isolate-optional-piano-providers-and-benchmarks"
+    },
+    {
+      "status": "??",
+      "path": "docs/PLAN.md",
+      "baseline_sha256": "48168e87a481d55343476e77d3de543569cfaa807407d31b5c7c6aa0774e9af3",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "docs/README.md",
+      "baseline_sha256": "bf621a36641019c9c24e4479f44432f22d9be064d70703a3e5e3ccfb3ebbaba4",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "docs/dev-journal/2026-12-06-component-foundations.md",
+      "baseline_sha256": "132ec7869ef5c1f69fdb303a9a2d37b8ff69677fb6c1ebaeaacc4215c0365163",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "docs/planning/README.md",
+      "baseline_sha256": "3dbd9e33abaad7c20e2578095b0daa59a5261a009a62badbf81a7dc16278e9ee",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "docs/planning/backlog.json",
+      "baseline_sha256": "fda8b87c98fc5ee4f43499ee39a386fa98f29e9a2ec4cfe59458e4aa824f77ca",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "docs/planning/change-manifest.json",
+      "baseline_sha256": "25a1f41ed3ba87a27a78b333c7cd7d032897cec3b2b4b290a46e7d453df78df8",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "docs/research/practice-study/README.md",
+      "baseline_sha256": "cc9e8590a4c53c0938d85e9984ca4477a2378fc620d84e42f53f1007b33144ab",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "docs/research/practice-study/engine.md",
+      "baseline_sha256": "12dd25a96ef29f0d9fc52a76125fe47cf337a0e600fd2ec12bb288029bb7acbc",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "docs/research/practice-study/images/ableton-arrangement.png",
+      "baseline_sha256": "1b94035ecded71cccd1bdbf6d438bb8a2457f0897e48006bd4a48e07ddf1e275",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "docs/research/practice-study/images/moises-home.png",
+      "baseline_sha256": "675761f63a72e49be7688d3564614c2f67ae7f78e730af7c20847503f473bb91",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "docs/research/practice-study/images/orbkord-play.png",
+      "baseline_sha256": "be3c97f7b2a4c161586fe6c741be19f187570328dc223867208d7d85c6ba7143",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "docs/research/practice-study/images/orbkord-study.png",
+      "baseline_sha256": "f7e9820a4482a8caecdb5db9ef7f849692611b79087b5c1ad8bc473b552f2b45",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "docs/research/practice-study/images/practice-grooves.png",
+      "baseline_sha256": "e2b3c455a8e06a8601de3e6aa29c6c47cee9c625122788cf95d3cc3f03150775",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "docs/research/practice-study/rhythm.md",
+      "baseline_sha256": "4a61baf362844c4df7422f2fcf197f2156ac2c07471a271a06f2a40e0bbdcc62",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "docs/research/practice-study/workspace.md",
+      "baseline_sha256": "b95db236eba8cae7f22a923fb54f6bfa62e761b3563de5a7c41cabbf58eedffa",
+      "pr_groups": [
+        "DOC"
+      ],
+      "ticket": "MUS-5",
+      "disposition": "Planning, reference evidence and documentation consolidation",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-5/split-the-current-working-tree-into-reviewable-changes"
+    },
+    {
+      "status": "??",
+      "path": "frontend/app/piano/[projectId]/[jobId]/page.tsx",
+      "baseline_sha256": "c3b644d14024415317d3c0f76b8f126f46d10f3f76eb510fb8462b60dd37267e",
+      "pr_groups": [
+        "VIEWS"
+      ],
+      "ticket": "MUS-29",
+      "disposition": "Reusable note views; rejected prototype shell held for extraction",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-29/mount-note-roll-keyboard-and-staff-as-reusable-studio-details"
+    },
+    {
+      "status": "??",
+      "path": "frontend/app/piano/page.tsx",
+      "baseline_sha256": "2bed917e2d16b46d4b80ef356169f2aec6e239875deb2973ad255686e3a65e7d",
+      "pr_groups": [
+        "VIEWS"
+      ],
+      "ticket": "MUS-29",
+      "disposition": "Reusable note views; rejected prototype shell held for extraction",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-29/mount-note-roll-keyboard-and-staff-as-reusable-studio-details"
+    },
+    {
+      "status": "??",
+      "path": "frontend/src/features/piano/api.ts",
+      "baseline_sha256": "3cbe1c8c2a492c09a886d4ba62bb19e4a3d856077a92e67ed50e93dd3bb3bf1e",
+      "pr_groups": [
+        "VIEWS"
+      ],
+      "ticket": "MUS-29",
+      "disposition": "Reusable note views; rejected prototype shell held for extraction",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-29/mount-note-roll-keyboard-and-staff-as-reusable-studio-details"
+    },
+    {
+      "status": "??",
+      "path": "frontend/src/features/piano/performance.ts",
+      "baseline_sha256": "bb630b782b137973ff8a1886847823a19dd2c4fbc8d3120493c3c57a63c11963",
+      "pr_groups": [
+        "PERFORMANCE"
+      ],
+      "ticket": "MUS-28",
+      "disposition": "Validated performance adapter and local MIDI import",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-28/extract-a-validated-performance-adapter-and-local-midi-import"
+    },
+    {
+      "status": "??",
+      "path": "frontend/src/features/piano/transport.ts",
+      "baseline_sha256": "986ec50094363803e72840e3f1a2a8c80eab4812cf0f2a4979509e5a28de58d8",
+      "pr_groups": [
+        "TRANSPORT"
+      ],
+      "ticket": "MUS-17",
+      "disposition": "Shared transport adapter; characterization precedes adoption",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-17/define-and-adapt-the-shared-transport-interface"
+    },
+    {
+      "status": "??",
+      "path": "frontend/src/features/piano/visuals.tsx",
+      "baseline_sha256": "8e9b2bc90862a234880283dce7f3c481cfc0729b179f928420fbad767328818e",
+      "pr_groups": [
+        "VIEWS"
+      ],
+      "ticket": "MUS-29",
+      "disposition": "Reusable note views; rejected prototype shell held for extraction",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-29/mount-note-roll-keyboard-and-staff-as-reusable-studio-details"
+    },
+    {
+      "status": "??",
+      "path": "frontend/src/features/piano/workspace.tsx",
+      "baseline_sha256": "76aa33eb63cd809ffc59141deb348ea00910e6ca98e1b8c00cae182024e0af94",
+      "pr_groups": [
+        "VIEWS"
+      ],
+      "ticket": "MUS-29",
+      "disposition": "Reusable note views; rejected prototype shell held for extraction",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-29/mount-note-roll-keyboard-and-staff-as-reusable-studio-details"
+    },
+    {
+      "status": "??",
+      "path": "frontend/tests/unit/piano.test.ts",
+      "baseline_sha256": "5d0e4186f758c201051dc5ef4207ee14b4640326db48db5005c4f84bf0bcbd8c",
+      "pr_groups": [
+        "PERFORMANCE",
+        "TRANSPORT"
+      ],
+      "ticket": "MUS-28",
+      "disposition": "Validated performance adapter and local MIDI import",
+      "comment_only_ast": false,
+      "url": "https://linear.app/music-ai-platform/issue/MUS-28/extract-a-validated-performance-adapter-and-local-midi-import",
+      "hunks": [
+        {
+          "owner": "PERFORMANCE",
+          "scope": "Performance schema, MIDI/pedal interpretation and invalid payload cases."
+        },
+        {
+          "owner": "TRANSPORT",
+          "scope": "Any transport lifecycle/scheduling assertions belong with shared-engine adaptation; keep a runnable split."
+        }
+      ]
+    }
+  ],
+  "generated_outputs": [
+    "docs/planning/current-change-split.md",
+    "docs/planning/change-manifest.json (version2 replaces baseline manifest)"
+  ],
+  "validation": {
+    "coverage": "89 baseline paths, exactly once; every path has one or more PR groups;15 comment/docstring-only Python ASTs confirmed.",
+    "isolated_backend_slices": [
+      {
+        "name": "notes-contract",
+        "patch": "/tmp/musicai-split-validation/01-notes-contract.patch",
+        "tests": 10,
+        "result": "passed",
+        "patch_apply_check": "passed sequentially on a clean HEAD archive",
+        "real_model_execution": false
+      },
+      {
+        "name": "optional-models",
+        "patch": "/tmp/musicai-split-validation/02-optional-models.patch",
+        "tests": 10,
+        "result": "passed",
+        "patch_apply_check": "passed sequentially on a clean HEAD archive",
+        "real_model_execution": false
+      },
+      {
+        "name": "submission",
+        "patch": "/tmp/musicai-split-validation/03-submission.patch",
+        "tests": 11,
+        "result": "passed",
+        "patch_apply_check": "passed sequentially on a clean HEAD archive",
+        "real_model_execution": false
+      },
+      {
+        "name": "completed-guard",
+        "patch": "/tmp/musicai-split-validation/04-completed-guard.patch",
+        "tests": 11,
+        "result": "passed",
+        "patch_apply_check": "passed sequentially on a clean HEAD archive",
+        "real_model_execution": false
+      }
+    ],
+    "limits": "Existing virtual environment, mocked model outputs and SQLite tests. No fresh dependency install, real-model inference, PostgreSQL migration validation, broker/concurrency test, branch, PR, merge or release."
+  }
+}

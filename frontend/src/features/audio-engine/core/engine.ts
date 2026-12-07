@@ -233,9 +233,9 @@ export class AudioEngine {
     // Create (or recreate) track nodes and apply initial mix values
     session.tracks.forEach((track) => {
       this.graph!.createTrack(track.id);
-      this.graph!.setTrackGain(track.id, track.mute ? 0 : track.gain);
       this.graph!.setTrackPan(track.id, track.pan);
     });
+    this._applyMixState();
     
     // Set master gain
     this.graph.setMasterGain(session.masterGain);
@@ -419,12 +419,11 @@ export class AudioEngine {
       throw new Error('Audio engine not initialized');
     }
     
-    this.graph.setTrackGain(trackId, gain);
-    
     // Update session
     const track = this.session.tracks.find((t) => t.id === trackId);
     if (track) {
       track.gain = clamp(gain, 0, 2);
+      this._applyMixState();
     }
   }
   
