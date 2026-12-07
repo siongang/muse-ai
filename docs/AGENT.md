@@ -1,5 +1,7 @@
 # Agent integration
 
+The running API currently disables chat. The endpoints under `/api/chat` are unavailable while the agent is being reworked.
+
 The conversational assistant orchestrates the same services used by normal UI actions. It explains saved evidence and requests background work. [API.md](API.md) owns the processing flow and [ARCHITECTURE.md](ARCHITECTURE.md) owns layer boundaries.
 
 ## Existing components

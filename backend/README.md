@@ -44,7 +44,7 @@ set +a
 celery -A app.celery_app worker --loglevel=info --pool=solo
 ```
 
-`STORAGE_ROOT` defaults to `backend/tmp`. Set `OPENAI_API_KEY` for chat features.
+`STORAGE_ROOT` defaults to `backend/tmp`. Agent chat is currently disabled.
 
 ## API and tests
 
