@@ -27,84 +27,7 @@ import {
 import { AudioViewer } from "@/features/tracks/components/AudioViewer";
 import { AudioEngineProvider } from "@/features/audio-engine/context/AudioEngineContext";
 
-function getAudioDuration(audioObject: AudioObject): number | null {
-  const duration = audioObject.metadata.duration;
-  return typeof duration === "number" && Number.isFinite(duration) && duration > 0
-    ? duration
-    : null;
-}
-
-function buildTrackFromAudioObject(audioObject: AudioObject, existingTrack?: Track): Track {
-  const clip = existingTrack?.clips[0];
-  const duration = getAudioDuration(audioObject) ?? clip?.duration ?? 1;
-
-  return {
-    id: audioObject.id,
-    name: audioObject.name,
-    clips: [
-      {
-        id: clip?.id ?? `clip-${audioObject.id}`,
-        assetId: audioObject.id,
-        start: clip?.start ?? 0,
-        in: clip?.in ?? 0,
-        duration,
-        playbackRate: clip?.playbackRate ?? 1.0,
-      },
-    ],
-    gain: existingTrack?.gain ?? 1.0,
-    pan: existingTrack?.pan ?? 0.0,
-    mute: existingTrack?.mute ?? false,
-    solo: existingTrack?.solo ?? false,
-  };
-}
-
-function syncSessionWithAudioObjects(previousSession: Session, audioObjects: AudioObject[]): Session {
-  const existingTrackMap = new Map(previousSession.tracks.map((track) => [track.id, track]));
-  const nextTracks = audioObjects.map((audioObject) =>
-    buildTrackFromAudioObject(audioObject, existingTrackMap.get(audioObject.id))
-  );
-
-  const sessionChanged =
-    nextTracks.length !== previousSession.tracks.length ||
-    nextTracks.some((track, index) => {
-      const prev = previousSession.tracks[index];
-      if (!prev) return true;
-      return (
-        prev.id !== track.id ||
-        prev.name !== track.name ||
-        prev.clips[0]?.duration !== track.clips[0]?.duration
-      );
-    });
-
-  if (!sessionChanged) {
-    return previousSession;
-  }
-
-  return {
-    ...previousSession,
-    tracks: nextTracks,
-  };
-}
-
-function withDecodedDurations(session: Session, durations: Map<string, number>): Session {
-  let changed = false;
-  const tracks = session.tracks.map(track => ({
-    ...track,
-    clips: track.clips.map(clip => {
-      const duration = durations.get(clip.assetId);
-      if (duration === undefined || Math.abs(clip.duration - duration) < 0.01) return clip;
-      changed = true;
-      return { ...clip, duration };
-    }),
-  }));
-  return changed ? { ...session, tracks } : session;
-}
-
-function getTrackStructureKey(session: Session): string {
-  return JSON.stringify(session.tracks.map(track => [
-    track.id, track.clips.map(clip => [clip.id, clip.assetId, clip.start, clip.in, clip.duration]),
-  ]));
-}
+import { getTrackStructureKey, syncSessionWithAudioObjects } from "./studio-session";
 
 export function AudioEngineDemo() {
   const params = useParams();
@@ -120,6 +43,7 @@ function AudioEngineProject({ projectId }: { projectId: string | null }) {
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()), [objects]);
 
   const [engine, setEngine] = useState<AudioEngine | null>(null);
+  const [decodedDurations, setDecodedDurations] = useState<ReadonlyMap<string, number>>(() => new Map());
   const [storedSession, setSession] = useState<Session>({ tracks: [], masterGain: 1.0 });
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
@@ -130,8 +54,8 @@ function AudioEngineProject({ projectId }: { projectId: string | null }) {
   const [error, setError] = useState<string | null>(null);
 
   const session = useMemo(
-    () => loadingSession ? storedSession : syncSessionWithAudioObjects(storedSession, audioObjects),
-    [storedSession, audioObjects, loadingSession]
+    () => loadingSession ? storedSession : syncSessionWithAudioObjects(storedSession, audioObjects, decodedDurations),
+    [storedSession, audioObjects, loadingSession, decodedDurations]
   );
 
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -347,9 +271,11 @@ function AudioEngineProject({ projectId }: { projectId: string | null }) {
   }, [engine, projectId, session.tracks]);
 
   const applyLoadedDurations = useCallback((durations: Map<string, number>) => {
-    if (durations.size === 0) return;
-    setSession(stored => withDecodedDurations(syncSessionWithAudioObjects(stored, audioObjects), durations));
-  }, [audioObjects]);
+    setDecodedDurations(previous => {
+      if ([...durations].every(([id, duration]) => previous.get(id) === duration)) return previous;
+      return new Map([...previous, ...durations]);
+    });
+  }, []);
 
   useEffect(() => {
     if (!isInitialized || session.tracks.length === 0) return;
@@ -375,7 +301,7 @@ function AudioEngineProject({ projectId }: { projectId: string | null }) {
     try {
       const durations = await ensureSessionAssetsLoaded();
       if (!isCurrent()) return;
-      const prepared = withDecodedDurations(session, durations);
+      const prepared = syncSessionWithAudioObjects(session, audioObjects, durations);
       const structureKey = getTrackStructureKey(prepared);
       if (structureKey !== trackStructureKeyRef.current) {
         const position = engine.getCurrentTime();
@@ -394,7 +320,7 @@ function AudioEngineProject({ projectId }: { projectId: string | null }) {
     } finally {
       if (isCurrent()) setLoadingAssets(false);
     }
-  }, [engine, session, ensureSessionAssetsLoaded, initializeAudioContext, applyLoadedDurations]);
+  }, [engine, session, audioObjects, ensureSessionAssetsLoaded, initializeAudioContext, applyLoadedDurations]);
 
   const cancelPlay = useCallback(() => {
     playRequest.current++;
@@ -427,14 +353,14 @@ function AudioEngineProject({ projectId }: { projectId: string | null }) {
     (trackId: string) => {
       removeObject(trackId);
       setSession((stored) => {
-        const previousSession = syncSessionWithAudioObjects(stored, audioObjects);
+        const previousSession = syncSessionWithAudioObjects(stored, audioObjects, decodedDurations);
         return {
           ...previousSession,
           tracks: previousSession.tracks.filter((track) => track.id !== trackId),
         };
       });
     },
-    [removeObject, audioObjects]
+    [removeObject, audioObjects, decodedDurations]
   );
 
   const handleTrackUpdate = useCallback(
@@ -457,7 +383,7 @@ function AudioEngineProject({ projectId }: { projectId: string | null }) {
       }
 
       setSession((stored) => {
-        const previousSession = syncSessionWithAudioObjects(stored, audioObjects);
+        const previousSession = syncSessionWithAudioObjects(stored, audioObjects, decodedDurations);
         return {
           ...previousSession,
           tracks: previousSession.tracks.map((track) =>
@@ -466,7 +392,7 @@ function AudioEngineProject({ projectId }: { projectId: string | null }) {
         };
       });
     },
-    [engine, isInitialized, audioObjects]
+    [engine, isInitialized, audioObjects, decodedDurations]
   );
 
   // Must be defined before any early returns to satisfy Rules of Hooks
