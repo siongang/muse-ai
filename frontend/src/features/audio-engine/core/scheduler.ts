@@ -37,7 +37,7 @@ export class Scheduler {
     this.running = true;
     this.scheduleCursor = startTime;
     this.scheduled.clear();
-    this.tick(++this.generation);
+    this.tick(++this.generation, true);
   }
 
   stop(): void {
@@ -63,7 +63,7 @@ export class Scheduler {
     for (const occurrence of this.scheduled.values()) occurrence.tracks.delete(trackId);
   }
 
-  private tick(generation: number): void {
+  private tick(generation: number, firstTick = false): void {
     if (!this.running || generation !== this.generation) return;
 
     const now = this.ctx.currentTime;
@@ -92,15 +92,20 @@ export class Scheduler {
           occurrence.tracks.set(track.id, scheduled);
         }
         // Other muted sources stay aligned behind the mixer.
-        for (const clip of getClipsInWindow(track.clips, sourceNow, sourceHorizon)) {
+        const click = track.kind === 'click';
+        const includePlaybackStart = click && firstTick && span.occurrence === 0;
+        const windowStart = includePlaybackStart ? span.sourceStart : sourceNow;
+        for (const clip of getClipsInWindow(track.clips, windowStart, sourceHorizon)) {
           if (scheduled.has(clip.id)) continue;
-          if (track.kind === 'click' && clip.start < sourceNow) continue;
+          const atPlaybackStart = includePlaybackStart && clip.start === span.sourceStart;
+          if (click && clip.start < sourceNow && !atPlaybackStart) continue;
+          const scheduleFrom = atPlaybackStart ? clip.start : sourceNow;
           const buffer = this.buffers.get(clip.assetId);
           if (!buffer) continue;
 
-          const scheduling = calculateClipScheduling(clip, sourceNow);
+          const scheduling = calculateClipScheduling(clip, scheduleFrom);
           if (!scheduling) continue;
-          const sourceStart = Math.max(clip.start, sourceNow);
+          const sourceStart = Math.max(clip.start, scheduleFrom);
           const when = Math.max(now, span.contextStart + (sourceStart - span.sourceStart) / span.rate);
           const offset = Math.max(scheduling.bufferOffset, 0);
           // Queue through the clip or loop end, even when that end is beyond this tick's horizon.
