@@ -2,12 +2,12 @@
   "browser": "158.0.8127.108",
   "platform": "darwin",
   "architecture": "arm64",
-  "studioCommit": "93b29eeaeb785961a5fd732719e90cf9dc294723",
+  "studioCommit": "135f83da011d098018790a1002a932943103f663",
   "pianoSnapshot": "82800c35523b99ec45ddc3a9df82e3e66113b40d",
   "liveBrowserCommands": {
     "paused": {
-      "studio": 0.10133333333333333,
-      "piano": 0.08508
+      "studio": 0.11733333333333333,
+      "piano": 0.101218
     },
     "sought": {
       "studio": 1.5,
@@ -21,9 +21,13 @@
         "tracks": 2
       },
       "piano": {
-        "before": 1.6,
-        "after": 1.605014,
-        "playing": true
+        "before": 1.603647,
+        "after": 1.603647,
+        "playing": true,
+        "elapsedSeconds": 0.017700000000186265,
+        "jitterSeconds": 0.05,
+        "recordingPaused": true,
+        "oscillatorStarts": 24
       }
     },
     "studioStates": [
@@ -90,7 +94,7 @@
     "renderedAttacks": 101,
     "missing": 0,
     "doubled": 0,
-    "elapsedSeconds": 15.157333333333334
+    "elapsedSeconds": 15.146666666666667
   },
   "limits": [
     "Headless browser capture. No physical output, OS route changes, or p50/p95 latency.",

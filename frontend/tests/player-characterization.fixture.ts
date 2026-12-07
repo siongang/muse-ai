@@ -92,10 +92,29 @@ async function browserCommands(legacy: LegacyPiano, performance: Performance,
   recording: string, left: string, right: string) {
   const engine = new AudioEngine();
   const contextStates: AudioContext[] = [];
-  const native = window.AudioContext;
-  window.AudioContext = class extends native {
+  const recordingElements: HTMLAudioElement[] = [];
+  let oscillatorStarts = 0;
+  const nativeContext = window.AudioContext;
+  const nativeAudio = window.Audio;
+  window.AudioContext = class extends nativeContext {
     constructor() { super(); contextStates.push(this); }
+    override createOscillator(): OscillatorNode {
+      const oscillator = super.createOscillator();
+      const start = oscillator.start.bind(oscillator);
+      oscillator.start = when => {
+        start(when);
+        oscillatorStarts++;
+      };
+      return oscillator;
+    }
   };
+  window.Audio = new Proxy(nativeAudio, {
+    construct(Target, [source]) {
+      const element = new Target(source);
+      recordingElements.push(element);
+      return element;
+    },
+  });
   const studioStates: boolean[] = [];
   const { piano, read, errors } = observePiano(legacy, { ...performance, audioUrl: recording });
   engine.on(EngineEvent.State, (state: StateEventPayload) => studioStates.push(state.isPlaying));
@@ -124,14 +143,35 @@ async function browserCommands(legacy: LegacyPiano, performance: Performance,
     piano.seek(playingSeekTarget);
     await until(() => engine.isPlaying() && read().playing && engine.getCurrentTime() >= playingSeekTarget
       && read().time >= playingSeekTarget, 'Seeking during play must preserve play intent');
-    const pianoBeforeSwitch = read().time;
+    const recordingElement = recordingElements[0];
+    check(recordingElements.length === 1 && !recordingElement.paused,
+      'Piano recording must be playing before the MIDI switch');
+    const pianoBeforeSwitch = recordingElement.currentTime;
+    const oscillatorStartsBeforeSwitch = oscillatorStarts;
+    const switchRequestedAt = window.performance.now();
     piano.setSource('midi');
+    check(recordingElement.paused, 'Piano source switch must pause the recording element');
+    await until(() => read().playing && oscillatorStarts > oscillatorStartsBeforeSwitch,
+      'Piano source switch must start a native MIDI oscillator');
+    const pianoAfterSwitch = read().time;
+    const elapsedSeconds = (window.performance.now() - switchRequestedAt) / 1000;
+    // Allow a few animation frames and media clock quantization on either side of the retained position.
+    const jitterSeconds = .05;
+    const advanceSeconds = pianoAfterSwitch - pianoBeforeSwitch;
+    check(advanceSeconds >= -jitterSeconds && advanceSeconds <= elapsedSeconds + jitterSeconds,
+      `Piano source switch must retain position (advanced ${advanceSeconds}s in ${elapsedSeconds}s)`);
+    await until(() => read().time > pianoAfterSwitch, 'Piano must advance from the retained MIDI position');
+    check(recordingElement.paused, 'Recording must stay paused during MIDI playback');
+    const pianoSourceChange = {
+      before: pianoBeforeSwitch, after: pianoAfterSwitch, playing: read().playing, elapsedSeconds, jitterSeconds,
+      recordingPaused: recordingElement.paused, oscillatorStarts: oscillatorStarts - oscillatorStartsBeforeSwitch,
+    };
+
     await loadStudio(engine, [['left', left], ['right', right]]);
-    await until(() => read().playing && read().time > pianoBeforeSwitch, 'Piano source switch must resume near the retained position');
     check(!engine.isPlaying() && engine.getCurrentTime() === 0, 'Studio replacement must open paused at zero');
     const afterSourceChange = {
       studio: { position: engine.getCurrentTime(), playing: engine.isPlaying(), tracks: engine.getSession().tracks.length },
-      piano: { before: pianoBeforeSwitch, after: read().time, playing: read().playing },
+      piano: pianoSourceChange,
     };
 
     engine.dispose();
@@ -148,7 +188,8 @@ async function browserCommands(legacy: LegacyPiano, performance: Performance,
       engine.dispose();
       piano.dispose();
     }
-    window.AudioContext = native;
+    window.AudioContext = nativeContext;
+    window.Audio = nativeAudio;
   }
 }
 
