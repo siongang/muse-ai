@@ -35,7 +35,11 @@ Fetching, job polling and artifact decoding occur at an adapter edge. Components
 
 ## Beat map
 
-A proposed versioned map holds increasing beat times, stable IDs, optional downbeat/bar/position, explicit pulse unit and meter grouping, support gaps and provenance. Use actual adjacent anchors for interpolation. Unknown meter remains unknown. Keep the estimated artifact immutable and corrections as revisions. Undo is local until save. Saved source ranges retain their endpoints after a map correction unless explicitly re-snapped. See [rhythm research](research/practice-study/rhythm.md) for fixtures, evaluation and click/count-in semantics.
+The version 1 rhythm map carries a revision, provenance, ordered runs of trusted beat anchors, and meter changes tied to anchor IDs. Each run starts at an explicit integer pulse coordinate. Adjacent anchors within a run represent successive pulses. Between runs there is no interpolation or extrapolation. Pulse coordinates are independent of bar labels and may start before zero for a pickup.
+
+Each meter describes its notated denominator and the number of those units in each pulse. Two pulses grouped as `[3, 3]` over eighth notes represent 6/8. An explicit unknown meter clears this information while preserving known pulse times. A bar start is usable only when its downbeat is explicitly marked in the current supported run and meter segment. Meter changes and gaps never imply a bar number.
+
+Keep estimated artifacts immutable and record corrections as revisions. Saved source ranges retain their endpoints after a map correction unless explicitly re-snapped. See [rhythm research](research/practice-study/rhythm.md) for fixtures and click semantics.
 
 ## Notes and confidence
 
