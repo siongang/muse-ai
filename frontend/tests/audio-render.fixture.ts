@@ -66,6 +66,7 @@ export async function run() {
       for (const track of session.tracks) {
         graph.createTrack(track.id);
         graph.setTrackGain(track.id, track.gain);
+        graph.setTrackPan(track.id, track.id === "left" ? -1 : 1);
       }
       const buffers = new Map<string, AudioBuffer>();
       if (scenario !== 'late-buffer') buffers.set('source', impulse(sourceImpulse));
@@ -88,7 +89,9 @@ export async function run() {
       }
       scheduler.stop();
       const rendered = await output.startRendering();
-      const data = rendered.getChannelData(0);
+      const channels = [rendered.getChannelData(0), rendered.getChannelData(1)];
+      const allFrames: number[][] = [];
+      for (const data of channels) {
       const observedFrames: number[] = [];
       let inImpulse = false;
       let peak = 0;
@@ -106,7 +109,9 @@ export async function run() {
       if (observedFrames.length !== expectedFrames.length || observedFrames.some((f, i) => Math.abs(f - expectedFrames[i]) > 1)) {
         throw new Error(`${scenario} at ${sampleRate}: expected ${expectedFrames}, observed ${observedFrames}`);
       }
-      results.push({ scenario, sampleRate, expectedFrames, observedFrames });
+      allFrames.push(observedFrames);
+      }
+      results.push({ scenario, sampleRate, expectedFrames: expected.map(t => Math.round(t * sampleRate)), observedFrames: allFrames[0] });
       graph.dispose();
     }
   }
