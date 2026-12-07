@@ -4,30 +4,27 @@ BasicPitch provider for midi_transcription capability.
 This is the ONLY place in the codebase that imports basic_pitch.
 Implements BaseProvider[MidiTranscriptionInput, MidiTranscriptionOutput].
 """
-import time
 import logging
-from pathlib import Path
+import time
+from importlib.metadata import version
 
-from app.providers.base import BaseProvider
+from app.capabilities.base import ModelMetadata
 from app.capabilities.midi import (
     MidiTranscriptionInput,
     MidiTranscriptionOutput,
     NoteEvent,
 )
-from app.capabilities.base import ModelMetadata
+from app.providers.base import BaseProvider
 
 logger = logging.getLogger(__name__)
 
-_BASIC_PITCH_VERSION = "2.0.0"
+_DEFAULT_MIDI_TEMPO = 120
+_DEFAULT_MINIMUM_SECONDS = 0.05
 
 
 class BasicPitchProvider(BaseProvider[MidiTranscriptionInput, MidiTranscriptionOutput]):
-    """
-    MIDI transcription using Spotify's BasicPitch model.
+    """Transcribe isolated audio; amplitudes set velocity, not confidence."""
 
-    Polyphonic transcription. Produces per-note confidence scores.
-    Best results on isolated instrument stems, not full mixes.
-    """
     provider_key = "basic_pitch_v2"
     capability = "midi_transcription"
 
@@ -40,55 +37,53 @@ class BasicPitchProvider(BaseProvider[MidiTranscriptionInput, MidiTranscriptionO
             return False
 
     def run(self, input: MidiTranscriptionInput) -> MidiTranscriptionOutput:
-        # basic_pitch is only imported inside this provider
+        from basic_pitch import ICASSP_2022_MODEL_PATH
         from basic_pitch.inference import predict
 
         start = time.monotonic()
+        midi_tempo = input.midi_tempo if input.midi_tempo is not None else _DEFAULT_MIDI_TEMPO
+        minimum_seconds = input.minimum_note_length_seconds or _DEFAULT_MINIMUM_SECONDS
 
         logger.info(f"Running BasicPitch on {input.audio_path}")
 
-        model_output, midi_data, note_events = predict(
+        _, midi_data, note_events = predict(
             str(input.audio_path),
+            model_or_model_path=ICASSP_2022_MODEL_PATH,
             onset_threshold=input.onset_threshold,
             frame_threshold=input.frame_threshold,
-            minimum_note_length=input.minimum_note_length_seconds,
+            minimum_note_length=minimum_seconds * 1000,
+            midi_tempo=midi_tempo,
         )
 
         input.output_dir.mkdir(parents=True, exist_ok=True)
         midi_out_path = input.output_dir / (input.audio_path.stem + ".mid")
         midi_data.write(str(midi_out_path))
 
-        # Extract per-note data with confidence
-        notes: list[NoteEvent] = []
-        if note_events is not None and len(note_events) > 0:
-            for row in note_events:
-                # note_events columns: start_time, end_time, pitch, amplitude, pitch_bend
-                start_t, end_t, pitch, amplitude = float(row[0]), float(row[1]), int(row[2]), float(row[3])
-                notes.append(NoteEvent(
-                    start_time=start_t,
-                    end_time=end_t,
-                    pitch=pitch,
-                    velocity=min(127, int(amplitude * 127)),
-                    confidence=min(1.0, amplitude),
-                ))
-
-        mean_confidence = sum(n.confidence for n in notes) / len(notes) if notes else 0.0
+        notes = [
+            NoteEvent(
+                start_time=float(start_time),
+                end_time=float(end_time),
+                pitch=int(pitch),
+                velocity=round(127 * float(amplitude)),
+            )
+            for start_time, end_time, pitch, amplitude, _ in note_events
+        ]
         elapsed = time.monotonic() - start
 
         return MidiTranscriptionOutput(
             midi_path=midi_out_path,
             note_events=notes,
             note_count=len(notes),
-            mean_confidence=round(mean_confidence, 3),
-            confidence=round(mean_confidence, 3),
             model_metadata=ModelMetadata(
                 provider_key=self.provider_key,
                 model_name="basic_pitch",
-                model_version=_BASIC_PITCH_VERSION,
+                model_version=version("basic-pitch"),
                 params_used={
+                    "checkpoint": f"{ICASSP_2022_MODEL_PATH.parent.name}/{ICASSP_2022_MODEL_PATH.name}",
                     "onset_threshold": input.onset_threshold,
                     "frame_threshold": input.frame_threshold,
-                    "minimum_note_length_seconds": input.minimum_note_length_seconds,
+                    "minimum_note_length_seconds": minimum_seconds,
+                    "midi_tempo": midi_tempo,
                 },
                 processing_time_seconds=round(elapsed, 2),
             ),
