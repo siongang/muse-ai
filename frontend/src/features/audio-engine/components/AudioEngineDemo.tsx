@@ -100,9 +100,9 @@ export function AudioEngineDemo() {
   const projectId = typeof params?.id === "string" ? params.id : null;
 
   const { objects, removeObject } = useObjectTreeStore();
-  const audioObjects = Object.values(objects)
+  const audioObjects = useMemo(() => Object.values(objects)
     .filter((object): object is AudioObject => object.parentId === null && isAudioObject(object))
-    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()), [objects]);
 
   const [engine] = useState(() => new AudioEngine());
   const [storedSession, setSession] = useState<Session>({ tracks: [], masterGain: 1.0 });
@@ -120,7 +120,7 @@ export function AudioEngineDemo() {
   );
 
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const loadedAssetIdsRef = useRef<Set<string>>(new Set());
+  const assetLoadsRef = useRef<Map<string, Promise<number>>>(new Map());
   const trackStructureKeyRef = useRef("");
 
   useEffect(() => {
@@ -313,15 +313,21 @@ export function AudioEngineDemo() {
     try {
       for (const track of session.tracks) {
         for (const clip of track.clips) {
-          if (loadedAssetIdsRef.current.has(clip.assetId)) continue;
+          let loading = assetLoadsRef.current.get(clip.assetId);
+          if (!loading) {
           const asset: AudioAsset = {
             id: clip.assetId,
             url: `/api/projects/${projectId}/audio/${clip.assetId}/download`,
           };
           engine.addAsset(asset);
-          const duration = await engine.preloadAsset(clip.assetId);
-          loadedAssetIdsRef.current.add(clip.assetId);
-          durations.set(clip.assetId, duration);
+          loading = engine.preloadAsset(clip.assetId);
+          assetLoadsRef.current.set(clip.assetId, loading);
+          const currentLoad = loading;
+          void loading.catch(() => {
+            if (assetLoadsRef.current.get(clip.assetId) === currentLoad) assetLoadsRef.current.delete(clip.assetId);
+          });
+          }
+          durations.set(clip.assetId, await loading);
         }
       }
       return durations;
@@ -409,7 +415,7 @@ export function AudioEngineDemo() {
   const handleTrackDelete = useCallback(
     (trackId: string) => {
       removeObject(trackId);
-      loadedAssetIdsRef.current.delete(trackId);
+      assetLoadsRef.current.delete(trackId);
       setSession((stored) => {
         const previousSession = syncSessionWithAudioObjects(stored, audioObjects);
         return {
