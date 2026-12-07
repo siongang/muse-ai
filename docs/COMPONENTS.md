@@ -43,6 +43,8 @@ Keep estimated artifacts immutable and record corrections as revisions. Saved so
 
 The metronome adapter prepares follow-mode clicks at authored beat anchors. It uses explicit downbeats for accents and interpolates subdivisions only inside a supported run with known grouping and bar phase. Fixed mode takes BPM in pulses per minute and an explicit grouping. Both produce click clips on the shared transport with their own gain. Muting a click track cancels its queued sources and skips its pulses until it is enabled again.
 
+A prepared count-in is one bar ending at a selected pulse. Follow mode requires supported anchors for the complete bar and uses their timing. Fixed mode uses its declared tempo and grouping. The shared transport holds the source playhead at the target during the lead-in and starts the song on the same audio clock. Repeated count-in applies at loop wraps when the loop starts at that target. A running seek does not insert an initial count-in. A click muted during count-in becomes silent immediately. The song keeps its scheduled entry.
+
 ## Notes and confidence
 
 The working tree adds schema v1 PerformanceNotes with duration, stable result-local IDs, pitches, starts, ends, velocity, sustain and note-end semantics. Apply CC64 extension only to key_release offsets. Keep unknown and pedal_extended distinct. MIDI export tempo is not detected tempo. Zero notes is valid. Confidence may be null. Old amplitude values must not appear as accuracy. Identify source artifact, selected note artifact and analysis revision separately.

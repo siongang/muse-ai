@@ -125,3 +125,50 @@ export async function runSharedTransportRenders() {
   }
   return results;
 }
+
+export async function runCountInRenders() {
+  const results = [];
+  for (const sampleRate of [44100, 48000]) {
+    for (const scenario of ['one-time count-in', 'repeated count-in', 'pause during count-in']) {
+      const context = new OfflinePlaybackContext(2, Math.round(sampleRate * .17), sampleRate);
+      const transport = new AudioEngine(() => context);
+      const cue = impulses(context, .005, [{ position: 0, level: .2 }]);
+      const regular = impulses(context, .005, [{ position: 0, level: .4 }]);
+      const stem = impulses(context, .1, [{ position: .05, level: .5 }]);
+      const session = prepareTransportSession([
+        { ...track('stem', -1), kind: 'stem', clips: [{ id: 'stem', start: 0, in: 0, duration: .1, buffer: stem }] },
+        prepareClickSource(track('click', 1), [{ id: 'opening', sourceTime: .05 }], regular),
+      ]);
+      try {
+        await transport.init();
+        transport.loadPreparedSession({ ...session, countIn: {
+          trackId: 'click', targetSeconds: .05, duration: .04, repeat: scenario === 'repeated count-in',
+          pulses: [{ seconds: 0, buffer: cue }, { seconds: .02, buffer: cue }],
+        } });
+        transport.setLoop({ start: .05, end: .1 });
+        if (!await transport.play()) throw new Error('Count-in did not start');
+        const pause = scenario === 'pause during count-in' ? context.suspend(.025) : null;
+        const rendering = context.startRendering();
+        if (pause) {
+          await pause;
+          if (transport.getCurrentTime() !== .05) throw new Error('Count-in moved the source playhead');
+          transport.pause();
+          await context.resume();
+        }
+        const rendered = await rendering;
+        const channels = [0, 1].map(channel => inspect(rendered.getChannelData(channel)));
+        const media = pause ? [] : scenario === 'repeated count-in' ? [.04, .13] : [.04, .09, .14];
+        const cueTimes = scenario === 'repeated count-in' ? [0, .02, .09, .11] : [0, .02];
+        verify(scenario, sampleRate, channels, [
+          media.map(position => ({ position, level: .5 })),
+          [...media.map(position => ({ position, level: .4 })),
+            ...cueTimes.map(position => ({ position, level: .2 }))].sort((a, b) => a.position - b.position),
+        ]);
+        results.push({ scenario, sampleRate, channels });
+      } finally {
+        transport.dispose();
+      }
+    }
+  }
+  return results;
+}

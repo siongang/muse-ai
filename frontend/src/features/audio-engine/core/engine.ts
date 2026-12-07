@@ -23,7 +23,7 @@ import { AudioGraph } from './graph';
 import { Scheduler } from './scheduler';
 import { clamp, hasAnySoloTracks } from './utils';
 import {
-  emptyTransportSnapshot, type PreparedTransportSession, type SharedTransport,
+  emptyTransportSnapshot, type PreparedCountIn, type PreparedTransportSession, type SharedTransport,
   type TrackMix, type TransportLoop, type TransportSnapshot,
 } from './transport';
 
@@ -54,6 +54,7 @@ export class AudioEngine implements SharedTransport {
   private notificationQueued = false;
   
   // State
+  private countIn: PreparedCountIn | undefined;
   private session: Session = { tracks: [], masterGain: 1.0 };
   private assets: Map<string, AudioAsset> = new Map();
   private buffers: Map<string, AudioBuffer> = new Map();
@@ -160,6 +161,7 @@ export class AudioEngine implements SharedTransport {
     this.buffers.clear();
     this.assetStatuses.clear();
     this.session = { tracks: [], masterGain: 1 };
+    this.countIn = undefined;
     this.currentTime = 0;
     this.publish({ ...emptyTransportSnapshot, status: 'disposed' });
   }
@@ -282,7 +284,7 @@ export class AudioEngine implements SharedTransport {
     this.installSession(session);
   }
 
-  loadPreparedSession({ session, buffers }: PreparedTransportSession): void {
+  loadPreparedSession({ session, buffers, countIn }: PreparedTransportSession): void {
     if (!Number.isFinite(session.masterGain)) throw new RangeError('Master gain must be finite');
     const trackIds = new Set<string>();
     for (const track of session.tracks) {
@@ -303,10 +305,19 @@ export class AudioEngine implements SharedTransport {
         }
       }
     }
-    this.installSession(session, buffers);
+    if (countIn && (!session.tracks.some(track => track.id === countIn.trackId && track.kind === 'click') ||
+        !Number.isFinite(countIn.targetSeconds) || countIn.targetSeconds < 0 ||
+        !Number.isFinite(countIn.duration) || countIn.duration <= 0 || countIn.pulses.length === 0 ||
+        countIn.pulses.some((pulse, index) => !Number.isFinite(pulse.seconds) || pulse.seconds < 0 ||
+          pulse.seconds >= countIn.duration || (index > 0 && pulse.seconds <= countIn.pulses[index - 1].seconds)))) {
+      throw new RangeError('Count-in requires a click track, a target and ordered pulses within its duration');
+    }
+    this.installSession(session, buffers, countIn);
   }
 
-  private installSession(input: Session, prepared?: ReadonlyMap<string, AudioBuffer>): void {
+  private installSession(
+    input: Session, prepared?: ReadonlyMap<string, AudioBuffer>, countIn?: PreparedCountIn,
+  ): void {
     if (!this.graph) {
       throw new Error('Audio engine not initialized');
     }
@@ -347,6 +358,7 @@ export class AudioEngine implements SharedTransport {
     });
 
     this.session = session;
+    this.countIn = countIn && { ...countIn, pulses: countIn.pulses.map(pulse => ({ ...pulse })) };
     
     // Create (or recreate) track nodes and apply initial mix values
     session.tracks.forEach((track) => {
@@ -386,13 +398,17 @@ export class AudioEngine implements SharedTransport {
    * Start playback
    */
   play(): Promise<boolean> {
+    return this.requestPlay(true);
+  }
+
+  private requestPlay(withCountIn: boolean): Promise<boolean> {
     if (this.disposed) return Promise.reject(new Error('Audio engine disposed'));
     if (this._isPlaying) return Promise.resolve(true);
     if (this.pendingPlay) return this.pendingPlay;
 
     const generation = ++this.playbackGeneration;
     const previous = this.snapshot;
-    const attempt = this.startPlayback(generation).finally(() => {
+    const attempt = this.startPlayback(generation, withCountIn).finally(() => {
       if (this.pendingPlay === attempt) this.pendingPlay = null;
     });
     // A ready context can start synchronously and emit a State event.
@@ -405,7 +421,7 @@ export class AudioEngine implements SharedTransport {
     return attempt;
   }
 
-  private async startPlayback(generation: number): Promise<boolean> {
+  private async startPlayback(generation: number, withCountIn: boolean): Promise<boolean> {
     try {
       if (!this.initialized) await this.init();
       if (generation !== this.playbackGeneration) return false;
@@ -425,8 +441,12 @@ export class AudioEngine implements SharedTransport {
 
       const loop = this.snapshot.loop;
       const position = enterLoop(this.currentTime, loop);
-      clock.start(position, { loop });
-      scheduler.start(position);
+      const countIn = this.countIn;
+      const audible = countIn && this.snapshot.sources.some(source => source.id === countIn.trackId && source.audible);
+      const lead = audible && withCountIn && position === countIn.targetSeconds ? countIn.duration : 0;
+      const repeatLead = audible && countIn.repeat && loop?.start === countIn.targetSeconds ? countIn.duration : 0;
+      clock.start(position, { loop, lead, repeatLead });
+      scheduler.start(position, lead || repeatLead ? countIn : undefined);
       this.currentTime = position;
       this._isPlaying = true;
       this.startTimeUpdates();
@@ -516,7 +536,7 @@ export class AudioEngine implements SharedTransport {
     const pausedStatus = this.snapshot.status === 'starting' ? 'paused' : this.snapshot.status;
     this.publish({ status: wasPlaying ? 'starting' : pausedStatus, position: this.currentTime, loop });
     if (this.emitHalt(wasPlaying) && wasPlaying) {
-      void this.play().catch(() => { /* The engine has emitted the error. */ });
+      void this.requestPlay(false).catch(() => { /* The engine has emitted the error. */ });
     }
   }
 
