@@ -34,6 +34,7 @@ build/
 # Virtual environments
 venv/
 .venv/
+/backend/.venv-piano/
 env/
 ENV/
 
@@ -145,4 +146,5 @@ infra/secrets/
 *.tmp
 *.txt
 !backend/requirements-test.txt
+!backend/requirements-transkun.txt
 *.csv

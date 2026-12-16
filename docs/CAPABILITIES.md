@@ -45,9 +45,12 @@ class MidiTranscriptionOutput(BaseModel):
 
 | Provider key | Model | Status | Notes |
 |---|---|---|---|
-| `basic_pitch_v2` | Basic Pitch 0.4.0 | registered; runtime dependencies required | Current default, 50 ms minimum |
+| `basic_pitch_v2` | Basic Pitch 0.4.0 | registered, requires Basic Pitch | Default when the environment variable is unset, 50 ms minimum |
+| `transkun_v2` | Transkun 2.0.1 | registered, requires the [piano runtime](../backend/README.md#transkun-for-solo-piano) | Solo piano on CPU, 15 ms minimum, key releases and CC64 sustain |
 
-Transkun and ByteDance adapters, split piano requirements and checkpoint configuration remain held local experiments under MUS-27. Their [benchmark evidence](PIANO_BENCHMARK.md) does not mean those providers are registered on the published base. Extract and validate them in a separate PR before documenting installation or selection as supported behavior.
+Set `MUSICAI_MIDI_TRANSCRIPTION_PROVIDER=transkun_v2` in the API and worker to use Transkun by default. A client can also set `params.provider_key` on a job. Discovery checks for runtime modules and packaged files. The worker verifies the SHA-256 of `2.0.pt` before loading weights and records the digest, version, device, minimum note duration and export tempo on both artifacts. Missing or invalid weights never trigger automatic substitution.
+
+Transkun uses fixed onset and frame settings. Omit the threshold parameters. Other values than the schema defaults currently fail inside the worker. Confidence stays null. The [initial comparison](PIANO_BENCHMARK.md) includes ByteDance, which remains an unregistered experiment.
 
 **Notes**
 
