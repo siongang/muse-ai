@@ -1,0 +1,57 @@
+import numpy as np
+
+from backend.app.providers.beat_tracking.guided_grid import guided_grid
+from backend.app.providers.beat_tracking.stabilize_grid import stabilize_grid
+from backend.scripts.dev.piano_beat_fixtures import piano_excerpt
+
+
+def test_compound_fixture_marks_two_pulses_per_bar():
+    audio, rate, beats, downbeats, meter = piano_excerpt("compound", 1)
+    assert meter == 2
+    np.testing.assert_array_equal(downbeats, beats[::2])
+    assert len(beats) == 16
+    assert np.max(np.abs(audio)) < 1
+    assert len(audio) / rate > beats[-1]
+
+
+def test_guided_grid_keeps_anchor_and_recovers_a_missing_activation():
+    logits = np.full(151, -6.0)
+    logits[[50, 100, 125]] = 5
+    beats, downbeats = guided_grid(logits, 0.5, 0.5, 2, 3.01)
+    np.testing.assert_allclose(beats, [0.5, 1.0, 1.5, 2.0, 2.5])
+    np.testing.assert_allclose(downbeats, [0.5, 1.5, 2.5])
+
+
+def test_local_burst_repair_preserves_real_pulses_and_downbeats():
+    reference = np.arange(0, 7, 0.5)
+    extras = [2.10, 2.20, 2.30, 2.40, 2.60, 2.70, 2.80, 2.90]
+    raw = np.sort(np.r_[reference, extras])
+    retained, diagnostics = stabilize_grid(raw, reference[::4])
+    np.testing.assert_array_equal(retained, reference)
+    assert diagnostics == [{
+        "start_seconds": 2.0, "end_seconds": 3.0, "removed_beats": 8, "reason": "removed_extras",
+    }]
+    assert len(raw) == len(reference) + 8
+
+
+def test_conflicting_downbeat_keeps_the_full_burst_for_review():
+    raw = np.sort(np.r_[np.arange(0, 6, 0.5), 2.25])
+    retained, diagnostics = stabilize_grid(raw, [0, 2.25, 4])
+    np.testing.assert_array_equal(retained, raw)
+    assert diagnostics[0]["reason"] == "downbeat_conflict"
+
+
+def test_fast_steady_grid_and_gradual_rubato_are_unchanged():
+    fast = np.arange(0, 6, 0.2)
+    rubato = np.r_[0, np.cumsum(0.5 + 0.12 * np.sin(np.arange(30) * 0.25))]
+    for raw in (fast, rubato):
+        retained, diagnostics = stabilize_grid(raw, raw[::4])
+        np.testing.assert_array_equal(retained, raw)
+        assert diagnostics == []
+
+
+def test_real_tempo_change_is_kept_for_review():
+    raw = np.r_[np.arange(0, 3, 0.5), np.arange(3, 6, 0.2)]
+    retained, diagnostics = stabilize_grid(raw, raw[::4])
+    np.testing.assert_array_equal(retained, raw)
+    assert diagnostics[0]["reason"] == "context_disagrees"

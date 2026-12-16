@@ -57,3 +57,29 @@ PYTHONPATH=backend python backend/scripts/dev/benchmark_beat_tracking.py \
 ```
 
 A custom manifest can provide authorized PCM16 WAV paths relative to the manifest, trial IDs and categories, sorted beat and downbeat arrays in source seconds, and optional alternate grids. Specify `pulses_per_bar` for excerpts where the seeded constant baseline applies. The benchmark reads local audio and writes a report. It does not register a production capability or copy checkpoints or recordings into the repository.
+
+## Solo piano and dense beat markers
+
+[MUS-68](https://linear.app/music-ai-platform/issue/MUS-68) adds 10 synthesized solo-piano phrases: two tempos each for steady, rubato, compound subdivision, pickup and sparse attacks. A deterministic renderer produces damped, slightly inharmonic tones from score events. The reference for pickups starts at the first full bar. The compound examples use two dotted-quarter pulses per bar.
+
+Beat This peak decoding is evaluated raw and with a conservative filter. The filter looks for intervals below 65% of the preceding local period. It removes extras only when three intervals on each side support the same period within 18%, the burst endpoints span an integer number of pulses within 20% of a period, and observed markers support each reconstructed pulse within 18% of a period. It retains the observed timing of supported pulses and preserves downbeats. Each detected span records whether extras were removed or the evidence conflicts. These diagnostics are rules for review. Confidence remains uncalibrated. Legitimate fast playing is evaluated relative to its local period.
+
+A separate decoder experiments with a musician-supplied first downbeat, period and meter. It searches Beat This activations for a path with pulse intervals between 75% and 130% of the supplied period, then counts bars using the supplied meter. The scorer seeds this decoder and the constant grid with exact reference inputs. The table excludes the supplied first downbeat and any prediction within its tolerance. Pre-anchor detections and full scores are available in the JSON, along with each method's timestamps.
+
+| Method | Beat F1 | Downbeat F1 | Four-bar windows | Rubato beat F1 | Rubato downbeat F1 |
+|---|---:|---:|---:|---:|---:|
+| Peak | .870 | .700 | 12/30 | .837 | .603 |
+| Peak with burst stabilization | .871 | .700 | 12/30 | .845 | .603 |
+| Reference-seeded constant grid | .846 | .773 | 24/30 | .270 | .000 |
+| Reference-seeded guided decoder | .967 | .929 | 27/30 | .835 | .643 |
+
+Across these phrases, peak stabilization found four spans, removed one false marker and left three spans for review. No model-generated burst as dense as the reported failure occurred. A regression injects eight extras between two endpoints one second apart. The filter removes all eight extras and preserves all three intended pulses, including the interior pulse. Other regressions preserve a steady five-pulse-per-second grid, gradual rubato, an abrupt tempo change, and a burst in which a downbeat conflicts with the inferred pulse.
+
+The filter can miss clusters near a recording boundary or with unstable surrounding pulse. A brief intentional acceleration that rejoins the original pulse can look like duplicate markers. The authored audio and manually seeded experiment leave real piano accuracy, score ambiguity, user correction time and the origin of the reported markers open. The offline comparison preserves the raw estimate for inspection.
+
+The measured run used Beat This 1.1.0 with the upstream `final0.ckpt` and SHA-256 `8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331`. On Apple Silicon, model load took 0.85 s and the median warm inference and model decoding time was 0.34 s per excerpt. Peak process RSS was 552 MiB. Using the dedicated environment above, with madmom optional:
+
+```sh
+PYTHONPATH=backend python backend/scripts/dev/benchmark_beat_tracking.py \
+  --piano --checkpoint final0.ckpt --output /tmp/musicai-piano-beats.json
+```
