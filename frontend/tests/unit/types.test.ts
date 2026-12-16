@@ -104,7 +104,7 @@ const stemsObject: StemsObject = {
     },
   ],
   metadata: {
-    originalAudioId: 'audio-1',
+    sourceArtifactId: 'audio-1',
     model: 'demucs',
     stemCount: 4,
   },

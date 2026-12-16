@@ -9,11 +9,12 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { getProject, getProjectTree, putProjectTree, updateProject } from "@/api-client";
+import { getProject, getProjectTree, listProjectAudio, putProjectTree, updateProject } from "@/api-client";
 import { apiProjectToProject } from "@/adapters/project";
 import {
   apiObjectToMusicalObject,
-  musicalObjectToApi,
+  createProjectTree,
+  reconcileProjectSources,
   type ApiTreeObject,
 } from "@/adapters/musical-object";
 import { useObjectTreeStore } from "@/features/object-tree/store/object-tree-store";
@@ -75,11 +76,10 @@ function ProjectWorkspace({ children, projectId }: Readonly<{ children: React.Re
   // Load project and tree when projectId changes
   useEffect(() => {
     if (!projectId) return;
-    let cancelled = false;
-
-    Promise.all([getProject(projectId), getProjectTree(projectId)])
-      .then(([projectDto, tree]) => {
-        if (cancelled) return;
+    const controller = new AbortController();
+    Promise.all([getProject(projectId), getProjectTree(projectId), listProjectAudio(projectId, { signal: controller.signal })])
+      .then(([projectDto, tree, sources]) => {
+        if (controller.signal.aborted) return;
         const nextProject = apiProjectToProject(projectDto);
         setProject(nextProject);
         setTitleDraft(nextProject.name);
@@ -87,28 +87,24 @@ function ProjectWorkspace({ children, projectId }: Readonly<{ children: React.Re
         // Hydrate object-tree store: add all objects with their parent_id
         clearAll();
         hasHydrated.current = true;
-        const objs = tree.objects || {};
-        
-        // Add all objects - each has its own parent_id (null for roots)
-        for (const id of Object.keys(objs)) {
-          const o = objs[id];
-          if (!o || typeof o !== "object" || !("id" in o)) continue;
-          const apiObj = toApiObj(o as Record<string, unknown>);
-          addObject(apiObjectToMusicalObject(apiObj), apiObj.parent_id);
+        const savedObjects = Object.values(tree.objects)
+          .filter((object) => object && typeof object === "object" && "id" in object)
+          .map((object) => apiObjectToMusicalObject(toApiObj(object)));
+        for (const object of reconcileProjectSources(savedObjects, sources)) {
+          addObject(object, object.parentId);
         }
+        useObjectTreeStore.getState().markClean();
       })
       .catch((e) => {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setError(e instanceof Error ? e.message : "Failed to load project");
         }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
 
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [projectId, clearAll, addObject]);
   
   // Shared upload handler — each file becomes a root object (parentId = null)
@@ -140,14 +136,11 @@ function ProjectWorkspace({ children, projectId }: Readonly<{ children: React.Re
       if (!projectId || !hasHydrated.current) return;
       const state = useObjectTreeStore.getState();
       if (!state.isDirty) return;
-      const snapshot = {
-        objects: Object.fromEntries(
-          Object.entries(state.objects).map(([id, obj]) => [id, musicalObjectToApi(obj)])
-        ),
-        root_id: null, // No single root; objects with parent_id=null are roots
-      };
+      const snapshot = createProjectTree(Object.values(state.objects));
       putProjectTree(projectId, snapshot)
-        .then(() => useObjectTreeStore.getState().markClean())
+        .then(() => {
+          if (useObjectTreeStore.getState().objects === state.objects) useObjectTreeStore.getState().markClean();
+        })
         .catch(() => {});
     };
   }, [projectId]);

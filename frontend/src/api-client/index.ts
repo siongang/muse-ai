@@ -25,9 +25,8 @@ export {
 } from './types';
 
 export type {
-  AudioUploadResponse,
-  AudioMetadata,
-  ProjectAudioMetadata,
+  SourceAudioUploadResponse,
+  ArtifactDTO,
   JobCreateRequest,
   JobDTO,
   ProjectDTO,
@@ -59,9 +58,11 @@ export {
   uploadProjectAudio,
   getProjectAudio,
   downloadProjectAudio,
-  downloadFile,
-  getAudioMetadata,
+  getProjectArtifact,
+  getProjectAudioWaveform,
+  projectAudioDownloadUrl,
 } from './endpoints/audio';
+export type { ProjectSourceAudio, WaveformData } from './endpoints/audio';
 
 // Job endpoints (project-scoped)
 export {

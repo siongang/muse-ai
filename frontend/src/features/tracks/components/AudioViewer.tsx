@@ -7,6 +7,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
+import { getProjectAudioWaveform } from '@/api-client/endpoints/audio';
 import type { Session, Track as TrackData } from '@/features/audio-engine/core';
 import { Playhead } from '@/features/views/waveform/components/Playhead';
 import { TimelineRuler } from '@/features/tracks/components/TimelineRuler';
@@ -112,13 +113,7 @@ export function AudioViewer({
       requestedAssetIdsRef.current.add(assetId);
       setLoadingStates((prev) => new Map(prev).set(assetId, true));
 
-      fetch(`/api/projects/${projectId}/audio/${assetId}/waveform?level=512`)
-        .then((res) => {
-          if (!res.ok) {
-            throw new Error('Failed to fetch waveform');
-          }
-          return res.json();
-        })
+      getProjectAudioWaveform(projectId, assetId)
         .then((data) => {
           setWaveformData((prev) => new Map(prev).set(assetId, data.peaks));
           setLoadingStates((prev) => new Map(prev).set(assetId, false));

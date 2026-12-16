@@ -13,7 +13,8 @@ export {
   jobToMusicalObject,
   apiObjectToMusicalObject,
   musicalObjectToApi,
-  audioUploadToObject,
+  sourceAudioToObject,
+  reconcileProjectSources,
   extractFilePaths,
   hasDownloadableContent,
 } from './musical-object';
