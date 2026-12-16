@@ -6,7 +6,7 @@ import json
 import math
 from pathlib import Path
 
-from app.providers.beat_tracking.stabilize_grid import stabilize_grid
+from app.providers.beat_tracking.stabilize_grid import corroborate_close_pairs, stabilize_grid
 
 
 ACCENT_TOLERANCE = 0.070
@@ -36,7 +36,7 @@ def click_metrics(times):
     }
 
 
-def recover_timestamp_grid(grid):
+def recover_timestamp_grid(grid, *, companion=None):
     """Return the sanitized raw grid, recovered click grid, and diagnostics in source seconds."""
     duration = grid.get("duration")
     if not finite_number(duration) or duration <= 0:
@@ -56,6 +56,10 @@ def recover_timestamp_grid(grid):
         unmatched.append(downbeat)
 
     recovered, spans = stabilize_grid(beats, sorted(accents))
+    corroboration = []
+    if companion is not None:
+        corroborating_beats = clean_times(companion.get("beats"), duration)
+        recovered, corroboration = corroborate_close_pairs(recovered, accents, corroborating_beats)
     lab_clicks = sorted(downbeats + [
         beat for beat in beats
         if not any(abs(beat - downbeat) <= ACCENT_TOLERANCE for downbeat in downbeats)
@@ -66,6 +70,7 @@ def recover_timestamp_grid(grid):
         "recovered": {"beats": recovered.tolist(), "downbeats": sorted(accents)},
         "unmatched_downbeats": unmatched,
         "stabilization": spans,
+        "companion_stabilization": corroboration,
         "discarded_beat_entries": len(grid["beats"]) - len(beats),
         "discarded_downbeat_entries": len(grid["downbeats"]) - len(downbeats),
         "click_metrics": {
@@ -79,13 +84,17 @@ def recover_timestamp_grid(grid):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
+    parser.add_argument("--companion", type=Path, help="Optional companion decoder grid for the same audio")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     try:
         data = json.loads(args.input.read_text())
         if not isinstance(data, dict):
             raise ValueError("input must be a timestamp grid object")
-        report = recover_timestamp_grid(data)
+        companion = json.loads(args.companion.read_text()) if args.companion else None
+        if args.companion and not isinstance(companion, dict):
+            raise ValueError("companion must be a timestamp grid object")
+        report = recover_timestamp_grid(data, companion=companion)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")

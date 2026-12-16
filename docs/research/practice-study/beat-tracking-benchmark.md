@@ -98,3 +98,16 @@ The input object contains `beats`, `downbeats` and positive `duration` in source
 Click density uses inclusive one-second windows beginning at each scheduled click. The report counts windows containing at least five clicks and gives the peak count. Windows can overlap, so the total across outputs describes dense placements and does not count distinct incidents. The three series reconstruct the lab's scheduler, use just the detector's beat timestamps, and use the stabilized grid with aligned accents.
 
 The saved lab sample contains nine successful outputs across three inputs and three configurations (Beat This peak, Beat This DBN and PM2S). BeatNet returned three detection errors, excluded from these counts. All four dense windows came from the peak output on the 18-second piano excerpt. The original scheduler, beat-only grid and stabilized grid each had 55 total clicks on that excerpt, with a peak of five in one second and four dense windows. The recovered grid preserved the passage around 11.4–13.1 seconds because the nearby intervals did not establish a consistent pulse. The detector beat array itself contains the dense windows, including intervals of 80 and 100 ms. Accent scheduling did not account for these windows in the saved sample. Across all nine outputs, every downbeat was within 70 ms of an existing beat and click counts were unchanged. This timestamp evaluation measures density and whether the filter can justify an edit. It has no independently annotated grid for the lab recordings.
+
+### Companion decoder recovery
+
+Use `--companion` with a decoded beat grid from the same audio to try resolving close pairs that peak-only stabilization leaves in place:
+
+```sh
+PYTHONPATH=backend python -m backend.scripts.dev.recover_beat_grid \
+  peak.json --companion dbn.json --output /tmp/recovered-beat-grid.json
+```
+
+This pass checks isolated pairs at most 125 ms apart. Both markers must be near the same companion pulse and the two surrounding companion pulses on either side must agree with the raw grid. The closer raw timestamp is kept only when the preference is at least 15 ms and removal preserves the aligned downbeat. The report records companion decisions in `companion_stabilization`. The Python equivalent is `recover_timestamp_grid(peak, companion=dbn)`.
+
+With the saved DBN output as the companion for the 18-second piano excerpt, the recovered grid has 53 clicks, a peak of four in a second, and zero windows with at least five clicks. The pass removed one timestamp from each of the two close pairs and preserved all 13 accents. The result uses existing raw timestamps. The DBN and peak outputs share model activations, so the companion supplies a distinct decoding constraint and no independent annotation. An authored fast steady five-Hz grid, a sustained tempo change and gradual rubato are covered by regressions. The pass leaves longer runs of close intervals intact and depends on agreement between the surrounding grids.

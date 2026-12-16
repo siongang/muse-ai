@@ -80,3 +80,39 @@ def test_timestamp_recovery_protects_beat_near_offbeat_accent():
     result = recover_timestamp_grid({"beats": beats, "downbeats": [2.28], "duration": 6})
     assert result["recovered"] == {"beats": beats, "downbeats": [2.25]}
     assert result["stabilization"][0]["reason"] == "downbeat_conflict"
+
+
+def test_corroboration_resolves_close_pairs_and_preserves_raw_timing():
+    from backend.scripts.dev.recover_beat_grid import recover_timestamp_grid
+
+    guide = np.arange(0.4, 4.8, 0.4).round(5)
+    reference = [0.4, 0.81, 1.19, 1.49, 2.05, 2.43, 2.78, 3.21, 3.61, 3.98, 4.4]
+    raw = sorted(reference + [2.13, 2.87])
+    result = recover_timestamp_grid(
+        {"beats": raw, "downbeats": [0.4, 2.45, 3.98], "duration": 5},
+        companion={"beats": guide.tolist()},
+    )
+    assert result["recovered"]["beats"] == reference
+    assert result["recovered"]["downbeats"] == [0.4, 2.43, 3.98]
+    assert sum(span["removed_beats"] for span in result["companion_stabilization"]) == 2
+
+    protected = recover_timestamp_grid(
+        {"beats": raw, "downbeats": [2.15], "duration": 5},
+        companion={"beats": guide.tolist()},
+    )
+    assert 2.13 in protected["recovered"]["beats"]
+    assert protected["companion_stabilization"][0]["reason"] == "downbeat_conflict"
+
+
+def test_companion_grid_leaves_sustained_fast_tempo_and_rubato_intact():
+    from backend.scripts.dev.recover_beat_grid import recover_timestamp_grid
+
+    guide = {"beats": np.arange(0, 6, 0.4).tolist()}
+    fast = np.arange(0, 6, 0.2).tolist()
+    change = np.r_[np.arange(0, 3, 0.4), np.arange(3.2, 5.9, 0.2)].tolist()
+    rubato = np.r_[0, np.cumsum(0.4 + 0.09 * np.sin(np.arange(12) * 0.4))].tolist()
+    for beats in (fast, change, rubato):
+        result = recover_timestamp_grid(
+            {"beats": beats, "downbeats": [], "duration": 6}, companion=guide
+        )
+        assert result["recovered"]["beats"] == beats
