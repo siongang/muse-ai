@@ -12,7 +12,7 @@ import { useRouter } from "next/navigation";
 import { listProjects, createProject, putProjectTree } from "@/api-client";
 import { uploadProjectAudio } from "@/api-client/endpoints/audio";
 import { apiProjectListItemToProjectListItem } from "@/adapters/project";
-import { audioUploadToObject, musicalObjectToApi } from "@/adapters/musical-object";
+import { sourceAudioToObject, createProjectTree } from "@/adapters/musical-object";
 import { openFilePicker, DropZone } from "@/features/audio-upload";
 import type { ProjectListItem, MusicalObject } from "@/types";
 
@@ -81,19 +81,13 @@ export default function StudioPage() {
         const response = await uploadProjectAudio(created.id, file);
         
         // Convert to AudioObject for tree
-        const audioObj = audioUploadToObject(response.audio_id, response.filename);
+        const audioObj = sourceAudioToObject(response);
         audioObjects.push(audioObj);
       }
       
       // Save tree to backend
       setUploadProgress('Saving project...');
-      const treeSnapshot = {
-        objects: Object.fromEntries(
-          audioObjects.map((obj) => [obj.id, musicalObjectToApi(obj)])
-        ),
-        root_id: null, // Multiple roots
-      };
-      await putProjectTree(created.id, treeSnapshot);
+      await putProjectTree(created.id, createProjectTree(audioObjects));
       
       // Navigate to project
       router.push(`/project/${created.id}`);
@@ -124,19 +118,13 @@ export default function StudioPage() {
         const response = await uploadProjectAudio(created.id, file);
         
         // Convert to AudioObject for tree
-        const audioObj = audioUploadToObject(response.audio_id, response.filename);
+        const audioObj = sourceAudioToObject(response);
         audioObjects.push(audioObj);
       }
       
       // Save tree to backend
       setUploadProgress('Saving project...');
-      const treeSnapshot = {
-        objects: Object.fromEntries(
-          audioObjects.map((obj) => [obj.id, musicalObjectToApi(obj)])
-        ),
-        root_id: null, // Multiple roots
-      };
-      await putProjectTree(created.id, treeSnapshot);
+      await putProjectTree(created.id, createProjectTree(audioObjects));
       
       // Navigate to project
       router.push(`/project/${created.id}`);

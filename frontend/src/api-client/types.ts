@@ -20,51 +20,38 @@ export enum JobStatus {
  */
 export enum JobType {
   StemSeparation = 'stem_separation',
-  MidiConversion = 'midi_conversion',
+  MidiTranscription = 'midi_transcription',
   MelodyExtraction = 'melody_extraction',
   ChordAnalysis = 'chord_analysis',
 }
 
-/**
- * Audio upload response DTO
- * Matches backend AudioResponse schema
- */
-export interface AudioUploadResponse {
-  audio_id: string;
+/** Project-scoped source upload response. */
+export interface SourceAudioUploadResponse {
+  artifact_id: string;
   filename: string;
-  project_id?: string;
-  duration?: number;
-  sample_rate?: number;
-  channels?: number;
-  format?: string;
-}
-
-/**
- * Audio metadata (for future use)
- */
-export interface AudioMetadata {
-  audio_id: string;
-  filename: string;
-  duration?: number;
-  sample_rate?: number;
-  channels?: number;
-  format?: string;
-}
-
-/**
- * Project audio list item (matches backend AudioMetadataResponse)
- */
-export interface ProjectAudioMetadata {
-  audio_id: string;
-  filename: string;
-  file_path: string;
   project_id: string;
-  duration?: number;
-  sample_rate?: number;
-  channels?: number;
-  format?: string;
+  duration?: number | null;
+  sample_rate?: number | null;
+  channels?: number | null;
+  format?: string | null;
+}
+
+/** Media fields used from the project artifact response. */
+export interface ArtifactDTO {
+  id: string;
+  type: string;
+  project_id: string;
+  producing_job_id?: string | null;
+  parent_artifact_id?: string | null;
   created_at: string;
-  updated_at?: string | null;
+  metadata: {
+    duration_seconds?: number | null;
+    sample_rate?: number | null;
+    channels?: number | null;
+    stem_name?: string | null;
+    model_provider_key?: string | null;
+    extra: Record<string, unknown>;
+  };
 }
 
 /**
@@ -72,9 +59,9 @@ export interface ProjectAudioMetadata {
  * Matches backend JobCreate schema
  */
 export interface JobCreateRequest {
-  type: JobType | string;
+  capability: JobType | string;
   input: {
-    audio_id: string;
+    input_artifact_id: string;
   };
   params?: Record<string, unknown>;
 }
@@ -85,12 +72,13 @@ export interface JobCreateRequest {
  */
 export interface JobDTO {
   job_id: string;
-  type: string;
+  capability: string;
+  project_id: string;
+  provider_key?: string | null;
   status: JobStatus;
-  audio_id: string;
-  input: Record<string, unknown>;
+  input: JobCreateRequest['input'];
   params?: Record<string, unknown> | null;
-  output?: Record<string, unknown> | null;
+  output?: { artifact_ids?: string[] } | null;
   progress?: number | null;
   error_message?: string | null;
   created_at: string; // ISO timestamp

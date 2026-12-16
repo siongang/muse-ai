@@ -8,13 +8,9 @@
 
 import { useEffect, useState } from 'react';
 
-export interface WaveformData {
-  audioId: string;
-  level: number;
-  duration: number;
-  channels: number;
-  peaks: Array<{ min: number; max: number }>;
-}
+import { getProjectAudioWaveform, type WaveformData } from '@/api-client/endpoints/audio';
+
+export type { WaveformData } from '@/api-client/endpoints/audio';
 
 export interface UseWaveformDataResult {
   /** Waveform peak data */
@@ -32,16 +28,16 @@ export interface UseWaveformDataResult {
  * Caches results in component state.
  * 
  * @param projectId - Project ID
- * @param audioId - Audio ID
+ * @param artifactId - Source artifact ID
  * @param level - Zoom level (samples per second)
  * @returns Waveform data and loading state
  */
 export function useWaveformData(
   projectId: string,
-  audioId: string,
+  artifactId: string,
   level: number = 512
 ): UseWaveformDataResult {
-  const requestKey = projectId && audioId ? `${projectId}:${audioId}:${level}` : null;
+  const requestKey = projectId && artifactId ? `${projectId}:${artifactId}:${level}` : null;
   const [result, setResult] = useState<{
     key: string | null;
     data: WaveformData | null;
@@ -60,16 +56,9 @@ export function useWaveformData(
     const controller = new AbortController();
 
     // Fetch waveform data
-    fetch(`/api/projects/${projectId}/audio/${audioId}/waveform?level=${level}`, {
-      signal: controller.signal,
-    })
-      .then((res) => {
-        if (!res.ok) {
-          throw new Error(`Failed to fetch waveform: ${res.statusText}`);
-        }
-        return res.json();
-      })
-      .then((waveformData: WaveformData) => {
+    getProjectAudioWaveform(projectId, artifactId, level, { signal: controller.signal })
+      .then((waveformData) => {
+        if (controller.signal.aborted) return;
         setResult({
           key: requestKey,
           data: waveformData,
@@ -91,7 +80,7 @@ export function useWaveformData(
     return () => {
       controller.abort();
     };
-  }, [projectId, audioId, level, requestKey]);
+  }, [projectId, artifactId, level, requestKey]);
 
   if (!requestKey) {
     return { data: null, loading: false, error: null };

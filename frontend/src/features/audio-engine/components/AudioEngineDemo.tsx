@@ -8,6 +8,7 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo, useSyncExternalStore } from "react";
 import { useParams } from "next/navigation";
+import { projectAudioDownloadUrl } from "@/api-client/endpoints/audio";
 import {
   AudioEngine,
   Session,
@@ -261,7 +262,7 @@ function AudioEngineProject({ projectId }: { projectId: string | null }) {
     await Promise.all(session.tracks.flatMap(track => track.clips.map(async clip => {
       const asset: AudioAsset = {
         id: clip.assetId,
-        url: `/api/projects/${projectId}/audio/${clip.assetId}/download`,
+        url: projectAudioDownloadUrl(projectId, clip.assetId),
       };
       engine.addAsset(asset);
       durations.set(clip.assetId, await engine.preloadAsset(clip.assetId));

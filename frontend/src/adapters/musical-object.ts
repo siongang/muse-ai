@@ -5,7 +5,8 @@
  * These adapters decouple the API shape from the app logic.
  */
 
-import type { JobDTO } from '@/api-client/types';
+import type { ArtifactDTO, JobDTO, TreeSnapshotDTO } from '@/api-client/types';
+import type { ProjectSourceAudio } from '@/api-client/endpoints/audio';
 import type {
   MusicalObject,
   AudioObject,
@@ -14,131 +15,70 @@ import type {
 } from '@/types';
 import { ObjectType } from '@/types';
 
-/**
- * Convert JobDTO to MusicalObject
- * 
- * This is the primary adapter for converting backend job results
- * into app domain objects that can be added to the object tree.
- * 
- * @param job - Job DTO from backend
- * @returns MusicalObject based on job type and output
- * 
- * @example
- * ```ts
- * const job = await getJob(jobId);
- * const musicalObject = jobToMusicalObject(job);
- * // Add to object tree
- * ```
- */
-export function jobToMusicalObject(job: JobDTO): MusicalObject {
-  const now = new Date();
+/** Convert a job and its resolved, project-scoped result artifacts to a studio object. */
+export function jobToMusicalObject(job: JobDTO, artifacts: readonly ArtifactDTO[] = []): MusicalObject {
   const baseObject = {
     id: job.job_id,
     createdAt: new Date(job.created_at),
-    updatedAt: job.updated_at ? new Date(job.updated_at) : now,
+    updatedAt: new Date(job.updated_at ?? job.created_at),
   };
+  const sourceArtifactId = job.input.input_artifact_id;
+  const outputIds = new Set(job.output?.artifact_ids ?? []);
+  const results = artifacts.filter(artifact => outputIds.has(artifact.id)
+    && artifact.project_id === job.project_id
+    && artifact.parent_artifact_id === sourceArtifactId
+    && artifact.producing_job_id === job.job_id);
 
-  // Handle different job types
-  switch (job.type) {
-    case 'stem_separation':
-      return jobToStemsObject(job, baseObject);
-    
-    case 'midi_conversion':
-      return jobToMidiObject(job, baseObject);
-    
-    case 'melody_extraction':
-      return jobToMidiObject(job, baseObject); // Similar to MIDI
-    
-    default:
-      // Fallback: create a generic audio object
-      return {
-        ...baseObject,
-        name: `Job ${job.job_id}`,
+  if (job.capability === 'stem_separation') {
+    const children: AudioObject[] = results
+      .filter(artifact => artifact.type === 'stem_audio')
+      .map(artifact => ({
+        id: artifact.id,
+        name: artifact.metadata.stem_name || 'Stem',
         type: ObjectType.Audio,
-        parentId: null,
+        parentId: job.job_id,
         children: [],
         metadata: {
-          jobId: job.job_id,
-          jobType: job.type,
-          output: job.output || {},
+          duration: artifact.metadata.duration_seconds ?? undefined,
+          sampleRate: artifact.metadata.sample_rate ?? undefined,
+          channels: artifact.metadata.channels ?? undefined,
+          stemType: artifact.metadata.stem_name ?? undefined,
         },
-      };
+        createdAt: new Date(artifact.created_at),
+        updatedAt: new Date(artifact.created_at),
+      }));
+    const stems: StemsObject = {
+      ...baseObject,
+      name: 'Stems',
+      type: ObjectType.Stems,
+      parentId: null,
+      children,
+      metadata: { sourceArtifactId, model: job.provider_key ?? undefined, stemCount: children.length, jobId: job.job_id },
+    };
+    return stems;
   }
-}
 
-/**
- * Convert stem separation job to StemsObject
- */
-function jobToStemsObject(
-  job: JobDTO,
-  baseObject: Pick<MusicalObject, 'id' | 'createdAt' | 'updatedAt'>
-): StemsObject {
-  // Extract stem file paths from job output
-  // Backend returns: { vocals: "path/to/vocals.mp3", drums: "...", ... }
-  const output = job.output || {};
-  const stemNames = ['vocals', 'drums', 'bass', 'other'];
-  
-  // Create child AudioObject for each stem
-  const children: AudioObject[] = stemNames
-    .filter(name => output[name]) // Only include stems that exist
-    .map(name => ({
-      id: `${job.job_id}-${name}`,
-      name: `${name}.mp3`,
-      type: ObjectType.Audio,
-      parentId: job.job_id,
+  const midi = results.find(artifact => artifact.type === 'midi_file');
+  if (midi || job.capability === 'midi_transcription' || job.capability === 'melody_extraction') {
+    const object: MidiObject = {
+      ...baseObject,
+      id: midi?.id ?? job.job_id,
+      name: 'MIDI transcription',
+      type: ObjectType.Midi,
+      parentId: null,
       children: [],
-      metadata: {
-        filePath: String(output[name]),
-        stemType: name,
-        originalJobId: job.job_id,
-      },
-      createdAt: baseObject.createdAt,
-      updatedAt: baseObject.updatedAt,
-    }));
-
-  // Extract model parameter safely
-  const modelParam = job.params?.model;
-  const model = typeof modelParam === 'string' && modelParam ? modelParam : 'demucs';
-  
-  return {
-    ...baseObject,
-    name: `stems_${job.audio_id}`,
-    type: ObjectType.Stems,
-    parentId: null, // Will be set when added to tree
-    children,
-    metadata: {
-      originalAudioId: job.audio_id,
-      model,
-      stemCount: children.length,
-      jobId: job.job_id,
-    },
-  };
-}
-
-/**
- * Convert MIDI conversion job to MidiObject
- */
-function jobToMidiObject(
-  job: JobDTO,
-  baseObject: Pick<MusicalObject, 'id' | 'createdAt' | 'updatedAt'>
-): MidiObject {
-  const output = job.output || {};
-  const midiPath = output.midi || output.melody;
-  const filePath = typeof midiPath === 'string' ? midiPath : '';
+      metadata: { duration: midi?.metadata.duration_seconds ?? undefined, sourceArtifactId, jobId: job.job_id },
+    };
+    return object;
+  }
 
   return {
     ...baseObject,
-    name: String(output.filename || `midi_${job.audio_id}.mid`),
-    type: ObjectType.Midi,
-    parentId: null, // Will be set when added to tree
+    name: `Job ${job.job_id}`,
+    type: ObjectType.Audio,
+    parentId: null,
     children: [],
-    metadata: {
-      filePath,
-      tempo: typeof output.tempo === 'number' ? output.tempo : undefined,
-      key: typeof output.key === 'string' ? output.key : undefined,
-      timeSignature: output.timeSignature as { numerator: number; denominator: number } | undefined,
-      jobId: job.job_id,
-    },
+    metadata: { jobId: job.job_id, capability: job.capability, sourceArtifactId },
   };
 }
 
@@ -161,6 +101,11 @@ export function musicalObjectToApi(object: MusicalObject): Record<string, unknow
     created_at: object.createdAt.toISOString(),
     updated_at: object.updatedAt.toISOString(),
   };
+}
+
+/** Serialize the studio's existing multi-root tree format. */
+export function createProjectTree(objects: MusicalObject[]): TreeSnapshotDTO {
+  return { objects: Object.fromEntries(objects.map(object => [object.id, musicalObjectToApi(object)])), root_id: null };
 }
 
 /**
@@ -196,47 +141,40 @@ export function apiObjectToMusicalObject(obj: ApiTreeObject): MusicalObject {
   };
 }
 
-/**
- * Convert audio upload response to AudioObject
- * 
- * @param audioId - Audio ID from upload response
- * @param filename - Filename from upload response
- * @returns AudioObject ready to add to tree
- * 
- * @example
- * ```ts
- * const response = await uploadAudio(file);
- * const audioObj = audioUploadToObject(response.audio_id, response.filename);
- * ```
- */
-export function audioUploadToObject(
-  audioId: string,
-  filename: string,
-  metadata?: {
-    duration?: number;
-    sampleRate?: number;
-    channels?: number;
-    format?: string;
-  }
-): AudioObject {
-  const now = new Date();
-  
+/** Project media and upload responses share the same artifact identity and audio fields. */
+export function sourceAudioToObject(source: ProjectSourceAudio): AudioObject {
+  const createdAt = source.createdAt ? new Date(source.createdAt) : new Date();
   return {
-    id: audioId,
-    name: filename,
+    id: source.artifactId,
+    name: source.filename,
     type: ObjectType.Audio,
     parentId: null,
     children: [],
     metadata: {
-      filePath: `audio/${audioId}/${filename}`,
-      duration: metadata?.duration,
-      sampleRate: metadata?.sampleRate,
-      channels: metadata?.channels,
-      format: metadata?.format,
+      duration: source.duration,
+      sampleRate: source.sampleRate,
+      channels: source.channels,
+      format: source.format,
     },
-    createdAt: now,
-    updatedAt: now,
+    createdAt,
+    updatedAt: createdAt,
   };
+}
+
+/** Refresh media metadata without changing track membership, local names, or tree order. */
+export function reconcileProjectSources(
+  objects: MusicalObject[],
+  sources: readonly ProjectSourceAudio[],
+): MusicalObject[] {
+  const byId = new Map(sources.map(source => [source.artifactId, source]));
+  return objects.map(object => {
+    if (object.type !== ObjectType.Audio) return object;
+    const source = byId.get(object.id);
+    if (!source) return object;
+    const metadata = { ...object.metadata, ...sourceAudioToObject(source).metadata };
+    delete metadata.filePath;
+    return { ...object, metadata };
+  });
 }
 
 /**

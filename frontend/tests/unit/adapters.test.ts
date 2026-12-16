@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { test } from 'node:test';
 /**
  * Adapter Tests
@@ -8,9 +9,8 @@ import { test } from 'node:test';
 import {
   // Musical Object adapters
   jobToMusicalObject,
-  audioUploadToObject,
-  extractFilePaths,
-  hasDownloadableContent,
+  sourceAudioToObject,
+  reconcileProjectSources,
   
   // Job adapters
   jobToStatusInfo,
@@ -31,122 +31,91 @@ import {
 } from '@/adapters';
 
 import { JobStatus, JobType } from '@/api-client/types';
-import type { JobDTO } from '@/api-client/types';
+import type { ArtifactDTO, JobDTO } from '@/api-client/types';
 import { ObjectType } from '@/types';
 
-test('legacy adapters assertions', () => {
-console.log('🧪 Testing Phase 3: Adapters (API ↔ App Models)\n');
+const createdAt = '2024-01-15T10:00:00Z';
 
-// ===== Test 1: Job to MusicalObject (Stem Separation) =====
-console.log('✅ Test 1: Convert stem separation job to MusicalObject');
+test('job results retain only their scoped artifact identities and lineage', () => {
+  const job: JobDTO = {
+    job_id: 'job-1',
+    capability: JobType.StemSeparation,
+    project_id: 'project-1',
+    status: JobStatus.Succeeded,
+    input: { input_artifact_id: 'source-1' },
+    provider_key: 'demucs_htdemucs',
+    output: { artifact_ids: ['vocals-1', 'unrelated-1', 'foreign-1'] },
+    created_at: createdAt,
+  };
 
-const stemJob: JobDTO = {
-  job_id: '123e4567-e89b-12d3-a456-426614174000',
-  type: JobType.StemSeparation,
-  status: JobStatus.Succeeded,
-  audio_id: 'audio-123',
-  input: { audio_id: 'audio-123' },
-  params: { model: 'demucs' },
-  output: {
-    vocals: 'jobs/123/stems/vocals.mp3',
-    drums: 'jobs/123/stems/drums.mp3',
-    bass: 'jobs/123/stems/bass.mp3',
-    other: 'jobs/123/stems/other.mp3',
-  },
-  progress: 1.0,
-  error_message: null,
-  created_at: '2024-01-15T10:00:00Z',
-  updated_at: '2024-01-15T10:05:00Z',
-};
+  const vocals: ArtifactDTO = {
+    id: 'vocals-1',
+    type: 'stem_audio',
+    project_id: job.project_id,
+    producing_job_id: job.job_id,
+    parent_artifact_id: job.input.input_artifact_id,
+    created_at: createdAt,
+    metadata: { stem_name: 'vocals', duration_seconds: 2, extra: {} },
+  };
 
-const stemsObject = jobToMusicalObject(stemJob);
-console.log(`   - Object type: ${stemsObject.type}`);
-console.log(`   - Name: ${stemsObject.name}`);
-console.log(`   - Children count: ${stemsObject.children.length}`);
-console.log(`   - Children: ${stemsObject.children.map(c => c.name).join(', ')}`);
-console.log(`   - Metadata: model=${stemsObject.metadata.model}, stemCount=${stemsObject.metadata.stemCount}`);
+  const stems = jobToMusicalObject(job, [
+    vocals,
+    { ...vocals, id: 'unrelated-1', producing_job_id: 'other-job' },
+    { ...vocals, id: 'foreign-1', project_id: 'other-project' },
+    { ...vocals, id: 'not-in-output' },
+  ]);
 
-// Verify structure
-if (stemsObject.type !== ObjectType.Stems) {
-  throw new Error('Expected Stems object type');
-}
-if (stemsObject.children.length !== 4) {
-  throw new Error('Expected 4 stem children');
-}
+  assert.equal(stems.type, ObjectType.Stems);
+  assert.equal(stems.metadata.sourceArtifactId, 'source-1');
+  assert.equal(stems.metadata.model, 'demucs_htdemucs');
+  assert.deepEqual(stems.children.map(child => [child.id, child.name]), [['vocals-1', 'vocals']]);
+  assert.equal(stems.children[0].metadata.filePath, undefined);
 
-// ===== Test 2: Job to MusicalObject (MIDI Conversion) =====
-console.log('\n✅ Test 2: Convert MIDI conversion job to MusicalObject');
+  const midi = jobToMusicalObject({
+    ...job,
+    capability: JobType.MidiTranscription,
+    output: { artifact_ids: ['notes.mid-id'] },
+  }, [{ ...vocals, id: 'notes.mid-id', type: 'midi_file' }]);
+  assert.equal(midi.type, ObjectType.Midi);
+  assert.equal(midi.id, 'notes.mid-id');
+});
 
-const midiJob: JobDTO = {
-  job_id: '456e4567-e89b-12d3-a456-426614174001',
-  type: JobType.MidiConversion,
-  status: JobStatus.Succeeded,
-  audio_id: 'audio-456',
-  input: { audio_id: 'audio-456' },
-  params: {},
-  output: {
-    midi: 'jobs/456/midi/output.mid',
-    filename: 'bass_line.mid',
-    tempo: 120,
-    key: 'Am',
-  },
-  progress: 1.0,
-  error_message: null,
-  created_at: '2024-01-15T11:00:00Z',
-  updated_at: '2024-01-15T11:02:00Z',
-};
+test('reopening refreshes source metadata and preserves the saved track membership', () => {
+  const source = { artifactId: 'source-1', filename: 'song.wav', duration: 1, sampleRate: 48000 };
+  const uploaded = sourceAudioToObject(source);
+  assert.equal(uploaded.id, source.artifactId);
+  assert.equal(uploaded.name, source.filename);
+  assert.equal(uploaded.metadata.filePath, undefined);
 
-const midiObject = jobToMusicalObject(midiJob);
-console.log(`   - Object type: ${midiObject.type}`);
-console.log(`   - Name: ${midiObject.name}`);
-console.log(`   - MIDI path: ${midiObject.metadata.filePath}`);
-console.log(`   - Tempo: ${midiObject.metadata.tempo} BPM`);
-console.log(`   - Key: ${midiObject.metadata.key}`);
+  const saved = {
+    ...uploaded,
+    name: 'Locally renamed',
+    parentId: 'folder',
+    metadata: { filePath: 'old/path.wav', duration: 3, color: 'blue' },
+  };
+  const [reopened] = reconcileProjectSources([saved], [
+    { ...source, duration: 2 },
+    { ...source, artifactId: 'not-in-snapshot' },
+  ]);
+  assert.equal(reopened.name, saved.name);
+  assert.equal(reopened.parentId, 'folder');
+  assert.equal(reopened.metadata.duration, 2);
+  assert.equal(reopened.metadata.sampleRate, 48000);
+  assert.equal(reopened.metadata.color, 'blue');
+  assert.equal(reopened.metadata.filePath, undefined);
+  assert.equal(reconcileProjectSources([saved], []).length, 1);
+});
 
-if (midiObject.type !== ObjectType.Midi) {
-  throw new Error('Expected MIDI object type');
-}
-
-// ===== Test 3: Audio Upload to Object =====
-console.log('\n✅ Test 3: Convert audio upload response to AudioObject');
-
-const audioObject = audioUploadToObject('audio-789', 'song.wav');
-console.log(`   - ID: ${audioObject.id}`);
-console.log(`   - Name: ${audioObject.name}`);
-console.log(`   - Type: ${audioObject.type}`);
-console.log(`   - File path: ${audioObject.metadata.filePath}`);
-
-if (audioObject.type !== ObjectType.Audio) {
-  throw new Error('Expected Audio object type');
-}
-
-// ===== Test 4: Extract File Paths =====
-console.log('\n✅ Test 4: Extract file paths from MusicalObject');
-
-const filePaths = extractFilePaths(stemsObject);
-console.log(`   - Total file paths: ${filePaths.length}`);
-console.log(`   - Paths: ${filePaths.join(', ')}`);
-
-if (filePaths.length !== 4) {
-  throw new Error('Expected 4 file paths (one per stem)');
-}
-
-const hasContent = hasDownloadableContent(stemsObject);
-console.log(`   - Has downloadable content: ${hasContent}`);
-
-if (!hasContent) {
-  throw new Error('Expected stems object to have downloadable content');
-}
-
+test('legacy display and project adapters', () => {
 // ===== Test 5: Job to Status Info =====
 console.log('\n✅ Test 5: Convert job to status info');
 
 const runningJob: JobDTO = {
   job_id: 'running-123',
-  type: JobType.StemSeparation,
+  capability: JobType.StemSeparation,
+  project_id: 'project-1',
   status: JobStatus.Running,
-  audio_id: 'audio-999',
-  input: { audio_id: 'audio-999' },
+  input: { input_artifact_id: 'source-999' },
   progress: 0.65,
   error_message: null,
   created_at: '2024-01-15T12:00:00Z',
@@ -174,7 +143,7 @@ console.log('\n✅ Test 6: Format job types');
 
 const jobTypes = [
   JobType.StemSeparation,
-  JobType.MidiConversion,
+  JobType.MidiTranscription,
   JobType.MelodyExtraction,
   JobType.ChordAnalysis,
 ];
@@ -295,9 +264,6 @@ statuses.forEach(status => {
 // ===== Summary =====
 console.log('\n🎉 All adapter tests passed!');
 console.log('\n📋 Phase 3 Summary:');
-console.log('   ✅ Job → MusicalObject conversion (stems, MIDI)');
-console.log('   ✅ Audio upload → AudioObject');
-console.log('   ✅ File path extraction from objects');
 console.log('   ✅ Job → StatusInfo with computed properties');
 console.log('   ✅ Job type and status formatting');
 console.log('   ✅ Progress and time remaining formatting');

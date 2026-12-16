@@ -5,9 +5,10 @@
  * File → API → Adapter → Object Tree Store
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { uploadProjectAudio } from '@/api-client/endpoints/audio';
-import { audioUploadToObject } from '@/adapters/musical-object';
+import { putProjectTree } from '@/api-client/endpoints/projects';
+import { createProjectTree, sourceAudioToObject } from '@/adapters/musical-object';
 import { useObjectTreeStore } from '@/features/object-tree/store/object-tree-store';
 
 export interface UploadState {
@@ -46,8 +47,18 @@ export function useAudioUpload(projectId: string): UseAudioUploadReturn {
     error: null,
   });
 
+  const requestOwner = useRef<AbortController | null>(null);
+  const pendingTreeSave = useRef(Promise.resolve());
+  useEffect(() => {
+    const controller = new AbortController();
+    requestOwner.current = controller;
+    return () => controller.abort();
+  }, [projectId]);
+
   const uploadFile = useCallback(
     async (file: File, parentId: string | null = null) => {
+      const signal = requestOwner.current?.signal;
+      if (!projectId || !signal || signal.aborted) return;
       // Matches backend AUDIO_EXTENSIONS constant — keep in sync if backend changes
       const validExtensions = /\.(mp3|wav|flac|m4a|ogg|wma|aac|aiff)$/i;
       const validMimeTypes = [
@@ -68,19 +79,26 @@ export function useAudioUpload(projectId: string): UseAudioUploadReturn {
       setUploadState({ isUploading: true, progress: 0, error: null });
 
       try {
-        const response = await uploadProjectAudio(projectId, file);
-        
-        const audioObject = audioUploadToObject(response.audio_id, response.filename, {
-          duration: response.duration,
-          sampleRate: response.sample_rate,
-          channels: response.channels,
-          format: response.format,
+        const response = await uploadProjectAudio(projectId, file, { signal });
+        if (signal.aborted) return;
+
+        addObject(sourceAudioToObject(response), parentId);
+        // Serialize writes so a slower upload cannot restore an older tree snapshot.
+        const save = pendingTreeSave.current.catch(() => {}).then(async () => {
+          if (signal.aborted) return;
+          const tree = useObjectTreeStore.getState();
+          await putProjectTree(projectId, createProjectTree(Object.values(tree.objects)), { signal });
+          if (!signal.aborted && useObjectTreeStore.getState().objects === tree.objects) {
+            useObjectTreeStore.getState().markClean();
+          }
         });
-        
-        addObject(audioObject, parentId);
-        
+        pendingTreeSave.current = save;
+        await save;
+        if (signal.aborted) return;
+
         setUploadState({ isUploading: false, progress: 1, error: null });
       } catch (error) {
+        if (signal.aborted) return;
         const message = error instanceof Error ? error.message : 'Upload failed';
         setUploadState({ isUploading: false, progress: 0, error: message });
         // Re-throw so callers (e.g. layout.tsx) can log or react

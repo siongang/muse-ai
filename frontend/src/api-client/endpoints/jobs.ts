@@ -105,17 +105,17 @@ export async function pollJobUntilComplete(
  * Helper: Create a stem separation job in a project and wait for completion
  *
  * @param projectId - Project ID
- * @param audioId - Audio ID to separate
+ * @param sourceArtifactId - Source artifact to separate
  * @param onProgress - Optional progress callback
  */
 export async function separateStemsAndWait(
   projectId: string,
-  audioId: string,
+  sourceArtifactId: string,
   onProgress?: (job: JobDTO) => void
 ): Promise<JobDTO> {
   const job = await createJob(projectId, {
-    type: JobType.StemSeparation,
-    input: { audio_id: audioId },
+    capability: JobType.StemSeparation,
+    input: { input_artifact_id: sourceArtifactId },
   });
   return pollJobUntilComplete(projectId, job.job_id, { onProgress });
 }

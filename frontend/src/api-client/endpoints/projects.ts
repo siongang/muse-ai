@@ -5,7 +5,7 @@
  * All routes are under /projects.
  */
 
-import { apiClient } from '../client';
+import { apiClient, type RequestOptions } from '../client';
 import type {
   ProjectDTO,
   ProjectListItemDTO,
@@ -92,7 +92,8 @@ export async function getProjectTree(projectId: string): Promise<TreeSnapshotDTO
  */
 export async function putProjectTree(
   projectId: string,
-  tree: TreeSnapshotDTO
+  tree: TreeSnapshotDTO,
+  options?: RequestOptions,
 ): Promise<TreeSnapshotDTO> {
-  return apiClient.put<TreeSnapshotDTO>(`/projects/${projectId}/tree`, tree);
+  return apiClient.put<TreeSnapshotDTO>(`/projects/${projectId}/tree`, tree, options);
 }

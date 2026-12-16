@@ -118,8 +118,8 @@ export interface MidiObject extends MusicalObject {
  * Stem separation metadata
  */
 export interface StemsMetadata {
-  /** Original audio object ID */
-  originalAudioId?: string;
+  /** Source artifact used for separation */
+  sourceArtifactId?: string;
   
   /** Separation model used (e.g., "demucs") */
   model?: string;

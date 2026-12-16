@@ -74,7 +74,7 @@ export function jobToStatusInfo(job: JobDTO): JobStatusInfo {
 
   return {
     id: job.job_id,
-    type: formatJobType(job.type),
+    type: formatJobType(job.capability),
     status: job.status,
     progress: job.progress ?? null,
     error: job.error_message || undefined,
@@ -98,7 +98,7 @@ export function jobToStatusInfo(job: JobDTO): JobStatusInfo {
 export function formatJobType(jobType: string): string {
   const typeMap: Record<string, string> = {
     'stem_separation': 'Stem Separation',
-    'midi_conversion': 'Audio to MIDI',
+    'midi_transcription': 'Audio to MIDI',
     'melody_extraction': 'Melody Extraction',
     'chord_analysis': 'Chord Analysis',
   };
