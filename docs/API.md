@@ -8,7 +8,7 @@ Current code owns exact fields through FastAPI OpenAPI, app/schemas, app/capabil
 
 1. Create or select an existing project with the project API.
 2. POST /api/projects/{project_id}/artifacts/source-audio with multipart file. Read artifact_id and media metadata. Current upload conversion runs synchronously and produces canonical WAV while retaining original-path metadata.
-3. POST /api/projects/{project_id}/jobs with capability and input.input_artifact_id, plus optional validated params. The HTTP path currently persists effective provider_key in params and marks a broker submission failure failed. The agent path has not adopted all of that policy.
+3. POST /api/projects/{project_id}/jobs with capability and input.input_artifact_id, plus optional validated params. For new HTTP MIDI jobs the API saves the validated provider key in params so a worker with a different default cannot silently substitute another model.
 4. Poll GET /api/projects/{project_id}/jobs/{job_id}. Successful output.artifact_ids identifies durable results.
 5. Resolve GET /api/projects/{project_id}/artifacts/{artifact_id}, then its scoped download URL. List artifacts through the project artifact endpoint. Waveform requests use the artifact route.
 
@@ -16,11 +16,11 @@ Current code owns exact fields through FastAPI OpenAPI, app/schemas, app/capabil
 {
   "capability": "midi_transcription",
   "input": {"input_artifact_id": "source-artifact-uuid"},
-  "params": {"provider_key": "basic_pitch_v2"}
+  "params": {"provider_key": "transkun_v2"}
 }
 ```
 
-Use capability/provider discovery to populate available tools. Capability status and runtime availability differ. A missing optional model is unavailable, not a completed analysis. Current job params use typed schemas and capability discovery exposes basic accepted parameter metadata. Rich enums and per-provider option limits need further work.
+The example requires the [Transkun piano runtime](../backend/README.md#transkun-for-solo-piano). Check `GET /api/capabilities/midi_transcription/providers` for availability on the API host and install the same model on the worker. Omit `provider_key` to use the deployment default. Check the downloaded artifact's metadata for the model used on previous runs. See the [provider settings](CAPABILITIES.md) for supported controls.
 
 ## Artifacts and lineage
 

@@ -1,0 +1,23 @@
+# Standalone API/worker environment for solo piano on Python 3.11.
+# Install FFmpeg and ffprobe on PATH alongside these Python dependencies.
+# Keep this environment separate from the legacy Demucs dependencies.
+-c requirements-test.txt
+fastapi
+uvicorn[standard]
+sqlalchemy
+alembic
+psycopg2-binary
+pydantic
+python-multipart
+python-dotenv
+celery
+redis
+numpy
+jsonschema
+mido
+httpx
+
+# Transkun V2 with packaged weights. The provider runs on CPU.
+transkun==2.0.1
+torch==2.9.1
+torchaudio==2.9.1

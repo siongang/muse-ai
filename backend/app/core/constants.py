@@ -74,10 +74,9 @@ MAX_FILE_SIZE_MB = 500  # Maximum file size in megabytes
 MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024  # Convert to bytes
 
 # Default providers for each capability.
-# To swap a model: change the value here. No other code should need to change.
 DEFAULT_PROVIDERS: dict[str, str] = {
     "stem_separation":   "demucs_htdemucs",
-    "midi_transcription": "basic_pitch_v2",
+    "midi_transcription": os.getenv("MUSICAI_MIDI_TRANSCRIPTION_PROVIDER", "basic_pitch_v2"),
     # "chord_analysis":  not yet registered
     # "key_detection":   not yet registered
 }

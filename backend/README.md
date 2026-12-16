@@ -2,6 +2,30 @@
 
 FastAPI validates project requests, Celery runs processing jobs, and the database records source and output artifacts. See the [architecture](../docs/ARCHITECTURE.md) for layer boundaries.
 
+## Transkun for solo piano
+
+Use a dedicated Python 3.11 environment for both the API and the Celery worker. Install FFmpeg and ffprobe on the system. The [piano requirements](requirements-transkun.txt) install [Transkun 2.0.1](https://pypi.org/project/transkun/2.0.1/) with its bundled V2 checkpoint. They exclude Demucs and Basic Pitch. Keep workers with incompatible model environments on separate Redis databases.
+
+From the repository root, create the environment and verify the upload and artifact path.
+
+```bash
+python3.11 -m venv backend/.venv-piano
+source backend/.venv-piano/bin/activate
+python -m pip install -r backend/requirements-transkun.txt
+python -m pip check
+PYTHONPATH=backend python backend/scripts/dev/smoke_note_artifacts.py --provider transkun_v2
+```
+
+The smoke test uses temporary storage and calls the task directly. Its synthetic tones may produce zero notes. Verify an actual piano recording with the API and worker before deployment.
+
+For this installation, use the database, migration and startup steps below. Skip the full stack install. Activate the piano environment and export the following in **both** processes before starting them.
+
+```bash
+export MUSICAI_MIDI_TRANSCRIPTION_PROVIDER=transkun_v2
+```
+
+New HTTP MIDI jobs save the provider selected at submission. Explicit [API requests](../docs/API.md#upload-and-results) override the deployment default. Without this setting, existing installations keep `basic_pitch_v2` as their default. To switch back, use an environment with Basic Pitch installed and unset the override. Finish queued Transkun jobs on a compatible worker first.
+
 ## Run locally
 
 You need a Python version supported by the model runtime, FFmpeg on your PATH, and a running Redis instance. The [requirements file](requirements.txt) describes the PyTorch and Demucs setup for the full backend.

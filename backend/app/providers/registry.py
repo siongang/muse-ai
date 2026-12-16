@@ -59,6 +59,9 @@ def _register_all_providers() -> None:
     _try_register_demucs()
     _try_register_basic_pitch()
 
+    from app.providers.midi.transkun import TranskunProvider
+    ProviderRegistry.register(TranskunProvider())
+
 
 def initialize_provider_registry() -> None:
     if ProviderRegistry._providers:
