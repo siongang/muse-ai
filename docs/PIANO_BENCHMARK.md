@@ -2,10 +2,9 @@
 
 Scope after workspace separation: descriptions of the mixed working tree and piano/optional-provider prototype below are historical evidence from the preserved local recovery checkout. They do not establish those changes on main or in the isolated engine PR. See [current execution order and worktree ownership](PLAN.md#current-execution-order-and-worktree-ownership); source code and Linear remain authoritative for current availability.
 
-Use Transkun V2 for the first piano trial with a 15 ms minimum note length. It had the best
-note accuracy on the recorded excerpt. ByteDance was faster and close on onsets, with a
-different sustain interpretation. Basic Pitch stays available as the default in installations
-that use the smaller worker requirements.
+The December 6 comparison favored Transkun V2 at its 15 ms minimum note length for the
+recorded excerpt. ByteDance was faster and close on onsets, with a different sustain
+interpretation. Basic Pitch remains the default provider.
 
 ## Fixtures and method
 
@@ -53,18 +52,35 @@ across recordings, phones, and heavy pedal use are still needed before a public 
 
 ## Reproduce
 
-Install the optional piano model requirements (held local path `../backend/requirements-piano-models.txt`).
-Run from `backend/` with paired audio and reference MIDI:
+Create a dedicated Python 3.11 environment and install the chosen provider runtime.
+Use the [Transkun setup](../backend/README.md#transkun-for-solo-piano) for the example below.
+From the repository root, with that environment active, install the benchmark dependencies
+and supply a local audio excerpt and independently authored or annotated reference MIDI on
+the same timeline.
 
 ```bash
-PYTHONPATH=. python scripts/dev/measure_piano_transcription.py \
-  /path/to/excerpt.wav /path/to/reference.mid --provider transkun_v2
+python -m pip install -r backend/requirements-piano-benchmark.txt
+PYTHONPATH=backend python backend/scripts/dev/measure_piano_transcription.py \
+  /path/to/excerpt.wav /path/to/reference.mid --provider transkun_v2 > benchmark.json
 ```
 
-The same script accepts `basic_pitch_v2`, `bytedance_piano`, and an optional
-`--minimum-note-ms`. ByteDance uses the checkpoint released by the
-[inference project](https://github.com/qiuqiangkong/piano_transcription_inference).
-See [setup](../backend/README.md) for the checkpoint environment variable. The adapter
-verifies the release hash before loading. The original download did not respond during
-this run and the local test used a mirror with the same SHA-256 as other published copies.
-Model weights and benchmark audio are kept outside the repository.
+For `basic_pitch_v2`, use an environment with Basic Pitch installed. Either provider
+accepts an optional positive `--minimum-note-ms` override. The ByteDance rows above
+are historical. Keep audio, reference MIDI, model weights and generated reports local.
+
+The CLI reports metrics from the second provider run. A fresh invocation times the
+first and second calls to the provider, including any model loading and MIDI export
+inside those calls. Peak RSS is the process-wide high-water mark across both runs.
+The report includes both input SHA-256 hashes, model provenance and any checkpoint
+digest supplied by the provider. Transkun reports the verified packaged checkpoint
+digest. Basic Pitch reports the checkpoint path and installed package version.
+
+CC64 counts include events on pitched tracks. Pedal scoring considers complete
+down/up intervals, uses the same onset and offset tolerances as note scoring, and
+returns null when the reference has no complete intervals. Check the reported note-end
+semantics before comparing offset scores. Synthetic tones can exercise the CLI with
+known timing and pitch. Use independently labeled piano recordings for accuracy
+comparisons.
+
+With pytest installed in the benchmark environment, run the authored MIDI checks with
+`python -m pytest -q backend/tests/test_piano_benchmark.py` from the repository root.
