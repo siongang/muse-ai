@@ -15,7 +15,7 @@ async function measureBank(context, bank) {
   const frame = time => Math.round(time * sampleRate);
   const window = (name, input, startTime, endTime) => ({ name, input, start: frame(epoch + startTime), end: frame(epoch + endTime) });
   const meter = new AudioWorkletNode(context, 'measure-audio', {
-    numberOfInputs: 6,
+    numberOfInputs: 7,
     processorOptions: {
       windows: [
         window('piano', 0, 0.07, 0.20),
@@ -23,6 +23,9 @@ async function measureBank(context, bank) {
         window('click', 2, 0.07, 0.20),
         window('sample', 3, 0.07, 0.20),
         window('sustain', 0, 0.22, 0.29),
+        window('noPedalAfterRelease', 6, 0.22, 0.29),
+        window('pedalUpTail', 0, 0.55, 0.63),
+        window('noPedalTail', 6, 0.55, 0.63),
         window('stoppedFuture', 4, 0.41, 0.54),
         window('gatedFuture', 5, 0.41, 0.54),
       ],
@@ -39,6 +42,7 @@ async function measureBank(context, bank) {
   };
   tapPart(0, 0);
   tapPart(1, 1, 0.5);
+  tapPart(3, 6);
   tapPart(2, 4);
   const gated = tapPart(2, 5);
   gated.gain.setValueAtTime(0, epoch + 0.32);
@@ -67,7 +71,9 @@ async function measureBank(context, bank) {
   midi(epoch + 0.08, [0xb0, 64, 127]);
   midi(start, [0x90, 69, 105]);
   midi(start, [0x91, 60, 105]);
+  midi(start, [0x93, 69, 105]);
   midi(epoch + 0.16, [0x80, 69, 0]);
+  midi(epoch + 0.16, [0x83, 69, 0]);
   midi(epoch + 0.19, [0x81, 60, 0]);
   midi(epoch + 0.31, [0xb0, 64, 0]);
   midi(epoch + 0.44, [0x92, 64, 110]);
@@ -77,7 +83,7 @@ async function measureBank(context, bank) {
   const measurements = await new Promise(resolve => { meter.port.onmessage = event => resolve(event.data); });
   meter.disconnect();
   synth.destroy();
-  const { click, piano, part, sample: sampled, sustain, stoppedFuture, gatedFuture } = measurements;
+  const { click, piano, part, sample: sampled, sustain, noPedalAfterRelease, pedalUpTail, noPedalTail, stoppedFuture, gatedFuture } = measurements;
   return {
     sampleRate, readyMs,
     clickFrame: click.firstFrame,
@@ -88,6 +94,9 @@ async function measureBank(context, bank) {
     secondPartMinusClickFrames: part.firstFrame - click.firstFrame,
     sampleMinusClickFrames: sampled.firstFrame - click.firstFrame,
     sustainedPeak: sustain.peak,
+    noPedalAfterReleasePeak: noPedalAfterRelease.peak,
+    pedalUpTailPeak: pedalUpTail.peak,
+    noPedalTailPeak: noPedalTail.peak,
     stopAllFuturePeak: stoppedFuture.peak,
     gatedFuturePeak: gatedFuture.peak,
   };

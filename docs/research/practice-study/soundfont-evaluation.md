@@ -1,10 +1,10 @@
 # SoundFont evaluation
 
-This first [MUS-59](https://linear.app/music-ai-platform/issue/MUS-59/evaluate-timestamped-midi-instrument-adapters-and-soundfont-playback) experiment tests whether a SoundFont worklet can follow an existing Web Audio clock. The browser fixture schedules two MIDI parts, a cached PCM comparison sample and an impulse using one AudioContext. It checks sustain, separate dry channel routing and how the wrapper handles events already queued when a stop command arrives.
+This first [MUS-59](https://linear.app/music-ai-platform/issue/MUS-59/evaluate-timestamped-midi-instrument-adapters-and-soundfont-playback) experiment tests whether a SoundFont worklet can follow an existing Web Audio clock. The browser fixture schedules two MIDI parts, a cached PCM comparison sample and an impulse using one AudioContext. It compares the same piano pitch, velocity and key-release time with CC64 down and with no pedal, and checks separate dry channel routing and how the wrapper handles events already queued when a stop command arrives.
 
 ## Measured behavior
 
-Three takes per browser, Apple M5, 48 kHz, SpessaSynth lib 4.4.13 and core 4.4.16. The timing is relative to the impulse measured in the audio graph and includes the instrument attack. The PCM comparator uses a generated decaying tone to establish the timing of a buffer source. It offers no piano sound-quality comparison.
+Three takes per browser, Apple M5, 48 kHz, SpessaSynth lib 4.4.13 and core 4.4.16. The timing is relative to the impulse measured in the audio graph and includes the instrument attack. Onset is the first sample with absolute amplitude above `0.0001` (−80 dBFS). Peak measurements use the absolute sample values without that threshold. The PCM comparator uses a generated decaying tone to establish the timing of a buffer source. It offers no piano sound-quality comparison.
 
 | Measurement | Chrome 158.0.8127.108 | Playwright WebKit 26.5 |
 |---|---:|---:|
@@ -15,7 +15,7 @@ Three takes per browser, Apple M5, 48 kHz, SpessaSynth lib 4.4.13 and core 4.4.1
 | Peak of future note after `stopAll(true)` | 0.079 | 0.079 |
 | Peak with that old output path closed | 0 | 0 |
 
-CC64 held the piano through key release in both browsers. The native browser output device was outside the measurement. The first take was slower in both browsers. These timings contain render-block scheduling and sample attack, so they are unsuitable as a single latency compensation value.
+CC64 held the piano through key release in both browsers. The runner compares the pedal-down signal and the matched natural release tail 60–130 ms after key release, then checks for decay 240–320 ms after pedal lift. In the follow-up on Chrome 159.0.8154.59 and WebKit 26.5, the pedal-down peak exceeded the matched control in all six takes (0.049–0.055 versus 0.025–0.048). After pedal lift the peak fell to 0.0016–0.0032. The cancellation result requires an audible peak on the ungated control in each take. All six measured 0.079 before the gate and 0 after it. The follow-up worklet SHA-256 is `756740905886bf994faa2232fd22715899f63ddae619e2ac7bf42bd31d232655`. The native browser output device was outside the measurement. The first take was slower in both browsers. These timings contain render-block scheduling and sample attack, so they are unsuitable as a single latency compensation value.
 
 The stop command stops active voices and leaves the queued future note intact in this experiment. A transport discontinuity needs a generation-aware scheduler that drops pending MIDI before dispatch, or an output path dedicated to the old generation that can be closed permanently. Closing and reopening the same path could make old notes audible again. Before recycling an output route, establish when the worklet has consumed every event previously queued on it.
 
@@ -54,6 +54,6 @@ node tests/soundfont/run.mjs /path/to/TimGM6mb.sf2 /tmp/musicai-sf-eval/node_mod
 node tests/soundfont/run.mjs /path/to/TimGM6mb.sf2 /tmp/musicai-sf-eval/node_modules webkit /tmp/soundfont-webkit.json
 ```
 
-Set `SOUNDFONT_BROWSER_EXECUTABLE` to use an installed browser executable. The fixture logs the absolute frame measurements and synth setup time for each take, plus attack offsets and peak levels for the wrap and seek checks.
+Set `SOUNDFONT_BROWSER_EXECUTABLE` to use an installed browser executable. The report records the installed library and core package versions from the supplied module directory, plus a SHA-256 fingerprint of the worklet file actually served. The fixture logs the absolute frame measurements and synth setup time for each take, plus attack offsets and peak levels for the wrap and seek checks.
 
 Production adapter selection still requires repeated discontinuities under rolling look-ahead, accounting for channel and queue reclamation, physical-device Safari and audio-output checks, a sampled-piano comparison, and measured sustained CPU and decoded memory.

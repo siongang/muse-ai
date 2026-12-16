@@ -14,6 +14,11 @@ if (!bankPath || !libraryPath || !['chromium', 'webkit'].includes(browserName)) 
 const modules = resolve(libraryPath);
 const bank = await readFile(bankPath);
 const worklet = await readFile(resolve(modules, 'spessasynth_lib/dist/spessasynth_processor.min.js'));
+const packageVersion = async name => JSON.parse(
+  await readFile(resolve(modules, name, 'package.json'), 'utf8'),
+).version;
+const libVersion = await packageVersion('spessasynth_lib');
+const coreVersion = await packageVersion('spessasynth_core');
 const recorder = await readFile(new URL('./measure.worklet.js', import.meta.url));
 const bundle = await build({
   entryPoints: [fileURLToPath(new URL('./fixture.mjs', import.meta.url))],
@@ -51,6 +56,9 @@ try {
   const report = {
     browser: browserName,
     version: await browser.version(),
+    spessaSynthLibVersion: libVersion,
+    spessaSynthCoreVersion: coreVersion,
+    workletSha256: createHash('sha256').update(worklet).digest('hex'),
     bankBytes: bank.byteLength,
     bankSha256: createHash('sha256').update(bank).digest('hex'),
     ...result,
@@ -60,7 +68,15 @@ try {
   console.log(json);
   assert.ok(result.renders.every(render => render.clickFrame >= 0 && render.sampleFrame >= 0));
   assert.ok(result.renders.every(render => render.pianoOnsetFrames >= 0 && render.secondPartOnsetFrames >= 0));
-  assert.ok(result.renders.every(render => render.sustainedPeak > 1e-4 && render.gatedFuturePeak === 0));
+  for (const render of result.renders) {
+    assert.ok(render.sustainedPeak > 1e-4 && render.sustainedPeak > render.noPedalAfterReleasePeak,
+      'Pedal-down audio must exceed the matched natural release tail');
+    assert.ok(render.pedalUpTailPeak < render.sustainedPeak,
+      'The sustained note must decay after pedal lift');
+    assert.ok(render.stopAllFuturePeak > 1e-4,
+      'Cancellation comparison is inconclusive without an audible ungated queued note');
+    assert.equal(render.gatedFuturePeak, 0);
+  }
   const { wraps, resetPosition, wrapMeasurements, afterSeek } = result.transport;
   assert.equal(wraps, 100);
   assert.equal(resetPosition, 0.065);
