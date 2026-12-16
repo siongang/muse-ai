@@ -45,7 +45,7 @@ try {
   const page = await browser.newPage();
   await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.locator('#start').click();
-  await page.waitForFunction(() => window.soundfontEvidence, undefined, { timeout: 15000 });
+  await page.waitForFunction(() => window.soundfontEvidence, undefined, { timeout: 30000 });
   const result = await page.evaluate(() => window.soundfontEvidence);
   assert.equal(result.error, undefined);
   const report = {
@@ -61,6 +61,20 @@ try {
   assert.ok(result.renders.every(render => render.clickFrame >= 0 && render.sampleFrame >= 0));
   assert.ok(result.renders.every(render => render.pianoOnsetFrames >= 0 && render.secondPartOnsetFrames >= 0));
   assert.ok(result.renders.every(render => render.sustainedPeak > 1e-4 && render.gatedFuturePeak === 0));
+  const { wraps, resetPosition, wrapMeasurements, afterSeek } = result.transport;
+  assert.equal(wraps, 100);
+  assert.equal(resetPosition, 0.065);
+  assert.equal(wrapMeasurements.length, wraps + 1);
+  for (const [index, measurement] of wrapMeasurements.entries()) {
+    assert.equal(measurement.occurrence, index);
+    assert.ok(measurement.onsetOffsetFrames !== null, `Missing attack at occurrence ${index}`);
+    assert.ok(measurement.sustainPeak > 1e-4, `Missing sustain at occurrence ${index}`);
+    assert.equal(measurement.resetPeak, 0, `Residual audio at occurrence ${index}`);
+  }
+  assert.ok(afterSeek.retrigger.peak > 1e-4);
+  assert.equal(afterSeek.retriggerReset.peak, 0);
+  assert.ok(afterSeek.staleControl.peak > 1e-4);
+  assert.equal(afterSeek.staleGated.peak, 0);
 } finally {
   await browser?.close();
   await new Promise(resolveClosed => server.close(resolveClosed));

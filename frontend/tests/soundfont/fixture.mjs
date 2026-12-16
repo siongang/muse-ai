@@ -1,4 +1,5 @@
 import { WorkletSynthesizer } from 'spessasynth_lib';
+import { measureTransport } from './transport.mjs';
 
 async function measureBank(context, bank) {
   const loadStarted = performance.now();
@@ -101,7 +102,7 @@ document.querySelector('#start').addEventListener('click', async () => {
     await context.audioWorklet.addModule('/measure.js');
     const renders = [];
     for (let take = 0; take < 3; take++) renders.push(await measureBank(context, bank));
-    window.soundfontEvidence = { renders };
+    window.soundfontEvidence = { renders, transport: await measureTransport(context, bank) };
   } catch (error) {
     window.soundfontEvidence = { error: String(error) };
   } finally {
