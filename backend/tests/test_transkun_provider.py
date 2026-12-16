@@ -1,6 +1,7 @@
 from contextlib import nullcontext
 from hashlib import sha256
 from importlib.machinery import ModuleSpec
+from runpy import run_path
 import sys
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock
@@ -8,6 +9,7 @@ from unittest.mock import Mock
 import pytest
 
 from app.capabilities.midi import MidiTranscriptionInput
+from app.core import constants
 from app.providers.midi import transkun as adapter
 from app.providers.registry import ProviderRegistry, initialize_provider_registry
 
@@ -22,10 +24,26 @@ def test_registry_reports_optional_transkun_without_loading_runtime(monkeypatch)
     provider = ProviderRegistry.get("midi_transcription", "transkun_v2")
     assert not provider.is_available
     find_spec.assert_called_once_with("transkun")
-    assert ProviderRegistry.get_default("midi_transcription").provider_key == "basic_pitch_v2"
 
 
-def test_transkun_availability_requires_runtime_and_packaged_weights(tmp_path, monkeypatch):
+@pytest.mark.parametrize("env_value, expected", [(None, "basic_pitch_v2"), ("transkun_v2", "transkun_v2")])
+def test_default_midi_provider_reads_environment_at_import(monkeypatch, env_value, expected):
+    env_name = "MUSICAI_MIDI_TRANSCRIPTION_PROVIDER"
+    if env_value is None:
+        monkeypatch.delenv(env_name, raising=False)
+    else:
+        monkeypatch.setenv(env_name, env_value)
+
+    defaults = run_path(constants.__file__)["DEFAULT_PROVIDERS"]
+    monkeypatch.setattr(constants, "DEFAULT_PROVIDERS", defaults)
+    monkeypatch.setattr(ProviderRegistry, "_providers", {})
+    initialize_provider_registry()
+
+    assert ProviderRegistry.get_default("midi_transcription").provider_key == expected
+
+
+@pytest.mark.parametrize("missing_module", ["torch", "mir_eval"])
+def test_transkun_availability_requires_runtime_and_packaged_weights(tmp_path, monkeypatch, missing_module):
     package = ModuleSpec("transkun", loader=None, is_package=True)
     package.submodule_search_locations = [str(tmp_path)]
     specs = {module: ModuleSpec(module, loader=None) for module in adapter._RUNTIME_MODULES}
@@ -39,7 +57,7 @@ def test_transkun_availability_requires_runtime_and_packaged_weights(tmp_path, m
     (pretrained / "2.0.conf").touch()
     (pretrained / "2.0.pt").touch()
     assert provider.is_available
-    del specs["torch"]
+    del specs[missing_module]
     assert not provider.is_available
 
 

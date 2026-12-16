@@ -21,7 +21,7 @@ _CHECKPOINT = "2.0.pt"
 _CHECKPOINT_SHA256 = "50a80010effc2a59ffcd068a95cd2b29bd7f23a27a3515bc3ccd209c89a3d44c"
 _MINIMUM_NOTE_SECONDS = 0.015
 _DEFAULT_MIDI_TEMPO = 120
-_RUNTIME_MODULES = ("torch", "torchaudio", "moduleconf", "soxr", "pydub", "pretty_midi")
+_RUNTIME_MODULES = ("torch", "torchaudio", "moduleconf", "soxr", "pydub", "pretty_midi", "mir_eval")
 
 
 class TranskunProvider(BaseProvider[MidiTranscriptionInput, MidiTranscriptionOutput]):

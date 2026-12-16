@@ -362,6 +362,31 @@ def _submit_midi_job(client, root, source):
     return response.json()["job_id"]
 
 
+def test_midi_job_keeps_provider_selected_at_submission(app_client, dummy_audio_upload, monkeypatch):
+    from app.core.constants import DEFAULT_PROVIDERS
+    from app.providers.registry import ProviderRegistry
+    from app.tasks import job_tasks
+
+    basic_pitch = FakeMidiProvider()
+    transkun = FakeMidiProvider()
+    transkun.provider_key = "transkun_v2"
+    client, root, source = _prepare_midi_source(app_client, dummy_audio_upload, monkeypatch, transkun)
+    providers = {provider.provider_key: provider for provider in (basic_pitch, transkun)}
+    monkeypatch.setattr(ProviderRegistry, "get", classmethod(lambda cls, capability, key: providers[key]))
+    monkeypatch.setitem(DEFAULT_PROVIDERS, "midi_transcription", transkun.provider_key)
+
+    job_id = _submit_midi_job(client, root, source)
+    monkeypatch.setitem(DEFAULT_PROVIDERS, "midi_transcription", basic_pitch.provider_key)
+
+    result = job_tasks.process_audio_job.run(job_id)
+    assert result["status"] == "succeeded"
+    for artifact_id in result["output_artifact_ids"]:
+        artifact = client.get(f"{root}/artifacts/{artifact_id}").json()
+        assert artifact["metadata"]["model_provider_key"] == transkun.provider_key
+    job = client.get(f"{root}/jobs/{job_id}").json()
+    assert job["params"]["provider_key"] == job["provider_key"] == transkun.provider_key
+
+
 @pytest.mark.parametrize("invalid", [
     "nan_note", "reversed_note", "negative_pedal", "count", "semantics",
     "midi_header", "midi_truncated", "midi_event", "outside_job",

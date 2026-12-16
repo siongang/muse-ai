@@ -153,6 +153,9 @@ def create_project_job(
         )
     input_payload["input_artifact_id"] = str(artifact.id)
 
+    if normalized_capability == JobType.MIDI_TRANSCRIPTION:
+        validated_params["provider_key"] = resolved_provider_key
+
     job_id = uuid4()
     job = job_service.create_job(
         job_id=job_id,
