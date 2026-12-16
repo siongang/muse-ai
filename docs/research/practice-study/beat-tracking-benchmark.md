@@ -83,3 +83,18 @@ The measured run used Beat This 1.1.0 with the upstream `final0.ckpt` and SHA-25
 PYTHONPATH=backend python backend/scripts/dev/benchmark_beat_tracking.py \
   --piano --checkpoint final0.ckpt --output /tmp/musicai-piano-beats.json
 ```
+
+### Saved listening lab timestamps
+
+From the repository root, use the benchmark environment to evaluate a saved analysis response:
+
+```sh
+PYTHONPATH=backend python -m backend.scripts.dev.recover_beat_grid \
+  analysis.json --output /tmp/recovered-beat-grid.json
+```
+
+The input object contains `beats`, `downbeats` and positive `duration` in source seconds. The command sorts the timestamp arrays, deduplicates them, and drops invalid or out-of-range entries. It reports the resulting grid under `raw`. In `recovered`, each downbeat within 70 ms of an existing beat accents that beat and protects it from removal. Unmatched downbeats remain available for review in `unmatched_downbeats`. For playback, schedule one click per `recovered.beats` entry and accent entries that appear in `recovered.downbeats`. Python callers can use `recover_timestamp_grid(grid)` to obtain the same object.
+
+Click density uses inclusive one-second windows beginning at each scheduled click. The report counts windows containing at least five clicks and gives the peak count. Windows can overlap, so the total across outputs describes dense placements and does not count distinct incidents. The three series reconstruct the lab's scheduler, use just the detector's beat timestamps, and use the stabilized grid with aligned accents.
+
+The saved lab sample contains nine successful outputs across three inputs and three configurations (Beat This peak, Beat This DBN and PM2S). BeatNet returned three detection errors, excluded from these counts. All four dense windows came from the peak output on the 18-second piano excerpt. The original scheduler, beat-only grid and stabilized grid each had 55 total clicks on that excerpt, with a peak of five in one second and four dense windows. The recovered grid preserved the passage around 11.4–13.1 seconds because the nearby intervals did not establish a consistent pulse. The detector beat array itself contains the dense windows, including intervals of 80 and 100 ms. Accent scheduling did not account for these windows in the saved sample. Across all nine outputs, every downbeat was within 70 ms of an existing beat and click counts were unchanged. This timestamp evaluation measures density and whether the filter can justify an edit. It has no independently annotated grid for the lab recordings.

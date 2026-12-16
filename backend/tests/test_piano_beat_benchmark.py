@@ -55,3 +55,28 @@ def test_real_tempo_change_is_kept_for_review():
     retained, diagnostics = stabilize_grid(raw, raw[::4])
     np.testing.assert_array_equal(retained, raw)
     assert diagnostics[0]["reason"] == "context_disagrees"
+
+
+def test_timestamp_recovery_sanitizes_input_and_does_not_inject_accents():
+    from backend.scripts.dev.recover_beat_grid import recover_timestamp_grid
+
+    result = recover_timestamp_grid({
+        "beats": [2.0, float("nan"), 0.5, 0.5, 1, -1, 3, True, float("inf")],
+        "downbeats": [0.52, 0.53, 1.4],
+        "duration": 3,
+    })
+    assert result["discarded_beat_entries"] == 6
+    assert result["raw"]["beats"] == [0.5, 1.0, 2.0]
+    assert result["recovered"] == {"beats": [0.5, 1.0, 2.0], "downbeats": [0.5]}
+    assert result["unmatched_downbeats"] == [1.4]
+    assert result["click_metrics"]["lab"]["click_count"] == 5
+    assert result["click_metrics"]["recovered"]["click_count"] == 3
+
+
+def test_timestamp_recovery_protects_beat_near_offbeat_accent():
+    from backend.scripts.dev.recover_beat_grid import recover_timestamp_grid
+
+    beats = np.sort(np.r_[np.arange(0, 6, 0.5), 2.25]).tolist()
+    result = recover_timestamp_grid({"beats": beats, "downbeats": [2.28], "duration": 6})
+    assert result["recovered"] == {"beats": beats, "downbeats": [2.25]}
+    assert result["stabilization"][0]["reason"] == "downbeat_conflict"
