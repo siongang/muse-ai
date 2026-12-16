@@ -8,7 +8,7 @@ Current code owns exact fields through FastAPI OpenAPI, app/schemas, app/capabil
 
 1. Create or select an existing project with the project API.
 2. POST /api/projects/{project_id}/artifacts/source-audio with multipart file. Read artifact_id and media metadata. Current upload conversion runs synchronously and produces canonical WAV while retaining original-path metadata.
-3. POST /api/projects/{project_id}/jobs with capability and input.input_artifact_id, plus optional validated params. For new HTTP MIDI jobs the API saves the validated provider key in params so a worker with a different default cannot silently substitute another model.
+3. POST /api/projects/{project_id}/jobs with capability and input.input_artifact_id, plus optional validated params. The submission service saves the effective provider key in params so a worker with a different default cannot silently substitute another model.
 4. Poll GET /api/projects/{project_id}/jobs/{job_id}. Successful output.artifact_ids identifies durable results.
 5. Resolve GET /api/projects/{project_id}/artifacts/{artifact_id}, then its scoped download URL. List artifacts through the project artifact endpoint. Waveform requests use the artifact route.
 
@@ -21,6 +21,8 @@ Current code owns exact fields through FastAPI OpenAPI, app/schemas, app/capabil
 ```
 
 The example requires the [Transkun piano runtime](../backend/README.md#transkun-for-solo-piano). Check `GET /api/capabilities/midi_transcription/providers` for availability on the API host and install the same model on the worker. Omit `provider_key` to use the deployment default. Check the downloaded artifact's metadata for the model used on previous runs. See the [provider settings](CAPABILITIES.md) for supported controls.
+
+Submission verifies that the artifact belongs to the project and has the required audio type. Stem separation takes an `audio_file`. MIDI transcription takes an `audio_file` or `stem_audio`. An unknown provider key returns 400, a known provider with missing runtime components returns 503, and an invalid parameter or artifact type returns 422. These failures create no job. If publication to the broker raises an error, the response is still 201 with a durable job ID. A job still queued at that point is marked failed with a queue error. Once the broker is available, submit again with the same source and params to create a new job.
 
 ## Artifacts and lineage
 
@@ -40,7 +42,7 @@ The piano prototype has an independent /api adapter and opens project/job URLs. 
 
 ## Agent tools
 
-See [agent integration](AGENT.md). separate_stems and convert_to_midi create jobs from input_artifact_id, and get_job_status reads results. They must converge on the same submission service as HTTP. Correct stale tool descriptions that mention CSV or detected MIDI tempo as part of that ticket. Session context does not replace project ownership checks.
+See [agent integration](AGENT.md). separate_stems and convert_to_midi create jobs from input_artifact_id, and get_job_status reads results. The submission tools use the same service as HTTP and report the persisted job state. The agent routes remain disabled. Public access requires project authorization.
 
 ## Upcoming contracts
 

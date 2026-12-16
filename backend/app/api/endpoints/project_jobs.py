@@ -4,26 +4,18 @@ Project-scoped job endpoints.
 Projects OWN jobs. Job creation and listing require project_id in the URL.
 Correct route: POST /projects/{project_id}/jobs (not POST /jobs).
 """
-import logging
 from fastapi import APIRouter, Depends, HTTPException, Query, status as http_status
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 from typing import List, Optional
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from app.db.session import get_db
-from app.artifacts.schemas import ArtifactType
-from app.artifacts.service import ArtifactService
-from app.capabilities.registry import CapabilityRegistry
 from app.core.constants import DEFAULT_PROVIDERS
-from app.providers.registry import ProviderRegistry, initialize_provider_registry
-from app.services.job_service import JobService
+from app.services.job_service import JobService, JobSubmissionError
 from app.services.project_service import ProjectService
 from app.schemas.job import JobResponse, JobCreate
-from app.core.constants import JobType
-from app.tasks.job_tasks import process_audio_job
 
-logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["project-jobs"])
 
@@ -61,10 +53,6 @@ def get_job_service(db: Session = Depends(get_db)) -> JobService:
     return JobService(db)
 
 
-def get_artifact_service(db: Session = Depends(get_db)) -> ArtifactService:
-    return ArtifactService(db)
-
-
 def get_project_service(db: Session = Depends(get_db)) -> ProjectService:
     return ProjectService(db)
 
@@ -82,101 +70,26 @@ def create_project_job(
     project_id: UUID,
     body: JobCreate,
     job_service: JobService = Depends(get_job_service),
-    artifact_service: ArtifactService = Depends(get_artifact_service),
-    project_service: ProjectService = Depends(get_project_service),
 ):
-    """
-    Create a job in a project. Project owns the job.
-    Input must be an artifact in the same project.
-    """
-    _ensure_project(project_service, project_id)
-    requested_capability = body.requested_capability
-    valid_types = [
-        JobType.STEM_SEPARATION,
-        JobType.MIDI_TRANSCRIPTION,
-        JobType.CHORD_ANALYSIS,
-    ]
-    normalized_capability = job_service.normalize_job_type(requested_capability)
-    if normalized_capability not in valid_types:
-        raise HTTPException(
-            status_code=http_status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid job type. Valid: {', '.join(valid_types)}",
-        )
-    capability_definition = CapabilityRegistry.get(normalized_capability)
-    if capability_definition is None:
-        raise HTTPException(
-            status_code=http_status.HTTP_404_NOT_FOUND,
-            detail=f"Capability {normalized_capability} not found",
-        )
-    if capability_definition.status != "available":
-        raise HTTPException(
-            status_code=http_status.HTTP_501_NOT_IMPLEMENTED,
-            detail=f"Capability {normalized_capability} is not available",
-        )
-    validated_params = body.params or {}
-    if capability_definition.job_params_schema is not None:
-        try:
-            validated_params = capability_definition.job_params_schema(**validated_params).model_dump(
-                exclude_none=True
-            )
-        except ValidationError as exc:
-            raise HTTPException(
-                status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=_serialize_validation_errors(exc),
-            ) from exc
-    initialize_provider_registry()
-    requested_provider_key = validated_params.get("provider_key")
-    resolved_provider_key = requested_provider_key or DEFAULT_PROVIDERS.get(normalized_capability)
-    if resolved_provider_key is None:
-        raise HTTPException(
-            status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"No provider configured for capability {normalized_capability}",
-        )
+    """Create a job from an artifact in the same project."""
     try:
-        provider = ProviderRegistry.get(normalized_capability, resolved_provider_key)
-    except KeyError as exc:
-        raise HTTPException(
-            status_code=http_status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
-    if not provider.is_available:
-        raise HTTPException(
-            status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Provider {resolved_provider_key} is not available in this environment",
+        job = job_service.submit_job(
+            project_id, body.requested_capability, body.input.input_artifact_id, body.params,
         )
-
-    input_payload: dict[str, str] = {}
-    artifact = artifact_service.get(body.input.input_artifact_id)
-    if artifact is None or artifact.project_id != project_id:
-        raise HTTPException(
-            status_code=http_status.HTTP_404_NOT_FOUND,
-            detail=f"Artifact {body.input.input_artifact_id} not found in project",
-        )
-    if normalized_capability == JobType.MIDI_TRANSCRIPTION and artifact.type not in {
-        ArtifactType.AUDIO_FILE, ArtifactType.STEM_AUDIO,
-    }:
+    except ValidationError as exc:
         raise HTTPException(
             status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="MIDI transcription requires an audio_file or stem_audio artifact.",
-        )
-    input_payload["input_artifact_id"] = str(artifact.id)
-
-    if normalized_capability == JobType.MIDI_TRANSCRIPTION:
-        validated_params["provider_key"] = resolved_provider_key
-
-    job_id = uuid4()
-    job = job_service.create_job(
-        job_id=job_id,
-        job_type=normalized_capability,
-        input_data=input_payload,
-        params=validated_params,
-        project_id=project_id,
-    )
-    try:
-        process_audio_job.delay(str(job_id))
-    except Exception:
-        logger.exception("Failed to enqueue job %s", job_id)
-        job = job_service.record_enqueue_failure(job_id) or job
+            detail=_serialize_validation_errors(exc),
+        ) from exc
+    except JobSubmissionError as exc:
+        status_by_code = {
+            "not_found": http_status.HTTP_404_NOT_FOUND,
+            "invalid": http_status.HTTP_400_BAD_REQUEST,
+            "invalid_input": http_status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "unsupported": http_status.HTTP_501_NOT_IMPLEMENTED,
+            "unavailable": http_status.HTTP_503_SERVICE_UNAVAILABLE,
+        }
+        raise HTTPException(status_code=status_by_code[exc.code], detail=str(exc)) from exc
     return _build_job_response(job)
 
 

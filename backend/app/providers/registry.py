@@ -5,9 +5,10 @@ Maps (capability, provider_key) to a provider instance.
 Job handlers resolve the correct provider here — never by direct import.
 """
 import logging
-from typing import Type
+from importlib import import_module
 
 from app.providers.base import BaseProvider
+from app.capabilities.provider_catalog import PROVIDERS
 
 logger = logging.getLogger(__name__)
 
@@ -51,37 +52,13 @@ class ProviderRegistry:
         return list(cls._providers.keys())
 
 
-def _register_all_providers() -> None:
-    """
-    Register all available providers.
-    Called once at app startup. Add new providers here.
-    """
-    _try_register_demucs()
-    _try_register_basic_pitch()
-
-    from app.providers.midi.transkun import TranskunProvider
-    ProviderRegistry.register(TranskunProvider())
-
-
 def initialize_provider_registry() -> None:
     if ProviderRegistry._providers:
         return
-    _register_all_providers()
-
-
-def _try_register_demucs() -> None:
-    try:
-        from app.providers.stems.demucs import DemucsHtdemucsProvider
-        ProviderRegistry.register(DemucsHtdemucsProvider())
-        logger.info("Registered provider: demucs_htdemucs")
-    except ImportError:
-        logger.warning("Demucs not available — stem_separation provider not registered")
-
-
-def _try_register_basic_pitch() -> None:
-    try:
-        from app.providers.midi.basic_pitch import BasicPitchProvider
-        ProviderRegistry.register(BasicPitchProvider())
-        logger.info("Registered provider: basic_pitch_v2")
-    except ImportError:
-        logger.warning("BasicPitch not available — midi_transcription provider not registered")
+    for descriptor in PROVIDERS.values():
+        try:
+            module = import_module(descriptor.adapter_module)
+            adapter = getattr(module, descriptor.adapter_class)
+            ProviderRegistry.register(adapter())
+        except ImportError:
+            logger.warning("Provider %s could not be imported", descriptor.provider_key, exc_info=True)

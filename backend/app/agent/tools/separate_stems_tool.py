@@ -1,14 +1,9 @@
 """Tool for separating audio into stems."""
-from uuid import UUID, uuid4
 from typing import Dict, Any
-import logging
 
-from app.capabilities.registry import CapabilityRegistry
 from app.agent.tools.base import Tool
 from app.core.constants import JobType
-from app.tasks.job_tasks import process_audio_job
-
-logger = logging.getLogger(__name__)
+from app.agent.tools.job_submission import submit_artifact_job
 
 
 class SeparateStemsTool(Tool):
@@ -45,42 +40,9 @@ class SeparateStemsTool(Tool):
     
     def execute(self, input_artifact_id: str) -> Dict[str, Any]:
         """Create stem separation job."""
-        logger.info(f"[TOOL] separate_stems | Starting | input_artifact_id={input_artifact_id}")
-        capability = CapabilityRegistry.get(JobType.STEM_SEPARATION)
-        if capability is None or capability.status != "available":
-            return {"status": "unavailable"}
-        source_artifact = self.artifact_service.get_required(UUID(input_artifact_id))
-        project_id = source_artifact.project_id
-        logger.debug(
-            f"[TOOL] separate_stems | Input validated | input_artifact_id={source_artifact.id} | project_id={project_id}"
+        return submit_artifact_job(
+            self.job_service,
+            self.artifact_service,
+            JobType.STEM_SEPARATION,
+            input_artifact_id,
         )
-        
-        # Create job (project owns the job)
-        job_id = uuid4()
-        logger.info(
-            f"[TOOL] separate_stems | Creating job | job_id={job_id} | "
-            f"input_artifact_id={source_artifact.id} | project_id={project_id}"
-        )
-        
-        job = self.job_service.create_job(
-            job_id=job_id,
-            job_type=JobType.STEM_SEPARATION,
-            input_data={"input_artifact_id": str(source_artifact.id)},
-            params={},
-            project_id=project_id,
-        )
-        
-        logger.info(f"[TOOL] separate_stems | Job created | job_id={job_id} | status={job.status}")
-        
-        # Enqueue for processing
-        logger.info(f"[TOOL] separate_stems | Enqueuing job for processing | job_id={job_id}")
-        process_audio_job.delay(str(job_id))
-        
-        result = {
-            "job_id": str(job_id),
-            "status": "queued",
-            "message": f"Stem separation job created. Use get_job_status('{job_id}') to check progress."
-        }
-        
-        logger.info(f"[TOOL] separate_stems | Job queued successfully | job_id={job_id} | status=queued")
-        return result

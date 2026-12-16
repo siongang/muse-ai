@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, status as http_status
 
 from app.capabilities.registry import CapabilityRegistry
 from app.core.constants import DEFAULT_PROVIDERS
-from app.providers.registry import ProviderRegistry, initialize_provider_registry
+from app.capabilities.provider_catalog import ProviderDescriptor, providers_for
 from app.schemas.capability import CapabilityResponse, JobParamResponse, ProviderResponse
 
 router = APIRouter(prefix="/capabilities", tags=["capabilities"])
@@ -39,24 +39,21 @@ def _job_params_to_response(capability_name: str) -> list[JobParamResponse]:
     return responses
 
 
-def _provider_to_response(capability_name: str, provider_key: str) -> ProviderResponse:
-    provider = ProviderRegistry.get(capability_name, provider_key)
-    description = (provider.__doc__ or "").strip() or None
+def _provider_to_response(provider: ProviderDescriptor) -> ProviderResponse:
     return ProviderResponse(
-        provider_key=provider_key,
-        capability=capability_name,
-        is_default=DEFAULT_PROVIDERS.get(capability_name) == provider_key,
+        provider_key=provider.provider_key,
+        capability=provider.capability,
+        is_default=DEFAULT_PROVIDERS.get(provider.capability) == provider.provider_key,
         is_available=provider.is_available,
-        description=description,
+        description=provider.description,
     )
 
 
 @router.get("", response_model=list[CapabilityResponse])
 def list_capabilities():
-    initialize_provider_registry()
     responses: list[CapabilityResponse] = []
     for definition in CapabilityRegistry.all():
-        provider_keys = ProviderRegistry.list_for_capability(definition.name)
+        provider_keys = [provider.provider_key for provider in providers_for(definition.name)]
         responses.append(
             CapabilityResponse(
                 name=definition.name,
@@ -73,12 +70,10 @@ def list_capabilities():
 
 @router.get("/{capability_name}/providers", response_model=list[ProviderResponse])
 def list_capability_providers(capability_name: str):
-    initialize_provider_registry()
     definition = CapabilityRegistry.get(capability_name)
     if definition is None:
         raise HTTPException(
             status_code=http_status.HTTP_404_NOT_FOUND,
             detail=f"Capability {capability_name} not found",
         )
-    provider_keys = ProviderRegistry.list_for_capability(capability_name)
-    return [_provider_to_response(capability_name, provider_key) for provider_key in provider_keys]
+    return [_provider_to_response(provider) for provider in providers_for(capability_name)]

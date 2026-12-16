@@ -13,7 +13,6 @@ from app.db.config import BACKEND_ENV
 load_dotenv(dotenv_path=BACKEND_ENV)
 
 from app.api.router import api_router
-from app.providers.registry import initialize_provider_registry
 
 # Configure logging
 logging.basicConfig(
@@ -21,9 +20,6 @@ logging.basicConfig(
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
     datefmt='%Y-%m-%d %H:%M:%S'
 )
-
-
-initialize_provider_registry()
 
 # Create FastAPI application instance
 app = FastAPI(
