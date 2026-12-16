@@ -1,0 +1,5 @@
+# Install only in a dedicated benchmark environment alongside the chosen provider runtime.
+mir_eval==0.8.2
+numpy==1.26.4
+pretty_midi==0.2.11.post0
+soundfile==0.12.1
