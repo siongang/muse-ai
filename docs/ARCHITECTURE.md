@@ -170,10 +170,8 @@ not be treated as the primary execution input.
 | Providers | Model libraries, capability schemas | Services, DB models |
 | Agent tools | Services, schemas, task enqueueing | Providers, model libraries |
 
-This is the target dependency direction. Current endpoints still import the provider registry.
-The centralized submission ticket separates lightweight metadata/availability from provider
-execution and prevents services from loading model adapters. Do not treat current leakage
-as an example to extend.
+Discovery and job submission read lightweight descriptors from the provider catalog.
+The worker loads adapters listed in the same catalog through the execution registry.
 
 ## Runtime Flow
 
@@ -187,7 +185,7 @@ as an example to extend.
 ### Processing flow
 
 1. Client creates a job for a capability
-2. Submission service resolves or validates the input artifact (target consolidation)
+2. Submission service validates the project, artifact and parameters, pins the provider, and enqueues the job
 3. Celery worker receives the job
 4. `JobDispatcher` resolves the provider
 5. Handler constructs provider input and output directory
@@ -222,7 +220,7 @@ Current direction:
 Only these steps should be required:
 
 1. Add a provider file under `backend/app/providers/{capability}/`
-2. Register the provider
+2. Add its descriptor to the provider catalog in `app/capabilities/provider_catalog.py`
 3. Update `DEFAULT_PROVIDERS` if you want it to become default
 
 The API, job dispatcher, handlers, and frontend contracts should remain unchanged.
@@ -240,4 +238,4 @@ The API, job dispatcher, handlers, and frontend contracts should remain unchange
 
 ## Current decision
 
-The [component-first studio decision](dev-journal/2026-12-06-component-foundations.md) supersedes the earlier separate piano workspace composition. API, provider and artifact boundaries remain. Alembic owns fresh provisioning and upgrades. Atomic job claims and a common HTTP and agent submission path are tracked separately.
+The [component-first studio decision](dev-journal/2026-12-06-component-foundations.md) supersedes the earlier separate piano workspace composition. API, provider and artifact boundaries remain. Alembic owns fresh provisioning and upgrades. HTTP and agent tools share the job submission service. Atomic job claims are tracked separately.

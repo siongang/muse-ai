@@ -7,6 +7,7 @@ from mido import MidiFile
 import pytest
 
 from app.capabilities.base import ModelMetadata
+from app.capabilities.provider_catalog import ProviderDescriptor
 from app.capabilities.midi import MidiTranscriptionOutput, NoteEvent, SustainEvent
 from app.capabilities.stems import StemFile, StemSeparationOutput
 
@@ -234,6 +235,7 @@ def test_job_flow_creates_output_artifacts(app_client, dummy_audio_upload, monke
         return original_get(capability, provider_key)
 
     monkeypatch.setattr(ProviderRegistry, "get", classmethod(fake_get))
+    monkeypatch.setattr(ProviderDescriptor, "is_available", property(lambda _: True))
     monkeypatch.setattr(job_tasks.process_audio_job, "delay", lambda job_id: {"job_id": job_id})
 
     project_id = _create_project(client)
@@ -289,6 +291,7 @@ def test_midi_job_publishes_playback_artifacts(app_client, dummy_audio_upload, m
         return original_get(capability, provider_key)
 
     monkeypatch.setattr(ProviderRegistry, "get", classmethod(fake_get))
+    monkeypatch.setattr(ProviderDescriptor, "is_available", property(lambda _: True))
 
     project_id = _create_project(client)
     upload = client.post(f"/api/projects/{project_id}/artifacts/source-audio", files={"file": dummy_audio_upload})
@@ -347,6 +350,7 @@ def _prepare_midi_source(app_client, dummy_audio_upload, monkeypatch, provider):
 
     monkeypatch.setattr(project_artifacts.AudioConversionService, "convert_audio_file", _fake_convert(storage_root))
     monkeypatch.setattr(ProviderRegistry, "get", classmethod(lambda *_: provider))
+    monkeypatch.setattr(ProviderDescriptor, "is_available", property(lambda _: True))
     monkeypatch.setattr(job_tasks.process_audio_job, "delay", lambda job_id: None)
     project_id = _create_project(client)
     root = f"/api/projects/{project_id}"
@@ -597,6 +601,7 @@ def test_failed_job_rolls_back_flushed_artifacts(app_client, dummy_audio_upload,
         return original_get(capability, provider_key)
 
     monkeypatch.setattr(ProviderRegistry, "get", classmethod(fake_get))
+    monkeypatch.setattr(ProviderDescriptor, "is_available", property(lambda _: True))
 
     original_create = ArtifactService.create
     create_calls = {"count": 0}
@@ -713,3 +718,75 @@ def test_handler_rejects_source_from_another_project(app_client, dummy_audio_upl
     assert 'job project' in result['error']
     assert [a['id'] for a in client.get(f'{root}/artifacts').json()] == [source]
     assert client.get(f'/api/projects/{other_project}/artifacts').json() == []
+
+
+@pytest.mark.parametrize("capability", ["stem_separation", "midi_transcription"])
+@pytest.mark.parametrize("outcome", ["queued", "unavailable", "broker_failure"])
+def test_http_and_agent_share_submission_policy(
+    app_client, dummy_audio_upload, monkeypatch, capability, outcome,
+):
+    from app.agent.tools.convert_to_midi_tool import ConvertToMidiTool
+    from app.agent.tools.separate_stems_tool import SeparateStemsTool
+    from app.artifacts.service import ArtifactService
+    from app.core.constants import DEFAULT_PROVIDERS
+    from app.db.session import SessionLocal
+    from app.services.job_service import JobService
+    from app.tasks import job_tasks
+
+    client, root, source = _prepare_midi_source(app_client, dummy_audio_upload, monkeypatch, FakeMidiProvider())
+    monkeypatch.setattr(ProviderDescriptor, "is_available", property(lambda _: outcome != "unavailable"))
+    provider_key = "transkun_v2" if capability == "midi_transcription" else "demucs_htdemucs"
+    monkeypatch.setitem(DEFAULT_PROVIDERS, capability, provider_key)
+    enqueued = []
+
+    def enqueue(job_id):
+        enqueued.append(job_id)
+        if outcome == "broker_failure":
+            raise ConnectionError("simulated Redis failure")
+
+    monkeypatch.setattr(job_tasks.process_audio_job, "delay", enqueue)
+    response = client.post(f"{root}/jobs", json={
+        "capability": capability, "input": {"input_artifact_id": source},
+    })
+    tool_class = ConvertToMidiTool if capability == "midi_transcription" else SeparateStemsTool
+    with SessionLocal() as db:
+        result = tool_class(JobService(db), ArtifactService(db)).execute(source)
+
+    if outcome == "unavailable":
+        assert response.status_code == 503
+        assert result == {"status": "unavailable"}
+        assert not enqueued
+        assert client.get(f"{root}/jobs").json() == []
+        return
+
+    assert response.status_code == 201
+    assert enqueued == [response.json()["job_id"], result["job_id"]]
+    if capability == "midi_transcription":
+        monkeypatch.setitem(DEFAULT_PROVIDERS, capability, "basic_pitch_v2")
+    http_job, agent_job = [client.get(f"{root}/jobs/{job_id}").json() for job_id in enqueued]
+    assert http_job["params"] == agent_job["params"]
+    assert http_job["params"]["provider_key"] == provider_key
+    assert http_job["provider_key"] == agent_job["provider_key"] == provider_key
+    expected_status = "failed" if outcome == "broker_failure" else "queued"
+    assert http_job["status"] == agent_job["status"] == result["status"] == expected_status
+    assert http_job["error_message"] == agent_job["error_message"]
+    if outcome == "broker_failure":
+        assert result["message"] == http_job["error_message"]
+
+
+def test_transkun_rejects_custom_threshold_before_enqueue(app_client, dummy_audio_upload, monkeypatch):
+    from app.tasks import job_tasks
+
+    client, root, source = _prepare_midi_source(app_client, dummy_audio_upload, monkeypatch, FakeMidiProvider())
+    enqueued = []
+    monkeypatch.setattr(job_tasks.process_audio_job, "delay", enqueued.append)
+
+    response = client.post(f"{root}/jobs", json={
+        "capability": "midi_transcription",
+        "input": {"input_artifact_id": source},
+        "params": {"provider_key": "transkun_v2", "onset_threshold": 0.6},
+    })
+
+    assert response.status_code == 422
+    assert not enqueued
+    assert client.get(f"{root}/jobs").json() == []

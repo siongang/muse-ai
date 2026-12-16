@@ -10,6 +10,7 @@ import pytest
 
 from app.capabilities.midi import MidiTranscriptionInput
 from app.core import constants
+from app.capabilities import provider_catalog as catalog
 from app.providers.midi import transkun as adapter
 from app.providers.registry import ProviderRegistry, initialize_provider_registry
 
@@ -17,7 +18,7 @@ from app.providers.registry import ProviderRegistry, initialize_provider_registr
 def test_registry_reports_optional_transkun_without_loading_runtime(monkeypatch):
     monkeypatch.setattr(ProviderRegistry, "_providers", {})
     find_spec = Mock(return_value=None)
-    monkeypatch.setattr(adapter, "find_spec", find_spec)
+    monkeypatch.setattr(catalog, "find_spec", find_spec)
     initialize_provider_registry()
 
     find_spec.assert_not_called()
@@ -46,9 +47,9 @@ def test_default_midi_provider_reads_environment_at_import(monkeypatch, env_valu
 def test_transkun_availability_requires_runtime_and_packaged_weights(tmp_path, monkeypatch, missing_module):
     package = ModuleSpec("transkun", loader=None, is_package=True)
     package.submodule_search_locations = [str(tmp_path)]
-    specs = {module: ModuleSpec(module, loader=None) for module in adapter._RUNTIME_MODULES}
+    specs = {module: ModuleSpec(module, loader=None) for module in catalog._TRANSKUN_RUNTIME}
     specs["transkun"] = package
-    monkeypatch.setattr(adapter, "find_spec", specs.get)
+    monkeypatch.setattr(catalog, "find_spec", specs.get)
 
     provider = adapter.TranskunProvider()
     assert not provider.is_available

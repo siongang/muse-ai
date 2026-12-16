@@ -5,7 +5,6 @@ from uuid import UUID
 
 from app.celery_app import celery_app
 from app.db.session import SessionLocal
-from app.jobs.dispatcher import JobDispatcher
 from app.services.job_service import JobService
 from app.core.constants import JobStatus
 
@@ -21,6 +20,8 @@ logger = logging.getLogger(__name__)
     max_retries=3
 )
 def process_audio_job(self, job_id: str) -> Dict[str, Any]:
+    from app.jobs.dispatcher import JobDispatcher
+
     # Validate job_id format
     try:
         job_uuid = UUID(job_id)

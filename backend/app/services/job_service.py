@@ -1,21 +1,28 @@
 """
-Job service for database operations.
-
-This service handles all database operations related to jobs,
-including creation, retrieval, and status updates.
+Job submission, persistence, retrieval, and status updates.
 """
 import logging
 from typing import Any, Dict, List, Optional
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from app.artifacts.schemas import ArtifactType
+from app.artifacts.service import ArtifactService
 from app.capabilities.registry import CapabilityRegistry
 from app.models.job import Job
-from app.core.constants import JobStatus, JobType
+from app.core.constants import DEFAULT_PROVIDERS, JobStatus, JobType
+from app.capabilities.provider_catalog import PROVIDERS, TRANSKUN_THRESHOLDS
+from app.services.project_service import ProjectService
 
 logger = logging.getLogger(__name__)
+
+
+class JobSubmissionError(ValueError):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
 
 
 class JobService:
@@ -35,6 +42,79 @@ class JobService:
             db: Database session for operations
         """
         self.db = db
+
+    def submit_job(
+        self,
+        project_id: UUID,
+        capability: str,
+        source_id: UUID,
+        params: dict[str, Any] | None = None,
+    ) -> Job:
+        """Validate and persist a project job before publishing its ID to the queue."""
+        if not ProjectService(self.db).get_project(project_id):
+            raise JobSubmissionError("not_found", f"Project {project_id} not found")
+
+        job_type = self.normalize_job_type(capability)
+        definition = CapabilityRegistry.get(job_type)
+        if definition is None:
+            choices = ", ".join(item.name for item in CapabilityRegistry.all())
+            raise JobSubmissionError("invalid", f"Invalid job type. Valid: {choices}")
+        if definition.status != "available":
+            raise JobSubmissionError("unsupported", f"Capability {job_type} is not available")
+
+        source = ArtifactService(self.db).get(source_id)
+        if source is None or source.project_id != project_id:
+            raise JobSubmissionError("not_found", f"Artifact {source_id} not found in project")
+        if job_type == JobType.MIDI_TRANSCRIPTION and source.type not in {
+            ArtifactType.AUDIO_FILE, ArtifactType.STEM_AUDIO,
+        }:
+            raise JobSubmissionError(
+                "invalid_input", "MIDI transcription requires an audio_file or stem_audio artifact.",
+            )
+        if job_type == JobType.STEM_SEPARATION and source.type != ArtifactType.AUDIO_FILE:
+            raise JobSubmissionError("invalid_input", "Stem separation requires an audio_file artifact.")
+
+        validated_params = dict(params or {})
+        if definition.job_params_schema is not None:
+            validated_params = definition.job_params_schema.model_validate(validated_params).model_dump(
+                exclude_none=True
+            )
+
+        provider_key = validated_params.get("provider_key") or DEFAULT_PROVIDERS.get(job_type)
+        if provider_key is None:
+            raise JobSubmissionError("unavailable", f"No provider configured for capability {job_type}")
+        provider = PROVIDERS.get((job_type, provider_key))
+        if provider is None:
+            raise JobSubmissionError(
+                "invalid", f"Provider '{provider_key}' not registered for capability '{job_type}'.",
+            )
+        if not provider.is_available:
+            raise JobSubmissionError(
+                "unavailable", f"Provider {provider_key} is not available in this environment",
+            )
+        if provider_key == "transkun_v2":
+            onset, frame = TRANSKUN_THRESHOLDS
+            if (validated_params.get("onset_threshold", onset), validated_params.get("frame_threshold", frame)) != (
+                onset, frame
+            ):
+                raise JobSubmissionError("invalid_input", "Transkun uses fixed onset and frame thresholds.")
+
+        from app.tasks.job_tasks import process_audio_job
+
+        job = self.create_job(
+            job_id=uuid4(),
+            job_type=job_type,
+            input_data={"input_artifact_id": str(source.id)},
+            params={**validated_params, "provider_key": provider_key},
+            project_id=project_id,
+        )
+        job_id = job.id
+        try:
+            process_audio_job.delay(str(job_id))
+        except Exception:
+            logger.exception("Failed to enqueue job %s", job_id)
+            job = self.record_enqueue_failure(job_id) or job
+        return job
 
     def create_job(
         self,
