@@ -20,7 +20,6 @@ logger = logging.getLogger(__name__)
 
 class JobDispatcher:
     def __init__(self, db: Session):
-        initialize_provider_registry()
         self.db = db
         self.job_service = JobService(db)
 
@@ -29,11 +28,12 @@ class JobDispatcher:
         Execute a job by routing it to the correct capability handler.
 
         1. Load job from DB
-        2. Resolve capability definition (validate it's known and available)
-        3. Resolve provider (use job.provider_key or default)
-        4. Load input artifact
-        5. Call the appropriate handler
-        6. Return result dict
+        2. Return published artifact IDs for a succeeded job
+        3. Resolve capability definition (validate it's known and available)
+        4. Resolve provider (use job.provider_key or default)
+        5. Load input artifact
+        6. Call the appropriate handler
+        7. Return result dict
 
         All status updates happen inside this method or the handler.
         """
@@ -41,6 +41,13 @@ class JobDispatcher:
         if not job:
             raise ValueError(f"Job {job_id} not found")
 
+        if job.status == JobStatus.SUCCEEDED:
+            return {
+                "status": "succeeded",
+                "output_artifact_ids": (job.output or {}).get("artifact_ids", []),
+            }
+
+        initialize_provider_registry()
         capability_name = job.type  # job.type stores capability name
         provider_key = (job.params or {}).get("provider_key") or DEFAULT_PROVIDERS.get(capability_name)
         if provider_key is None:
