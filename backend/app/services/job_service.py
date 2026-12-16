@@ -8,6 +8,7 @@ import logging
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.capabilities.registry import CapabilityRegistry
@@ -132,6 +133,19 @@ class JobService:
             self.db.refresh(job)
             logger.debug(f"Updated job {job_id} status to: {status}")
         return job
+
+    def record_enqueue_failure(self, job_id: UUID) -> Optional[Job]:
+        """Fail a queued job and return its current state if a worker already advanced it."""
+        self.db.execute(
+            update(Job)
+            .where(Job.id == job_id, Job.status == JobStatus.QUEUED)
+            .values(
+                status=JobStatus.FAILED,
+                error_message="The processing queue could not accept this job.",
+            )
+        )
+        self.db.commit()
+        return self.db.get(Job, job_id, populate_existing=True)
 
     def get_pending_jobs(self) -> List[Job]:
         """

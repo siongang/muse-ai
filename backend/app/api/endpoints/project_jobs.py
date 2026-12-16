@@ -12,6 +12,7 @@ from typing import List, Optional
 from uuid import UUID, uuid4
 
 from app.db.session import get_db
+from app.artifacts.schemas import ArtifactType
 from app.artifacts.service import ArtifactService
 from app.capabilities.registry import CapabilityRegistry
 from app.core.constants import DEFAULT_PROVIDERS
@@ -151,6 +152,13 @@ def create_project_job(
             status_code=http_status.HTTP_404_NOT_FOUND,
             detail=f"Artifact {body.input.input_artifact_id} not found in project",
         )
+    if normalized_capability == JobType.MIDI_TRANSCRIPTION and artifact.type not in {
+        ArtifactType.AUDIO_FILE, ArtifactType.STEM_AUDIO,
+    }:
+        raise HTTPException(
+            status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="MIDI transcription requires an audio_file or stem_audio artifact.",
+        )
     input_payload["input_artifact_id"] = str(artifact.id)
 
     if normalized_capability == JobType.MIDI_TRANSCRIPTION:
@@ -166,8 +174,9 @@ def create_project_job(
     )
     try:
         process_audio_job.delay(str(job_id))
-    except Exception as e:
-        logger.error(f"Failed to enqueue job {job_id}: {e}", exc_info=True)
+    except Exception:
+        logger.exception("Failed to enqueue job %s", job_id)
+        job = job_service.record_enqueue_failure(job_id) or job
     return _build_job_response(job)
 
 

@@ -362,6 +362,82 @@ def _submit_midi_job(client, root, source):
     return response.json()["job_id"]
 
 
+@pytest.mark.parametrize(
+    "artifact_type, same_project, expected_status",
+    [("stem_audio", True, 201), ("midi_file", True, 422), ("midi_file", False, 404)],
+)
+def test_midi_submission_checks_artifact_type_after_ownership(
+    app_client, dummy_audio_upload, monkeypatch, artifact_type, same_project, expected_status
+):
+    from app.artifacts.schemas import ArtifactType
+    from app.artifacts.service import ArtifactService
+    from app.db import session as db_session
+    from app.tasks import job_tasks
+
+    client, root, source = _prepare_midi_source(app_client, dummy_audio_upload, monkeypatch, FakeMidiProvider())
+    project_id = root.rsplit("/", 1)[1] if same_project else _create_project(client)
+    with db_session.SessionLocal() as db:
+        artifact = ArtifactService(db).create(
+            artifact_type=ArtifactType(artifact_type),
+            project_id=UUID(project_id),
+            parent_artifact_id=UUID(source) if same_project else None,
+            storage_path="test/derived",
+        )
+        artifact_id = str(artifact.id)
+        db.commit()
+    enqueued = []
+    monkeypatch.setattr(job_tasks.process_audio_job, "delay", enqueued.append)
+
+    response = client.post(f"{root}/jobs", json={
+        "capability": "midi_transcription", "input": {"input_artifact_id": artifact_id},
+    })
+
+    assert response.status_code == expected_status
+    if expected_status == 201:
+        assert enqueued == [response.json()["job_id"]]
+    else:
+        assert enqueued == []
+        assert client.get(f"{root}/jobs").json() == []
+
+
+@pytest.mark.parametrize("worker_status", [None, "running", "succeeded"])
+def test_enqueue_failure_only_marks_jobs_that_are_still_queued(
+    app_client, dummy_audio_upload, monkeypatch, worker_status
+):
+    from app.db import session as db_session
+    from app.services.job_service import JobService
+    from app.tasks import job_tasks
+
+    client, root, source = _prepare_midi_source(app_client, dummy_audio_upload, monkeypatch, FakeMidiProvider())
+
+    def fail_enqueue(job_id):
+        if worker_status == "running":
+            with db_session.SessionLocal() as db:
+                JobService(db).update_job_status(UUID(job_id), "running", progress=0.2)
+        elif worker_status == "succeeded":
+            assert job_tasks.process_audio_job.run(job_id)["status"] == "succeeded"
+        raise RuntimeError("broker details")
+
+    monkeypatch.setattr(job_tasks.process_audio_job, "delay", fail_enqueue)
+    response = client.post(f"{root}/jobs", json={
+        "capability": "midi_transcription", "input": {"input_artifact_id": source},
+    })
+
+    assert response.status_code == 201
+    created = response.json()
+    persisted = client.get(f"{root}/jobs/{created['job_id']}").json()
+    assert persisted == created
+    assert created["status"] == (worker_status or "failed")
+    if worker_status is None:
+        assert persisted["error_message"] == "The processing queue could not accept this job."
+    else:
+        assert persisted["error_message"] is None
+    if worker_status == "running":
+        assert persisted["progress"] == 0.2
+    elif worker_status == "succeeded":
+        assert len(persisted["output"]["artifact_ids"]) == 2
+
+
 def test_midi_job_keeps_provider_selected_at_submission(app_client, dummy_audio_upload, monkeypatch):
     from app.core.constants import DEFAULT_PROVIDERS
     from app.providers.registry import ProviderRegistry
