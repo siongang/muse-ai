@@ -57,3 +57,57 @@ PYTHONPATH=backend python backend/scripts/dev/benchmark_beat_tracking.py \
 ```
 
 A custom manifest can provide authorized PCM16 WAV paths relative to the manifest, trial IDs and categories, sorted beat and downbeat arrays in source seconds, and optional alternate grids. Specify `pulses_per_bar` for excerpts where the seeded constant baseline applies. The benchmark reads local audio and writes a report. It does not register a production capability or copy checkpoints or recordings into the repository.
+
+## Solo piano and dense beat markers
+
+[MUS-68](https://linear.app/music-ai-platform/issue/MUS-68) adds 10 synthesized solo-piano phrases: two tempos each for steady, rubato, compound subdivision, pickup and sparse attacks. A deterministic renderer produces damped, slightly inharmonic tones from score events. The reference for pickups starts at the first full bar. The compound examples use two dotted-quarter pulses per bar.
+
+Beat This peak decoding is evaluated raw and with a conservative filter. The filter looks for intervals below 65% of the preceding local period. It removes extras only when three intervals on each side support the same period within 18%, the burst endpoints span an integer number of pulses within 20% of a period, and observed markers support each reconstructed pulse within 18% of a period. It retains the observed timing of supported pulses and preserves downbeats. Each detected span records whether extras were removed or the evidence conflicts. These diagnostics are rules for review. Confidence remains uncalibrated. Legitimate fast playing is evaluated relative to its local period.
+
+A separate decoder experiments with a musician-supplied first downbeat, period and meter. It searches Beat This activations for a path with pulse intervals between 75% and 130% of the supplied period, then counts bars using the supplied meter. The scorer seeds this decoder and the constant grid with exact reference inputs. The table excludes the supplied first downbeat and any prediction within its tolerance. Pre-anchor detections and full scores are available in the JSON, along with each method's timestamps.
+
+| Method | Beat F1 | Downbeat F1 | Four-bar windows | Rubato beat F1 | Rubato downbeat F1 |
+|---|---:|---:|---:|---:|---:|
+| Peak | .870 | .700 | 12/30 | .837 | .603 |
+| Peak with burst stabilization | .871 | .700 | 12/30 | .845 | .603 |
+| Reference-seeded constant grid | .846 | .773 | 24/30 | .270 | .000 |
+| Reference-seeded guided decoder | .967 | .929 | 27/30 | .835 | .643 |
+
+Across these phrases, peak stabilization found four spans, removed one false marker and left three spans for review. No model-generated burst as dense as the reported failure occurred. A regression injects eight extras between two endpoints one second apart. The filter removes all eight extras and preserves all three intended pulses, including the interior pulse. Other regressions preserve a steady five-pulse-per-second grid, gradual rubato, an abrupt tempo change, and a burst in which a downbeat conflicts with the inferred pulse.
+
+The filter can miss clusters near a recording boundary or with unstable surrounding pulse. A brief intentional acceleration that rejoins the original pulse can look like duplicate markers. The authored audio and manually seeded experiment leave real piano accuracy, score ambiguity, user correction time and the origin of the reported markers open. The offline comparison preserves the raw estimate for inspection.
+
+The measured run used Beat This 1.1.0 with the upstream `final0.ckpt` and SHA-256 `8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331`. On Apple Silicon, model load took 0.85 s and the median warm inference and model decoding time was 0.34 s per excerpt. Peak process RSS was 552 MiB. Using the dedicated environment above, with madmom optional:
+
+```sh
+PYTHONPATH=backend python backend/scripts/dev/benchmark_beat_tracking.py \
+  --piano --checkpoint final0.ckpt --output /tmp/musicai-piano-beats.json
+```
+
+### Saved listening lab timestamps
+
+From the repository root, use the benchmark environment to evaluate a saved analysis response:
+
+```sh
+PYTHONPATH=backend python -m backend.scripts.dev.recover_beat_grid \
+  analysis.json --output /tmp/recovered-beat-grid.json
+```
+
+The input object contains `beats`, `downbeats` and positive `duration` in source seconds. The command sorts the timestamp arrays, deduplicates them, and drops invalid or out-of-range entries. It reports the resulting grid under `raw`. In `recovered`, each downbeat within 70 ms of an existing beat accents that beat and protects it from removal. Unmatched downbeats remain available for review in `unmatched_downbeats`. For playback, schedule one click per `recovered.beats` entry and accent entries that appear in `recovered.downbeats`. Python callers can use `recover_timestamp_grid(grid)` to obtain the same object.
+
+Click density uses inclusive one-second windows beginning at each scheduled click. The report counts windows containing at least five clicks and gives the peak count. Windows can overlap, so the total across outputs describes dense placements and does not count distinct incidents. The three series reconstruct the lab's scheduler, use just the detector's beat timestamps, and use the stabilized grid with aligned accents.
+
+The saved lab sample contains nine successful outputs across three inputs and three configurations (Beat This peak, Beat This DBN and PM2S). BeatNet returned three detection errors, excluded from these counts. All four dense windows came from the peak output on the 18-second piano excerpt. The original scheduler, beat-only grid and stabilized grid each had 55 total clicks on that excerpt, with a peak of five in one second and four dense windows. The recovered grid preserved the passage around 11.4–13.1 seconds because the nearby intervals did not establish a consistent pulse. The detector beat array itself contains the dense windows, including intervals of 80 and 100 ms. Accent scheduling did not account for these windows in the saved sample. Across all nine outputs, every downbeat was within 70 ms of an existing beat and click counts were unchanged. This timestamp evaluation measures density and whether the filter can justify an edit. It has no independently annotated grid for the lab recordings.
+
+### Companion decoder recovery
+
+Use `--companion` with a decoded beat grid from the same audio to try resolving close pairs that peak-only stabilization leaves in place:
+
+```sh
+PYTHONPATH=backend python -m backend.scripts.dev.recover_beat_grid \
+  peak.json --companion dbn.json --output /tmp/recovered-beat-grid.json
+```
+
+This pass checks isolated pairs at most 125 ms apart. Both markers must be near the same companion pulse and the two surrounding companion pulses on either side must agree with the raw grid. The closer raw timestamp is kept only when the preference is at least 15 ms and removal preserves the aligned downbeat. The report records companion decisions in `companion_stabilization`. The Python equivalent is `recover_timestamp_grid(peak, companion=dbn)`.
+
+With the saved DBN output as the companion for the 18-second piano excerpt, the recovered grid has 53 clicks, a peak of four in a second, and zero windows with at least five clicks. The pass removed one timestamp from each of the two close pairs and preserved all 13 accents. The result uses existing raw timestamps. The DBN and peak outputs share model activations, so the companion supplies a distinct decoding constraint and no independent annotation. An authored fast steady five-Hz grid, a sustained tempo change and gradual rubato are covered by regressions. The pass leaves longer runs of close intervals intact and depends on agreement between the surrounding grids.

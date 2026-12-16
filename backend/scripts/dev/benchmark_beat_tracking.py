@@ -116,30 +116,55 @@ def compare_grid(reference_beats, reference_downbeats, estimated_beats, estimate
     return result
 
 
-def run_trial(tracker, name, category, fixture, alternate_grids=()):
+def run_trial(tracker, name, category, fixture, alternate_grids=(), *, guided=False):
     samples, rate, reference_beats, reference_downbeats, meter = fixture
     duration = len(samples) / rate
-    started = time.perf_counter()
-    estimates = tracker.estimate(samples, rate)
-    wall_seconds = time.perf_counter() - started
+    guide = None
     if meter and len(reference_beats) >= 2 and len(reference_downbeats):
         period = reference_beats[1] - reference_beats[0]
+        guide = (reference_downbeats[0], period, meter)
+    started = time.perf_counter()
+    estimates = tracker.estimate(samples, rate, guide=guide) if guided else tracker.estimate(samples, rate)
+    wall_seconds = time.perf_counter() - started
+    if guide is not None:
         estimates["anchored_constant_grid"] = (
             np.arange(reference_beats[0], duration, period),
             np.arange(reference_downbeats[0], duration, period * meter),
         )
+    diagnostics = []
+    if guided and "beat_this" in estimates:
+        from app.providers.beat_tracking.stabilize_grid import stabilize_grid
+
+        raw_beats, raw_downbeats = estimates["beat_this"]
+        stable_beats, diagnostics = stabilize_grid(raw_beats, raw_downbeats)
+        estimates["beat_this_stabilized"] = stable_beats, raw_downbeats
     results = {}
     for method, (beats, downbeats) in estimates.items():
         results[method] = compare_grid(reference_beats, reference_downbeats, beats, downbeats, duration)
+        if guided and guide is not None:
+            anchor = guide[0]
+            cutoff = anchor + TOLERANCE_SECONDS
+            results[method]["after_anchor"] = compare_grid(
+                reference_beats[reference_beats > cutoff], reference_downbeats[reference_downbeats > cutoff],
+                beats[beats > cutoff], downbeats[downbeats > cutoff], duration,
+            )
+            results[method]["pre_anchor_beats"] = int(np.sum(beats < anchor - TOLERANCE_SECONDS))
         if alternate_grids:
             results[method]["alternate_grids"] = [
                 compare_grid(np.asarray(grid["beats"]), np.asarray(grid["downbeats"]), beats, downbeats, duration)
                 for grid in alternate_grids
             ]
-    return {
+    trial = {
         "name": name, "category": category, "duration_seconds": duration,
         "inference_and_decode_seconds": wall_seconds, "methods": results,
     }
+    if guided:
+        trial["stabilization"] = diagnostics
+        trial["estimated_grids"] = {
+            method: {"beats": beats.tolist(), "downbeats": downbeats.tolist()}
+            for method, (beats, downbeats) in estimates.items()
+        }
+    return trial
 
 
 def main():
@@ -147,6 +172,7 @@ def main():
     parser.add_argument("--checkpoint", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--manifest", type=Path, help="Additional authorized audio and reference grid metadata")
+    parser.add_argument("--piano", action="store_true", help="Run the authored solo-piano comparison")
     parser.add_argument("--dbn", action="store_true", help="Also evaluate the optional madmom decoder")
     args = parser.parse_args()
     if not args.checkpoint.is_file():
@@ -156,11 +182,20 @@ def main():
     from app.providers.beat_tracking.beat_this_benchmark import BeatThisBenchmark
     tracker = BeatThisBenchmark(args.checkpoint, compare_dbn=args.dbn)
     load_seconds = time.perf_counter() - load_started
-    trials = [
-        run_trial(tracker, f"{scenario}-{variant + 1}", scenario, authored_excerpt(scenario, variant, bars=8))
-        for scenario in SCENARIOS for variant in range(4)
-    ]
-    trials.append(run_trial(tracker, "rubato-full", "long", authored_excerpt("rubato", 3, bars=72)))
+    if args.piano:
+        from scripts.dev.piano_beat_fixtures import PIANO_SCENARIOS, piano_excerpt
+
+        trials = [
+            run_trial(tracker, f"piano-{scenario}-{variant + 1}", f"piano-{scenario}",
+                      piano_excerpt(scenario, variant), guided=True)
+            for scenario in PIANO_SCENARIOS for variant in range(2)
+        ]
+    else:
+        trials = [
+            run_trial(tracker, f"{scenario}-{variant + 1}", scenario, authored_excerpt(scenario, variant, bars=8))
+            for scenario in SCENARIOS for variant in range(4)
+        ]
+        trials.append(run_trial(tracker, "rubato-full", "long", authored_excerpt("rubato", 3, bars=72)))
     if args.manifest:
         for row in json.loads(args.manifest.read_text()):
             trials.append(run_trial(tracker, row["id"], row["category"], load_recording(args.manifest, row),
