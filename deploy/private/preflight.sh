@@ -22,7 +22,7 @@ check 'Use Node.js 22.' node -e 'process.exit(process.versions.node.split(".")[0
 check 'Activate the Python 3.11 piano environment.' python -c 'import sys; sys.exit(sys.version_info[:2] != (3, 11))'
 check 'Resolve dependency conflicts in the piano environment (python -m pip check).' python -m pip check
 
-[[ ${DATABASE_URL:-} == postgresql://* ]] || fail 'Export DATABASE_URL for the staging PostgreSQL database.'
+[[ ${DATABASE_URL:-} == postgresql://* || ${DATABASE_URL:-} == postgresql+psycopg2://* ]] || fail 'Export DATABASE_URL for the staging PostgreSQL database.'
 [[ ${STORAGE_ROOT:-} == /* && -d $STORAGE_ROOT ]] || fail 'Create and export an absolute, durable STORAGE_ROOT.'
 media_probe=$(mktemp "$STORAGE_ROOT/.private-preflight.XXXXXX") || fail 'Grant write access to STORAGE_ROOT.'
 rm -f -- "$media_probe"
@@ -39,6 +39,8 @@ check 'Validate Caddy config and port settings.' "$caddy_bin" validate --config 
 if [[ ${1:-config} == ready ]]; then
     api_port=${MUSICAI_API_PORT:-18000}
     entry_port=${MUSICAI_PRIVATE_PORT:-18080}
+    check 'Start the approved Next build and verify that it serves /study.' \
+        curl -fsS --max-time 10 "http://127.0.0.1:${MUSICAI_WEB_PORT:-13000}/study"
     check 'Start the API on its loopback port and check its startup logs.' \
         curl -fsS --max-time 5 "http://127.0.0.1:$api_port/api/health"
     check 'Start a compatible worker on the configured broker and check its startup logs.' \
@@ -54,10 +56,11 @@ import os
 with create_engine(os.environ["DATABASE_URL"]).connect() as connection:
     current = set(MigrationContext.configure(connection).get_current_heads())
     expected = set(ScriptDirectory.from_config(Config("alembic.ini")).get_heads())
-    assert current == expected, (current, expected)
+    if current != expected:
+        raise SystemExit(1)
 '
     curl -fsS --max-time 5 "http://127.0.0.1:$api_port/api/capabilities/midi_transcription/providers" |
-        python -c 'import json, sys; assert any(p["provider_key"] == "transkun_v2" and p["is_default"] and p["is_available"] for p in json.load(sys.stdin))' ||
+        python -c 'import json, sys; sys.exit(not any(p["provider_key"] == "transkun_v2" and p["is_default"] and p["is_available"] for p in json.load(sys.stdin)))' ||
         fail 'Check API model availability and its default provider.'
     for route in / /study /api /api/health /api/audio/files/test.wav; do
         status=$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$entry_port$route") ||

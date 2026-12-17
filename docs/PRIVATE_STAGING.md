@@ -1,6 +1,6 @@
 # Private piano staging
 
-Use one dedicated host for Caddy, Next, FastAPI, one Transkun worker, PostgreSQL, Redis and media. Expose the app to one trusted tester through an authorized SSH tunnel. Bind all application listeners to IPv4 loopback. Caddy requires the tester's password on every application path, including static assets, health and legacy media. The browser and SSH server see cleartext HTTP only on their own loopback interfaces. Use an existing approved SSH address and key-based access. The host firewall should allow SSH only from permitted clients. On the host, local processes can reach the upstreams directly, so use a dedicated host without untrusted local users.
+Use one dedicated host for Caddy, Next, FastAPI, one Transkun worker, PostgreSQL, Redis and media. Expose the app to one trusted tester through an authorized SSH tunnel. Bind all application listeners to IPv4 loopback. Caddy requires the tester's password on every application path, including static assets, health and legacy media. The browser and SSH server see cleartext HTTP only on their own loopback interfaces. Use an existing approved SSH address and key-based access. For a remote tester, restrict the SSH account to local port forwarding to 127.0.0.1:18080 only. Disable shell, command and subsystem access so the tester cannot bypass Caddy. The host firewall should allow SSH only from permitted clients. On the host, local processes can reach the upstreams directly, so use a dedicated host without untrusted local users.
 
 ## Build and start
 
@@ -8,7 +8,7 @@ Use a clean checkout of the approved release, Node 22, Caddy 2.10, a Python 3.11
 
 Keep environment files outside the checkout with restrictive permissions. Supply the same PostgreSQL URL, Redis settings and absolute durable media path to both API and worker. Use a dedicated Redis instance bound to 127.0.0.1 with password authentication, AOF enabled on persistent storage, and a no-eviction policy. A Redis password made of random hex characters avoids URL interpolation problems in the Celery broker settings. Bind PostgreSQL to loopback or use a local Unix socket. Set these values in the runtime environment:
 
-- `DATABASE_URL` for the staging PostgreSQL database.
+- `DATABASE_URL` for the staging PostgreSQL database. Use the explicit `postgresql+psycopg2://` scheme with the piano runtime’s psycopg2 driver.
 - `REDIS_HOST=127.0.0.1`, `REDIS_PORT`, `REDIS_DB` and `REDIS_PASSWORD` for the dedicated queue.
 - `STORAGE_ROOT` for the mounted persistent media directory shared by API and worker.
 - `MUSICAI_MIDI_TRANSCRIPTION_PROVIDER=transkun_v2` for API and worker.
@@ -35,7 +35,7 @@ caddy run --config deploy/private/Caddyfile
 deploy/private/preflight.sh ready
 ```
 
-The readiness check covers migration heads, broker/worker ping, API provider discovery and anonymous denial. Ensure API and worker service accounts can both write to the mounted media directory. From the tester's machine, establish the loopback forward using the assigned SSH address:
+The readiness check covers the Study route, migration heads, broker/worker ping, API provider discovery and anonymous denial. Ensure API and worker service accounts can both write to the mounted media directory. From the tester's machine, establish the loopback forward using the assigned SSH address:
 
 ```sh
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18080:127.0.0.1:18080 tester@approved-host
