@@ -91,6 +91,12 @@ export class FailedTranscriptionError extends Error {
   }
 }
 
+export class MissingStudyRevisionError extends Error {
+  constructor() {
+    super("The selected recording or transcription is unavailable.");
+  }
+}
+
 type Job = {
   job_id: string;
   project_id: string;
@@ -183,7 +189,7 @@ async function readStudyData<T>(path: string, signal: AbortSignal): Promise<T> {
   } catch (error) {
     signal.throwIfAborted();
     if (error instanceof ApiError && error.status === 404) {
-      throw new Error("The selected recording or transcription is unavailable.");
+      throw new MissingStudyRevisionError();
     }
     throw new Error("Couldn’t load the recording or transcription. Try reopening it.");
   }

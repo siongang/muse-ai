@@ -9,8 +9,8 @@ export const metadata: Metadata = {
 export default async function StudyPage({
   searchParams,
 }: {
-  searchParams: Promise<{ keys?: string; view?: string }>;
+  searchParams: Promise<{ keys?: string; view?: string; import?: string }>;
 }) {
-  const { keys, view } = await searchParams;
-  return <StudyWorkspace initialVariant={view === "roll" ? "roll" : "stage"} initialFullKeyboard={keys === "full" ? true : keys === "focus" ? false : null} />;
+  const { keys, view, import: importFlag } = await searchParams;
+  return <StudyWorkspace initialImport={importFlag === "1"} initialVariant={view === "roll" ? "roll" : "stage"} initialFullKeyboard={keys === "full" ? true : keys === "focus" ? false : null} />;
 }

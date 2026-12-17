@@ -1,7 +1,8 @@
+import { rememberStudySubmission, updateStudyReceipt } from "./study-library";
 import { ApiClient } from "../../api-client/client";
 import { ApiError, type SourceAudioUploadResponse } from "../../api-client/types";
 import { MAX_STUDY_DURATION } from "./midi-song";
-import { reopenStudyRevision, submitInitialStudyRevision, type StudyRevision } from "./study-reopen";
+import { FailedTranscriptionError, reopenStudyRevision, submitInitialStudyRevision, type StudyRevision } from "./study-reopen";
 import type { Song } from "./song";
 
 export { decodeNoteEvents } from "./study-reopen";
@@ -64,6 +65,7 @@ export async function transcribeAudio(
   const requestSignal = AbortSignal.any([signal, deadline]);
   const options = { signal: requestSignal };
   let stage: "project" | "source" | "submit" | "wait" = "project";
+  let received: StudyRevision | undefined;
   const fromYouTube = "videoId" in source;
   try {
     const title = fromYouTube ? `YouTube · ${source.videoId}` : source.title;
@@ -94,13 +96,17 @@ export async function transcribeAudio(
     // Once the POST starts, keep reading its receipt so stopping the local wait
     // cannot discard the IDs of a job the server has already accepted.
     const revision = await submitInitialStudyRevision(project.id, upload.artifact_id, deadline);
+    received = revision;
+    rememberStudySubmission(revision, title);
     onRevision?.(revision);
     stage = "wait";
     requestSignal.throwIfAborted();
     const song = await reopenStudyRevision(revision, requestSignal, { onProgress: progress });
+    if (song.artifacts) updateStudyReceipt(song.artifacts, "ready");
     if (fromYouTube) return song;
     return { ...song, title: source.title, audio: source.audio };
   } catch (error) {
+    if (received && error instanceof FailedTranscriptionError) updateStudyReceipt(received, "failed");
     if (stage !== "submit") signal.throwIfAborted();
     if (deadline.aborted && stage === "wait") {
       throw new Error("The transcription is taking longer than 75 minutes. Check the submitted recording again later.");

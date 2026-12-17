@@ -1,8 +1,9 @@
+import { rememberStudyRetry, updateStudyReceipt } from "./study-library";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { exampleSong } from "./example";
 import type { Song } from "./song";
 import {
-  FailedTranscriptionError, parseStudyRevision, reopenStudyRevision, retryStudyRevision,
+  FailedTranscriptionError, MissingStudyRevisionError, parseStudyRevision, reopenStudyRevision, retryStudyRevision,
   studyRevisionHref, type StudyRevision,
 } from "./study-reopen";
 
@@ -37,6 +38,7 @@ export function useStudySong() {
       setNotice({ message: failure.message, action: "Retry transcription", failed: true });
       return;
     }
+    if (next.artifacts) updateStudyReceipt(next.artifacts, "ready");
     setNotice(next.kind === "audio" && !next.notes.length
       ? { message: "No piano notes detected. You can still play the recording." } : undefined);
   }, []);
@@ -50,11 +52,12 @@ export function useStudySong() {
     let source: Song | undefined;
     let pending = false;
     let submitting = retry;
+    let revision: StudyRevision | null = null;
     function keepRecording(original: Song) {
       setSong(previous => previous.id === original.id ? previous : original);
     }
     try {
-      let revision = parseStudyRevision(new URL(window.location.href));
+      revision = parseStudyRevision(new URL(window.location.href));
       if (!revision) {
         setSong(exampleSong());
         setNotice(undefined);
@@ -62,8 +65,10 @@ export function useStudySong() {
       }
       setNotice({ message: retry ? "Retrying transcription…" : "Opening recording…" });
       if (retry) {
-        revision = await retryStudyRevision(revision, signal);
+        const next = await retryStudyRevision(revision, signal);
         signal.throwIfAborted();
+        rememberStudyRetry(revision, next);
+        revision = next;
         selectRevision(revision);
         submitting = false;
       }
@@ -71,6 +76,7 @@ export function useStudySong() {
         onSource: original => { source = original; },
         onProgress: (message, waiting) => {
           if (signal.aborted) return;
+          if (revision && waiting) updateStudyReceipt(revision, "processing");
           if (source && !pending && waiting) {
             pending = true;
             keepRecording(source);
@@ -81,6 +87,7 @@ export function useStudySong() {
       signal.throwIfAborted();
       if (pending || retry) {
         // Even an immediately completed retry must leave the playing original alone.
+        if (result.artifacts) updateStudyReceipt(result.artifacts, "ready");
         selectRevision(result.artifacts);
         setNotice(result.notes.length
           ? { message: "Transcription ready.", action: "Open notes", result }
@@ -89,6 +96,8 @@ export function useStudySong() {
     } catch (error) {
       if (controller.signal.aborted) return;
       if (source) keepRecording(source);
+      if (revision && error instanceof FailedTranscriptionError) updateStudyReceipt(revision, "failed");
+      if (revision && error instanceof MissingStudyRevisionError) updateStudyReceipt(revision, "unavailable");
       setNotice({
         failed: true,
         message: submitting ? "Couldn’t confirm the retry. Check the project for a new transcription before trying again."
