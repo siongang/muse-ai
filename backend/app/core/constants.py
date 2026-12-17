@@ -72,9 +72,16 @@ INPUT_DIR = "input"
 STEMS_DIR = "stems"
 MIDI_DIR = "midi"
 
-# File upload limits
-MAX_FILE_SIZE_MB = 500  # Maximum file size in megabytes
-MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024  # Convert to bytes
+# Bound the file itself, excluding the multipart envelope.
+def _upload_limit_mib() -> int:
+    value = os.getenv("MUSICAI_MAX_UPLOAD_MIB", "500")
+    if not value.isascii() or not value.isdecimal() or not 1 <= int(value) <= 500:
+        raise ValueError("MUSICAI_MAX_UPLOAD_MIB must be an integer from 1 to 500")
+    return int(value)
+
+
+MAX_FILE_SIZE_MB = _upload_limit_mib()
+MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
 
 # Default providers for each capability.
 DEFAULT_PROVIDERS: dict[str, str] = {

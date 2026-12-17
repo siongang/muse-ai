@@ -12,6 +12,8 @@ Current code owns exact fields through FastAPI OpenAPI, app/schemas, app/capabil
 4. Poll GET /api/projects/{project_id}/jobs/{job_id}. Successful output.artifact_ids identifies durable results.
 5. Resolve GET /api/projects/{project_id}/artifacts/{artifact_id}, then its scoped download URL. List artifacts through the project artifact endpoint. Waveform requests use the artifact route.
 
+Set `MUSICAI_MAX_UPLOAD_MIB=50` before starting the private piano API. The source file may equal this limit. Larger files return HTTP 413. Multipart framing counts toward the separate gateway request limit. Other deployments default to 500 MiB. Values outside 1–500 or non-integer settings prevent startup.
+
 The source-audio endpoint accepts audio-only WebM files uploaded with a `.webm` extension. The WebM stream check has a 10-second timeout. Conversion has a 60-second timeout and accepts up to 30 minutes of decoded audio, including WAV files and compressed files without a declared duration. Invalid audio, recordings over the duration limit, and timeouts return HTTP 422 with a reason. Failed conversions remove the uploaded and temporary files and create no artifact.
 
 ```json
