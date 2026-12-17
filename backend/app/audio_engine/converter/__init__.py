@@ -1,4 +1,4 @@
 """Audio format conversion module."""
-from .audio_converter import AudioConverter
+from .audio_converter import AudioConversionError, AudioConverter
 
-__all__ = ["AudioConverter"]
+__all__ = ["AudioConversionError", "AudioConverter"]

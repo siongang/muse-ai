@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Dict, Any
 from uuid import UUID
 
-from app.audio_engine.converter import AudioConverter
+from app.audio_engine.converter import AudioConversionError, AudioConverter
 from app.core.constants import STORAGE_ROOT
 
 logger = logging.getLogger(__name__)
@@ -65,6 +65,8 @@ class AudioConversionService:
                 "metadata": metadata
             }
             
+        except AudioConversionError:
+            raise
         except Exception as e:
             logger.error(f"Audio conversion failed for {audio_id}: {e}", exc_info=True)
             raise

@@ -12,7 +12,7 @@ Current code owns exact fields through FastAPI OpenAPI, app/schemas, app/capabil
 4. Poll GET /api/projects/{project_id}/jobs/{job_id}. Successful output.artifact_ids identifies durable results.
 5. Resolve GET /api/projects/{project_id}/artifacts/{artifact_id}, then its scoped download URL. List artifacts through the project artifact endpoint. Waveform requests use the artifact route.
 
-The source-audio endpoint accepts audio-only WebM files uploaded with a `.webm` extension. It returns HTTP 422 for invalid WebM or files containing non-audio streams.
+The source-audio endpoint accepts audio-only WebM files uploaded with a `.webm` extension. The WebM stream check has a 10-second timeout. Conversion has a 60-second timeout and accepts up to 30 minutes of decoded audio, including WAV files and compressed files without a declared duration. Invalid audio, recordings over the duration limit, and timeouts return HTTP 422 with a reason. Failed conversions remove the uploaded and temporary files and create no artifact.
 
 ```json
 {
