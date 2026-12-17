@@ -38,6 +38,16 @@ export default function StudioHomeLayout({
           </Link>
 
           <Link
+            href="/study"
+            className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-zinc-400 transition-all hover:bg-zinc-800/50 hover:text-white"
+          >
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d="M3 6h18v12H3zm6 12v-6m6 6v-6M7.5 6v6h3V6m3 0v6h3V6" />
+            </svg>
+            Song study
+          </Link>
+
+          <Link
             href="/studio/projects"
             className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-zinc-400 transition-all hover:bg-zinc-800/50 hover:text-white"
           >

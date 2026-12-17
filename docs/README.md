@@ -7,6 +7,7 @@ Music Assistant helps musicians learn recordings by listening, isolating parts, 
 | Document | Owns |
 |---|---|
 | [Product direction](PRODUCT_VISION.md) | Audience, learning workflow and scope |
+| [Song study](research/song-study/README.md) | OrbKord and Ableton references, keyboard comparisons and listening tasks for the first release |
 | [Build plan](PLAN.md) | Outcomes, sequence, release gates and Linear projects |
 | [Architecture](ARCHITECTURE.md) | Runtime boundaries and current versus target implementation |
 | [Component contracts](COMPONENTS.md) | Timing, playback, visible panels and persistent identity |

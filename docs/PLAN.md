@@ -1,10 +1,10 @@
 # Build plan
 
-Direction updated 6 December 2026: build reusable pieces and preserve functioning studio behavior while iterating the complete visual language component by component. The user rejected both the current specimen treatment and piano shell. Follow [the design review sequence](DESIGN.md), refine concrete comparisons with user feedback, and assemble reviewed components incrementally instead of redesigning the whole platform each round.
+The first release focuses on [one song workflow](https://linear.app/music-ai-platform/issue/MUS-61/open-one-song-and-explore-its-chords-lit-keys-and-midi-notes). Open a MIDI file, a solo piano recording or a direct media link, then hear a passage while inspecting chord estimates, lit piano keys and MIDI notes. [Visual review](research/song-study/README.md) starts with the same passage at two keyboard scales. Sheet music and broader workspace design follow later.
 
 ## What exists
 
-Next.js studio has project navigation, track controls, waveforms and a Web Audio engine. FastAPI, Celery, registries and database artifacts support separation/transcription. The uncommitted piano work adds versioned notes, optional providers, import and a separate player. It also mixes functional changes with comment removal and a framework upgrade. See [the change review](CHANGE_REVIEW.md) before starting implementation. Existing code counts as a candidate to reuse until its acceptance checks pass.
+The Next.js studio has project navigation, track controls, waveforms and a shared Web Audio engine. FastAPI and Celery publish MIDI and versioned note artifacts. The earlier standalone piano prototype remains archived. The [change review](CHANGE_REVIEW.md) describes that historical snapshot.
 
 ## Current execution order and worktree ownership
 
@@ -17,14 +17,15 @@ Local workspace layout (paths are relative to the parent of the original reposit
 | Checkout | Branch / purpose | Ownership |
 |---|---|---|
 | musicai | codex/design-workbench | Active design fixtures, opt-in CSS, visual reference copies and historical specimen evidence. Local WIP commit; no design approval or production PR implied. |
-| musicai-worktrees/audio-engine | codex/mus-57-clock-foundation | Engine code, its tests, render evidence and engine-specific development dependencies. |
+| musicai-worktrees/audio-engine | codex/mus-59-soundfont-evaluation | Engine code, its tests, render evidence and engine-specific development dependencies. |
+| ~/.codex/worktrees/song-study/musicai | codex/mus-61-song-study | Local review of MIDI and recording import, harmony and the synchronized keyboard and roll, using the shared engine on main. |
 | musicai-worktrees/foundation | codex/foundation-main-integration | Reviewed checks/toolchain/CI integration. |
 | musicai-worktrees/plan | codex/mus-5-workspace-plan | Shared plan, contracts, research and change-split records. |
 | musicai-worktrees/archive-mixed-2026-12-06 | codex/archive-mixed-2026-12-06 | Local-only recovery snapshot of every previously tracked and untracked nonignored file. Includes held provider/client/prototype experiments. Do not push this mixed snapshot as a feature. |
 
 The recovery commit is 82800c35523b99ec45ddc3a9df82e3e66113b40d. All 303 extant files were SHA-256 verified against the original checkout before cleanup. Ignored local data, environments and secrets are not in that commit and remain in the original folder. The file-hash inventory is retained locally under musicai-worktrees/review-state/workspace-snapshot.json. Older temporary archives are supplemental, not the only recovery path.
 
-Review #13 first, then #14, then the documentation PR based on #14. After each merge, retarget/rebase remaining PRs onto updated main and rerun their checks. Do not merge a stacked PR only into its predecessor's feature branch and assume main received it. Do not merge or push design WIP without an accepted component outcome.
+The initial integration stack has landed on main. The song study candidate uses a separate checkout based on main. Keep the design workbench and recovery checkout intact. Do not merge or push design WIP without an accepted component outcome.
 
 The [Transkun V2 piano provider](../backend/README.md#transkun-for-solo-piano) is available as an optional runtime. The preserved change manifest and recovery checkout still contain the ByteDance experiment and broader benchmark work (MUS-27), incomplete HTTP/agent submission and job fencing (MUS-9/10), partial original-studio artifact migration/proxy work (MUS-11), performance adapter/prototype routes (MUS-28/29), and unrelated comment cleanup. These need separate implementation and acceptance evidence before publication.
 

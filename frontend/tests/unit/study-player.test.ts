@@ -1,0 +1,210 @@
+import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
+import { pianoBank } from '../../src/features/study/piano-sound';
+import { prepareStudySource } from '../../src/features/study/player-source';
+import type { Song } from '../../src/features/study/song';
+import { StudyPlayer } from '../../src/features/study/study-player';
+
+const midi: Song = {
+  id: 'midi', title: 'Test MIDI', kind: 'midi', duration: 2,
+  notes: [{ id: 'piano', pitch: 60, start: 0, end: 1.4, soundEnd: 1.7, velocity: 90 }],
+};
+const recording: Song = {
+  id: 'recording', title: 'Test recording', kind: 'audio', duration: 2,
+  audio: new ArrayBuffer(15), notes: midi.notes,
+};
+const nextTurn = () => new Promise<void>(resolve => setImmediate(resolve));
+
+function buffer(_channels: number, length: number, sampleRate: number): AudioBuffer {
+  const samples = new Float32Array(length);
+  return { sampleRate, length, duration: length / sampleRate, getChannelData: () => samples } as unknown as AudioBuffer;
+}
+
+function fixture(t: TestContext, song: Song, state: AudioContextState = 'running') {
+  let resume!: () => void;
+  const suspended = new Promise<void>(done => { resume = done; });
+  const interval = t.mock.fn<() => void>();
+  const original = buffer(1, 96000, 48000);
+  type GainTarget = { gain: { value: number } };
+  const plays: { clip: AudioBuffer | null; offset: number | undefined; route?: GainTarget }[] = [];
+  const gain = () => {
+    let destination: GainTarget | undefined;
+    return {
+      gain: { value: 1, setTargetAtTime() {}, setValueAtTime() {} },
+      pan: { value: 0 },
+      connect(to: GainTarget) { destination = to; },
+      disconnect() {},
+      destination: () => destination,
+    };
+  };
+  const fake = Object.assign(new EventTarget(), {
+    state, currentTime: 0, sampleRate: 48000, destination: {},
+    resume: async () => { await suspended; fake.state = 'running'; },
+    close: t.mock.fn(async () => { fake.state = 'closed'; }),
+    createBuffer: buffer,
+    decodeAudioData: t.mock.fn(async (bytes: ArrayBuffer) => {
+      if (!bytes.byteLength) throw new Error('No source bytes');
+      return original;
+    }),
+    createGain: gain,
+    createStereoPanner: gain,
+    createBufferSource: () => ({
+      ...gain(), buffer: null as AudioBuffer | null, onended: null,
+      start(_time: number, offset?: number) {
+        plays.push({ clip: this.buffer, offset, route: this.destination() });
+      },
+      stop() {},
+    }),
+  });
+  t.mock.method(console, 'log', () => {});
+  let frame: (() => void) | undefined;
+  const globals = {
+    window: {
+      setTimeout: () => 1, clearTimeout() {}, setInterval(callback: () => void) {
+        interval.mock.mockImplementation(callback);
+        return 1;
+      },
+    },
+    requestAnimationFrame: (callback: () => void) => { frame = callback; return 1; },
+    cancelAnimationFrame: () => { frame = undefined; },
+  };
+  const player = new StudyPlayer(song, () => fake as unknown as AudioContext);
+  t.after(() => player.dispose());
+  for (const [key, value] of Object.entries(globals)) {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+    t.after(() => {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    });
+  }
+
+  return { player, fake, original, resume, plays, tick: () => { if (frame) frame(); else interval(); } };
+}
+
+test('seeks while starting, plays the original buffer, and completes at the source duration', async t => {
+  const { player, fake, resume, plays, original, tick } = fixture(t, recording, 'suspended');
+  player.toggle();
+  assert.equal(player.getSnapshot().starting, true);
+  player.seek(.9);
+  resume();
+  await nextTurn();
+  assert.equal(player.getSnapshot().playing, true);
+  assert.equal(player.getSnapshot().position, .9);
+  assert.equal(fake.decodeAudioData.mock.calls.length, 1);
+  assert.notEqual(fake.decodeAudioData.mock.calls[0].arguments[0], recording.audio);
+  assert.deepEqual(plays.filter(play => play.clip === original).map(({ offset }) => offset), [.9]);
+
+  fake.currentTime = 1.4;
+  tick();
+  assert.equal(player.getSnapshot().playing, false);
+  assert.equal(player.getSnapshot().position, 2);
+  player.toggle();
+  await nextTurn();
+  assert.equal(player.getSnapshot().playing, true);
+  assert.equal(player.getSnapshot().position, 0);
+});
+
+test('cancels starting playback after pause and leaves paused audition at the seek position', async t => {
+  const { player, resume, plays, fake } = fixture(t, midi, 'suspended');
+  player.toggle();
+  player.pause();
+  player.seek(.7);
+  player.audition([60, 64, 67]);
+  resume();
+  await nextTurn();
+  assert.equal(plays.length, 3);
+  assert.ok(plays.every(play => play.offset === undefined));
+  assert.equal(fake.decodeAudioData.mock.calls.length, 0);
+  assert.equal(player.getSnapshot().starting, false);
+  assert.equal(player.getSnapshot().playing, false);
+  assert.equal(player.getSnapshot().position, .7);
+});
+
+test('keeps the live position when arming a whole-song loop', async t => {
+  const { player, fake, tick } = fixture(t, midi);
+  player.toggle();
+  await nextTurn();
+  fake.currentTime = 1;
+  tick();
+  player.toggleLoop();
+  await nextTurn();
+  assert.equal(player.getSnapshot().position, 1);
+  fake.currentTime = 2.3;
+  tick();
+  assert.equal(player.getSnapshot().playing, true);
+  assert.ok(Math.abs(player.getSnapshot().position - .3) < .001);
+});
+
+test('disposal closes the context and fences an unfinished start', async t => {
+  const { player, fake, resume, plays } = fixture(t, midi, 'suspended');
+  player.toggle();
+  player.dispose();
+  resume();
+  await nextTurn();
+  assert.equal(fake.close.mock.calls.length, 1);
+  assert.equal(plays.length, 0);
+});
+
+test('piano preparation reuses a dynamic sample bank regardless of note count', async () => {
+  const context = { sampleRate: 48000, createBuffer: buffer } as unknown as BaseAudioContext;
+  const bank = pianoBank(context);
+  const song: Song = {
+    ...midi, duration: 120, notes: Array.from({ length: 1200 }, (_, i) => ({
+      id: String(i), pitch: 60, start: i / 10, end: i / 10 + .07, soundEnd: i / 10 + .08,
+      velocity: i % 2 ? 100 : 40,
+    })),
+  };
+  const prepared = await prepareStudySource(song, context, bank, new AbortController().signal);
+  const layers = prepared.session.tracks.filter(track => track.kind === 'midi');
+  assert.deepEqual(layers.map(track => track.clips.length), [600, 600]);
+  assert.ok(layers[0].gain < layers[1].gain);
+  assert.equal(new Set(prepared.buffers.values()).size, 3);
+  assert.equal(layers[0].clips[0].start, 0);
+  assert.ok(layers[0].clips[0].duration >= .08);
+  assert.ok(layers[0].clips[0].duration <= .135);
+  const audio = bank.get(60, true).getChannelData(0);
+  assert.equal(audio[0], 0);
+  assert.ok(Math.max(...audio.slice(0, 1000)) > .08);
+  assert.ok(Math.max(...audio.slice(-1000)) < .005);
+});
+
+test('falls back to the scoped canonical recording if original decoding fails', async t => {
+  const { player, fake, original, plays } = fixture(t, { ...recording, audioUrl: '/api/recording.wav' });
+  fake.decodeAudioData.mock.mockImplementationOnce(async () => { throw new Error('Unsupported original format'); });
+  const fetchAudio = t.mock.method(globalThis, 'fetch', async () => new Response(new ArrayBuffer(44)));
+  player.toggle();
+  await nextTurn();
+  assert.equal(player.getSnapshot().playing, true);
+  assert.equal(fetchAudio.mock.calls[0].arguments[0], '/api/recording.wav');
+  assert.equal(plays[0].clip, original);
+  assert.equal(fake.decodeAudioData.mock.calls.length, 2);
+});
+
+test('switches recording and transcribed piano on a single running loop', async t => {
+  const { player, fake, tick, plays, original } = fixture(t, recording);
+  player.toggleLoop();
+  player.toggle();
+  await nextTurn();
+  fake.currentTime = .4;
+  tick();
+
+  const recordingVoice = plays.find(play => play.clip === original);
+  const pianoVoice = plays.find(play => play.clip !== original);
+  assert.equal(player.getSnapshot().source, 'recording');
+  assert.equal(recordingVoice?.route?.gain.value, 1);
+  assert.equal(pianoVoice?.route?.gain.value, 0);
+  const scheduledCount = plays.length;
+  player.setSource('midi');
+  assert.equal(player.getSnapshot().source, 'midi');
+  assert.equal(player.getSnapshot().position, .4);
+  assert.equal(player.getSnapshot().playing, true);
+  assert.equal(player.getSnapshot().loop, true);
+  assert.equal(recordingVoice?.route?.gain.value, 0);
+  assert.ok((pianoVoice?.route?.gain.value ?? 0) > 0);
+  assert.equal(plays.length, scheduledCount);
+
+  player.setSource('recording');
+  assert.equal(recordingVoice?.route?.gain.value, 1);
+  assert.equal(pianoVoice?.route?.gain.value, 0);
+});
