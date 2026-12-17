@@ -189,7 +189,7 @@
 .pitchRail span[data-collides="true"] { visibility: hidden; }
 .pitchRail span[data-selected="true"] { z-index: 1; color: var(--accent); background: var(--roll-bg); }
 .ruler { grid-area: ruler; position: relative; }
-.ruler span {
+.rulerTick {
   position: absolute;
   top: 4px;
   height: calc(100% - 4px);
@@ -198,7 +198,8 @@
   font: 10px/1 var(--mono);
   pointer-events: none;
 }
-.ruler span::after { position: absolute; content: ""; bottom: 0; left: 0; width: 1px; height: 4px; background: #8e9fb43d; }
+.rulerTick::after { position: absolute; content: ""; bottom: 0; left: 0; width: 1px; height: 4px; background: #8e9fb466; }
+.ruler[data-estimated] .rulerTick::after { background: repeating-linear-gradient(to top, #8e9fb466 0 1px, transparent 1px 2px); }
 .ruler input { position: absolute; inset: 0; width: 100%; height: 100%; cursor: ew-resize; opacity: 0; }
 .ruler:focus-within { outline: 1px solid var(--accent); outline-offset: -3px; }
 .chordTrack { grid-area: harmony; position: relative; background: #10161e; }
@@ -253,10 +254,9 @@
   box-shadow: inset 0 -1px #62bac5a1;
 }
 .track { grid-area: track; position: relative; min-height: 0; }
-.octaves, .timeLines, .midiNotes { position: absolute; inset: 0; }
-.octaves, .timeLines { pointer-events: none; }
+.octaves, .midiNotes { position: absolute; inset: 0; }
+.octaves { pointer-events: none; }
 .octaves > div { position: absolute; inset-inline: 0; background: #6b87a50a; }
-.timeLines > div { position: absolute; inset-block: 0; width: 1px; background: #9eb5d016; }
 .midiNote {
   position: absolute;
   isolation: isolate;

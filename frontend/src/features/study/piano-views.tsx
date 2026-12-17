@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { pitchName, type Chord } from "./harmony";
 import type { KeyRegion } from "./key-analysis";
 import type { Note, PhraseRange, Song } from "./song";
 import { isBlack, timeLabel } from "./study-format";
 import { Icon } from "./study-icons";
+import { useDuetBars } from "./use-duet-bars";
 import workspaceStyles from "./study.module.css";
 import styles from "./piano-views.module.css";
 
@@ -223,27 +224,53 @@ export function PianoRoll({
   const visibleChords = useMemo(() => showChords
     ? chords.filter((chord) => chord.start < windowEnd && chord.end > windowStart)
     : [], [chords, showChords, windowStart, windowEnd]);
-  const barStarts = song.barStarts;
-  const rulerTicks: { time: number; label?: number | string }[] = [];
-  if (barStarts) {
-    const minLabelGap = span * 0.12;
-    let lastLabel = -Infinity;
-    barStarts.forEach((time, index) => {
-      if (time < windowStart || time >= windowEnd) return;
-      const label = time - lastLabel >= minLabelGap ? index + 1 : undefined;
-      if (label !== undefined) lastLabel = time;
-      rulerTicks.push({ time, label });
-    });
-  } else {
-    rulerTicks.push({ time: windowStart, label: timeLabel(windowStart, span < 4) });
-    const firstTick = (Math.floor(windowStart / division) + 1) * division;
-    for (let time = firstTick; time < windowEnd; time += division) {
-      rulerTicks.push({ time, label: timeLabel(time, span < 4) });
+  const { barStarts, duration } = song;
+  const estimatedBars = useDuetBars(song);
+  const estimated = !barStarts?.length && Boolean(estimatedBars?.length);
+  const bars = useMemo(() => barStarts?.length
+    ? barStarts.map((start, index) => ({ start, end: barStarts[index + 1] ?? duration, number: index + 1 }))
+    : estimatedBars ?? [], [barStarts, duration, estimatedBars]);
+  const rulerHasBars = useMemo(() => bars.some(bar => bar.start < windowEnd && bar.end > windowStart),
+    [bars, windowEnd, windowStart]);
+  const rulerLabel = !rulerHasBars ? "Time in seconds" : estimated ? "Estimated bars from DuET"
+    : song.kind === "midi" ? "Bars from MIDI tempo and time signatures" : "Authored example bars";
+  const rulerLabelId = useId();
+  const rulerTicks = useMemo(() => {
+    const ticks: { time: number; label?: string }[] = [];
+    if (rulerHasBars) {
+      const tickGap = span * 0.02;
+      let lastTick = -Infinity;
+      let lastLabel = -Infinity;
+      for (const [index, { start, end, number }] of bars.entries()) {
+        if (start >= windowEnd) break;
+        if (start >= windowStart && start - lastTick >= tickGap) {
+          const labelFits = start - lastLabel >= span * 0.1 && windowStart + span - start >= span * 0.05;
+          const label = labelFits ? (number === 0 ? "Pickup" : String(number)) : undefined;
+          ticks.push({ time: start, label });
+          lastTick = start;
+          if (labelFits) lastLabel = start;
+        }
+        // Show the supported end of a detached bar without marking the gap as a new bar.
+        const next = bars[index + 1];
+        if (end >= windowStart && end < windowEnd && end - lastTick >= tickGap &&
+          (!next || next.start - end >= tickGap)) {
+          ticks.push({ time: end });
+          lastTick = end;
+        }
+      }
+    } else {
+      ticks.push({ time: windowStart, label: timeLabel(windowStart, span < 4) });
+      const firstTick = (Math.floor(windowStart / division) + 1) * division;
+      for (let time = firstTick; time < windowEnd; time += division) {
+        ticks.push({ time, label: timeLabel(time, span < 4) });
+      }
     }
-  }
-  const barIndex = barStarts?.reduce((current, time, i) => time <= position ? i : current, -1) ?? -1;
-  const barStart = barStarts?.[barIndex] ?? 0;
-  const barEnd = barStarts?.[barIndex + 1] ?? song.duration;
+    return ticks;
+  }, [bars, rulerHasBars, span, windowEnd, windowStart]);
+  const candidate = bars.findLast(bar => bar.start <= position);
+  const bar = candidate && (position < candidate.end || position === duration && candidate.end === duration)
+    ? candidate : undefined;
+  const barLabel = bar && `${estimated ? "estimated " : ""}${bar.number === 0 ? "pickup" : `bar ${bar.number}`}`;
   const phraseStart = phrase?.start ?? 0;
   const phraseEnd = phrase?.end ?? song.duration;
   const percentAt = (time: number) => ((time - windowStart) / span) * 100;
@@ -315,10 +342,10 @@ export function PianoRoll({
       <details className={styles.phrase}>
         <summary>{phrase ? `Phrase ${timeLabel(phrase.start, true)}–${timeLabel(phrase.end, true)}` : "Select phrase"}</summary>
         <div>
-          {barIndex >= 0 && <button type="button" disabled={barEnd - barStart < .05}
-            onClick={() => onPhrase({ start: barStart, end: barEnd })}>Select bar {barIndex + 1}</button>}
-          {phrase && barIndex >= 0 && barEnd > phrase.end && <button type="button"
-            onClick={() => onPhrase({ start: phrase.start, end: barEnd })}>Extend through bar {barIndex + 1}</button>}
+          {bar && <button type="button" disabled={bar.end - bar.start < .05}
+            onClick={() => onPhrase({ start: bar.start, end: bar.end })}>Select {barLabel}</button>}
+          {phrase && bar && bar.end > phrase.end && <button type="button"
+            onClick={() => onPhrase({ start: phrase.start, end: bar.end })}>Extend through {barLabel}</button>}
           <button type="button" disabled={phraseEnd - position < .05}
             onClick={() => onPhrase({ start: position, end: phraseEnd })}>Start at playhead</button>
           <button type="button" disabled={position - phraseStart < .05}
@@ -329,8 +356,11 @@ export function PianoRoll({
       </details>
       <div ref={horizScroll} className={styles.rollScroll}>
         <div ref={timeline} className={styles.timeline} data-chords={variant === "roll"} data-keys={keyRegions.length > 0}>
-          <div className={styles.pitchHead} title={barStarts ? (song.kind === "midi" ? "Bars from MIDI time signatures" : "Authored example bars") : "Time in seconds"}>{barStarts ? "BAR" : "SEC"}</div>
-          <div className={styles.ruler}>
+          <div className={styles.pitchHead} title={rulerLabel}>
+            <span aria-hidden="true">{rulerHasBars ? (estimated ? "≈BAR" : "BAR") : "SEC"}</span>
+            <span className="sr-only" id={rulerLabelId}>{rulerLabel}</span>
+          </div>
+          <div className={styles.ruler} data-estimated={rulerHasBars && estimated || undefined}>
             {phrase && phrase.start < windowEnd && phrase.end > windowStart && (
               <div className={styles.phraseBand} aria-hidden="true" style={{
                 left: `${Math.max(0, percentAt(phrase.start))}%`,
@@ -338,7 +368,7 @@ export function PianoRoll({
               }} />
             )}
             {rulerTicks.map((tick) => (
-              <span key={tick.time} style={{ left: `${percentAt(tick.time)}%` }}>{tick.label}</span>
+              <span key={tick.time} className={styles.rulerTick} aria-hidden="true" style={{ left: `${percentAt(tick.time)}%` }}>{tick.label}</span>
             ))}
             <input
               type="range"
@@ -347,6 +377,7 @@ export function PianoRoll({
               step="0.01"
               value={position}
               aria-label="Seek within visible piano roll"
+              aria-describedby={rulerLabelId}
               aria-valuetext={timeLabel(position, true)}
               onChange={(event) => onSeek(Math.min(song.duration, Number(event.currentTarget.value)))}
             />
@@ -425,9 +456,6 @@ export function PianoRoll({
                   }}
                 />
               ))}
-            </div>}
-            {variant === "roll" && <div className={styles.timeLines} aria-hidden="true">
-              {rulerTicks.map((tick) => <div key={tick.time} style={{ left: `${percentAt(tick.time)}%` }} />)}
             </div>}
             <div
               role="group"
