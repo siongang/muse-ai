@@ -28,6 +28,12 @@ The example requires the [Transkun piano runtime](../backend/README.md#transkun-
 
 Submission verifies that the artifact belongs to the project and has the required audio type. Stem separation takes an `audio_file`. MIDI transcription takes an `audio_file` or `stem_audio`. An unknown provider key returns 400, a known provider with missing runtime components returns 503, and an invalid parameter or artifact type returns 422. These failures create no job. If publication to the broker raises an error, the response is still 201 with a durable job ID. A job that no worker has claimed is marked failed with a queue error. Once the broker is available, submit again with the same source and params to create a new job.
 
+### Authorized YouTube audio
+
+`POST /api/projects/{project_id}/artifacts/youtube-audio` accepts JSON with a single `video_id` field. The string must contain exactly 11 ASCII letters, digits, underscores or hyphens. The API checks that the project exists before contacting YouTube. A successful request returns HTTP 201 and the same source-audio receipt as a file upload, with a sanitized filename derived from the video title. The source artifact records the video ID, display title and downloader in `metadata.extra`. Submit the usual transcription job with the returned artifact ID.
+
+The endpoint returns HTTP 503 when disabled or its optional runtime is unavailable. Invalid request bodies and unreadable or unsupported audio return 422. Oversized audio returns 413 and a downloader timeout returns 504. Failed ingestion removes temporary downloads and incomplete durable files. Enable retrieval only in an authorized environment. See the [YouTube import setup](../backend/README.md#authorized-youtube-audio-import).
+
 ## Artifacts and lineage
 
 An artifact has id, type, project, optional producing job, optional parent, relative storage path, size, metadata and creation time. Sources have no parent. Derived MIDI, notes and stems reference their actual input. Metadata holds duration/sample format where relevant and actual provider, package/checkpoint, params, processing time and optional confidence. Keep paths internal to adapters and storage, and prefer scoped download handles in client code. Original-path metadata is a compatibility detail.

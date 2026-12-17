@@ -13,6 +13,7 @@ Keep environment files outside the checkout with restrictive permissions. Supply
 - `STORAGE_ROOT` for the mounted persistent media directory shared by API and worker.
 - `MUSICAI_MIDI_TRANSCRIPTION_PROVIDER=transkun_v2` for API and worker.
 - `MUSICAI_MAX_UPLOAD_MIB=50` for the staging API. Use a release with support for this setting.
+- For an authorized YouTube trial, set `MUSICAI_YOUTUBE_IMPORT=1` in the API and preflight environment and [install the optional API dependencies](../backend/README.md#authorized-youtube-audio-import). Leave the flag unset for file imports alone.
 - `NEXT_PUBLIC_API_BASE_URL=/api` for Next at build and runtime.
 - `MUSICAI_TESTER_HASH` for Caddy. Generate it with `caddy hash-password` and store the resulting bcrypt string as a literal value. Share the plaintext password privately with the tester.
 - Optionally set `MUSICAI_PRIVATE_PORT`, `MUSICAI_API_PORT` and `MUSICAI_WEB_PORT` if the corresponding defaults 18080, 18000 and 13000 are occupied. Use the same ports in the process commands.
@@ -41,7 +42,7 @@ The readiness check covers the Study route, migration heads, broker/worker ping,
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18080:127.0.0.1:18080 tester@approved-host
 ```
 
-Open `http://127.0.0.1:18080/study` and sign in with the Caddy account `tester`. The same URL works locally in rehearsal without SSH. Caddy preserves `/api` when routing to FastAPI and sends all other paths to Next. It drops the tester credential before forwarding. The gateway allows a 52 MiB HTTP request body to accommodate multipart overhead around the 50 MiB audio input limit. Its upstream response-header timeout is 120 seconds. Record the request size and elapsed time through this gateway, including valid uploads above 10 MiB, a valid 50 MiB file, rejection above 50 MiB and a slow conversion. API health is liveness. Confirm actual readiness by waiting for a permitted piano upload to produce Transkun MIDI and notes, seeking in returned media and reopening the saved study.
+Open `http://127.0.0.1:18080/study` and sign in with the Caddy account `tester`. The same URL works locally in rehearsal without SSH. Caddy preserves `/api` when routing to FastAPI and sends all other paths to Next. It drops the tester credential before forwarding. The gateway allows a 52 MiB HTTP request body to accommodate multipart overhead around the 50 MiB audio input limit. Caddy's upstream response-header timeout and the Next fallback proxy timeout are both 190 seconds. Study gives YouTube ingest 180 seconds to return the source receipt. Record the request size and elapsed time through the gateway, including valid uploads above 10 MiB, a valid 50 MiB file, rejection above 50 MiB and a slow conversion. API health is liveness. Confirm actual readiness by waiting for a permitted piano upload to produce Transkun MIDI and notes, seeking in returned media and reopening the saved study.
 
 ## Deploy, restart and restore
 

@@ -43,3 +43,9 @@ class SourceAudioUploadResponse(BaseModel):
     sample_rate: Optional[int] = None
     channels: Optional[int] = None
     format: Optional[str] = None
+
+
+class YouTubeAudioRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    video_id: str = Field(strict=True, min_length=11, max_length=11, pattern=r"^[A-Za-z0-9_-]{11}$")

@@ -1,26 +1,31 @@
 """Project-scoped artifact endpoints."""
-import logging
-import shutil
-from uuid import UUID, uuid4
+import os
 from pathlib import Path
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status as http_status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.artifacts.service import ArtifactService
-from app.artifacts.schemas import ArtifactMetadata, ArtifactType
 from app.core.constants import STORAGE_ROOT
 from app.db.session import get_db
-from app.schemas.artifact import ArtifactMetadataResponse, ArtifactResponse, SourceAudioUploadResponse
-from app.services.audio_conversion_service import AudioConversionError, AudioConversionService
+from app.schemas.artifact import (
+    ArtifactMetadataResponse,
+    ArtifactResponse,
+    SourceAudioUploadResponse,
+    YouTubeAudioRequest,
+)
+from app.services.audio_conversion_service import AudioConversionService
 from app.services.project_service import ProjectService
+from app.services.source_audio_ingest import (
+    SourceAudioIngestError,
+    ingest_source_audio,
+    ingest_youtube_audio,
+)
 from app.storage.local_storage import LocalStorage
-from app.utils.security import sanitize_filename, validate_file_size
-from app.core.constants import AUDIO_EXTENSIONS, MAX_FILE_SIZE_BYTES
 
 router = APIRouter(tags=["project-artifacts"])
-logger = logging.getLogger(__name__)
 
 
 def get_artifact_service(db: Session = Depends(get_db)) -> ArtifactService:
@@ -72,97 +77,43 @@ def upload_source_audio(
     conversion_service: AudioConversionService = Depends(get_conversion_service),
 ):
     _ensure_project(project_service, project_id)
-    file_ext = Path(file.filename).suffix.lower()
-    if file_ext not in AUDIO_EXTENSIONS:
-        raise HTTPException(
-            status_code=http_status.HTTP_400_BAD_REQUEST,
-            detail=f"Unsupported file type. Supported: {', '.join(AUDIO_EXTENSIONS)}",
-        )
-    content_length = file.size if hasattr(file, "size") and file.size else None
-    if content_length and not validate_file_size(content_length):
-        raise HTTPException(
-            status_code=http_status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"File too large (max {MAX_FILE_SIZE_BYTES / (1024*1024)} MB)",
-        )
-
-    sanitized_filename = sanitize_filename(file.filename)
-    if file_ext == ".webm" and Path(sanitized_filename).suffix.lower() != file_ext:
-        sanitized_filename = "source.webm"
-    # The converter writes converted.wav alongside the uploaded file.
-    storage_filename = "source.wav" if sanitized_filename.lower() == "converted.wav" else sanitized_filename
-    artifact_id = uuid4()
-    upload_dir = None
-    committed = False
     try:
-        upload_dir = storage.audio_path(str(artifact_id))
-        original_path = storage.save_audio_file(
-            audio_id=str(artifact_id),
+        return ingest_source_audio(
+            project_id=project_id,
             file=file.file,
-            filename=storage_filename,
+            filename=file.filename or "",
+            file_size=file.size,
+            artifact_service=artifact_service,
+            storage=storage,
+            conversion_service=conversion_service,
         )
-        original_file_size = original_path.stat().st_size
-        if original_file_size == 0:
-            raise AudioConversionError("The audio file is empty.")
-        if not validate_file_size(original_file_size):
-            raise HTTPException(
-                status_code=http_status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                detail="File too large",
-            )
+    except SourceAudioIngestError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
-        original_storage_path = str(original_path.relative_to(storage.root))
-        conversion_result = conversion_service.convert_audio_file(
-            audio_id=artifact_id,
-            original_path=original_path,
-        )
-        converted_storage_path = conversion_result["converted_path"]
-        converted_file_size = (storage.root / converted_storage_path).stat().st_size
-        metadata = conversion_result["metadata"]
 
-        artifact = artifact_service.create(
-            artifact_type=ArtifactType.AUDIO_FILE,
-            project_id=project_id,
-            storage_path=converted_storage_path,
-            metadata=ArtifactMetadata(
-                duration_seconds=metadata.get("duration"),
-                sample_rate=metadata.get("sample_rate"),
-                channels=metadata.get("channels"),
-                extra={
-                    "filename": sanitized_filename,
-                    "original_file_size_bytes": original_file_size,
-                    "original_storage_path": original_storage_path,
-                    "original_format": file_ext,
-                    "converted_file_path": converted_storage_path,
-                },
-            ),
-            file_size_bytes=converted_file_size,
-        )
-        artifact_service.db.commit()
-        committed = True
-        return SourceAudioUploadResponse(
-            artifact_id=artifact.id,
-            filename=sanitized_filename,
-            project_id=project_id,
-            duration=metadata.get("duration"),
-            sample_rate=metadata.get("sample_rate"),
-            channels=metadata.get("channels"),
-            format=file_ext,
-        )
-    except HTTPException:
-        raise
-    except AudioConversionError as exc:
+@router.post("/youtube-audio", response_model=SourceAudioUploadResponse, status_code=http_status.HTTP_201_CREATED)
+def import_youtube_audio(
+    project_id: UUID,
+    body: YouTubeAudioRequest,
+    artifact_service: ArtifactService = Depends(get_artifact_service),
+    storage: LocalStorage = Depends(get_storage),
+    conversion_service: AudioConversionService = Depends(get_conversion_service),
+):
+    if os.getenv("MUSICAI_YOUTUBE_IMPORT") != "1":
         raise HTTPException(
-            status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=str(exc),
-        ) from exc
-    except Exception as exc:
-        logger.exception("Source audio upload failed for %s", artifact_id)
-        raise HTTPException(
-            status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to upload source audio. Try again later.",
-        ) from exc
-    finally:
-        if upload_dir is not None and not committed:
-            shutil.rmtree(upload_dir, ignore_errors=True)
+            status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="YouTube audio import is disabled on this server. Import the original audio or a MIDI file.",
+        )
+    try:
+        return ingest_youtube_audio(
+            project_id=project_id,
+            video_id=body.video_id,
+            artifact_service=artifact_service,
+            storage=storage,
+            conversion_service=conversion_service,
+        )
+    except SourceAudioIngestError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
 
 @router.get("", response_model=list[ArtifactResponse])
