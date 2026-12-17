@@ -1,0 +1,15 @@
+[Unit]
+Description=Music AI private staging web
+
+[Service]
+User=musicai
+Group=musicai
+WorkingDirectory=/opt/musicai/current/frontend
+Environment=NEXT_PUBLIC_API_BASE_URL=/api
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 13000
+Restart=on-failure
+RestartSec=5s
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,19 @@
+[Unit]
+Description=Music AI private staging API
+After=network-online.target
+RequiresMountsFor=/srv/musicai/media
+AssertPathIsMountPoint=/srv/musicai/media
+
+[Service]
+User=musicai
+Group=musicai
+WorkingDirectory=/opt/musicai/current/backend
+EnvironmentFile=/etc/musicai/backend.env
+ExecStart=/opt/musicai/piano-venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 18000
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=200s
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

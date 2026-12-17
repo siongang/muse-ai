@@ -26,7 +26,7 @@ deploy/private/preflight.sh config
 alembic upgrade head
 ```
 
-Run the following as separate foreground services under the host process supervisor. Set each process's environment explicitly and do not run them as root. The gateway needs its own Caddy settings and credential hash.
+On Linux, use the systemd units below. For a manual rehearsal, run the following as separate foreground services. Set each process's environment explicitly and do not run them as root. The gateway needs its own Caddy settings and credential hash.
 
 ```sh
 (cd backend && exec uvicorn app.main:app --host 127.0.0.1 --port "${MUSICAI_API_PORT:-18000}")
@@ -74,6 +74,46 @@ Per-user project, job, artifact, agent, waveform and legacy download access rema
 [MUS-13](https://linear.app/music-ai-platform/issue/MUS-13). Verify those paths with
 two authenticated users, including indirect artifact references, before admitting
 multiple testers to the workspace.
+
+## Linux service supervision
+
+The [systemd units](../deploy/private/systemd/) use the default loopback ports. Point
+`/opt/musicai/current` at the approved built checkout and install the Python runtime at
+`/opt/musicai/piano-venv`. The units expect Node 22 and Caddy at `/usr/bin/node` and
+`/usr/bin/caddy`. Adjust unit overrides if the host uses different executable paths.
+Create non-login system accounts and groups called `musicai` and `musicai-gateway`.
+Both need read access to their code or configuration, and `musicai` needs write
+access to the shared persistent filesystem mounted at `/srv/musicai/media`. The
+API and worker require that exact mount to be present at startup.
+
+Set `STORAGE_ROOT=/srv/musicai/media` in `/etc/musicai/backend.env` alongside the
+database, queue, provider and API settings above. Put the tester bcrypt hash only in
+`/etc/musicai/gateway.env` as `MUSICAI_TESTER_HASH='…'`. Use systemd environment-file
+syntax with one assignment per line and keep both files owned by root with mode
+`0600`. Leave the port overrides unset for this layout. Build Next with the
+relative API base and run migrations before starting API and worker. Start the
+dedicated PostgreSQL and Redis services before the application units, and arrange
+for them and the media mount to be available at boot.
+
+From the checkout on the approved host:
+
+```sh
+sudo systemd-analyze verify deploy/private/systemd/*.service
+sudo install -m 0644 deploy/private/systemd/*.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start musicai-api musicai-worker musicai-web
+sudo systemctl start musicai-gateway
+sudo journalctl -u musicai-api -u musicai-worker -u musicai-web -u musicai-gateway -n 80
+```
+
+Run the readiness and recording checks above before opening tester access. After
+validation, enable the four units with `systemctl enable` for reboot recovery.
+For a deploy, stop `musicai-gateway` first, stop `musicai-api` to close submissions,
+then drain and stop `musicai-worker`. Stop `musicai-web` before moving the
+release symlink. The worker receives a warm shutdown signal and has an extended
+stop timeout. Check the queue and job state before maintenance rather than relying
+on the timeout to drain queued work. After the backup, release switch and
+migration, start and verify the services in the same order as above.
 
 ## Deploy, restart and restore
 
