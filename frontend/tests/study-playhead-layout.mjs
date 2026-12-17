@@ -60,12 +60,12 @@ try {
       if (viewport.width === 821 && viewport.height === 600) {
         await page.getByRole('button', { name: 'Pause', exact: true }).click();
         await page.getByRole('slider', { name: 'Seek through song' }).fill('1.83');
-        const soundingNotes = page.getByRole('region', { name: 'Notes at playhead' });
+        const soundingNotes = page.getByRole('list', { name: 'Notes at playhead' });
         assert.equal(await soundingNotes.getByRole('listitem').count(), 6);
         assert.ok(await soundingNotes.evaluate(element => element.scrollHeight > element.clientHeight));
         await soundingNotes.press('End');
         await page.waitForFunction(() => {
-          const scroller = document.querySelector('[aria-labelledby="study-sounding-notes"]');
+          const scroller = document.querySelector('ul[aria-label="Notes at playhead"]');
           const lastNote = scroller.querySelector('li:last-child');
           return scroller.scrollTop > 0 &&
             lastNote.getBoundingClientRect().bottom <= scroller.getBoundingClientRect().bottom + 1;
