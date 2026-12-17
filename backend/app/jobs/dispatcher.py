@@ -1,93 +1,191 @@
-"""
-Job dispatcher.
-
-Resolves capability → provider → handler, then executes.
-This is the single routing point for all job execution.
-Job handlers must NOT be called directly from anywhere else.
-"""
+"""Claim jobs, run capability handlers, and publish a fenced result."""
 import logging
+import os
+from pathlib import Path
+import shutil
 from uuid import UUID
 
+from celery.exceptions import SoftTimeLimitExceeded
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from app.providers.registry import ProviderRegistry, initialize_provider_registry
+from app.artifacts.schemas import ArtifactType
+from app.artifacts.service import ArtifactService
 from app.capabilities.registry import CapabilityRegistry
-from app.services.job_service import JobService
-from app.core.constants import DEFAULT_PROVIDERS, JobStatus
+from app.core.constants import (
+    DEFAULT_PROVIDERS, JOB_ATTEMPTS_DIR, JOB_RESULTS_DIR, JOBS_DIR, JobStatus, JobType, STORAGE_ROOT,
+)
+from app.jobs.claims import JobClaims, MAX_ATTEMPTS
+from app.jobs.handlers.midi_transcription import handle_midi_transcription
+from app.jobs.handlers.stem_separation import handle_stem_separation
+from app.jobs.outputs import OutputFile
+from app.models.job import Job
+from app.providers.registry import ProviderRegistry, initialize_provider_registry
+from app.storage.local_storage import LocalStorage
 
 logger = logging.getLogger(__name__)
+
+TRANSIENT_FAILURES = (ConnectionError, TimeoutError, OperationalError, SoftTimeLimitExceeded)
 
 
 class JobDispatcher:
     def __init__(self, db: Session):
         self.db = db
-        self.job_service = JobService(db)
+        self.claims = JobClaims(db)
+        self.artifacts = ArtifactService(db)
+        self.storage = LocalStorage(Path(STORAGE_ROOT))
 
     def dispatch(self, job_id: UUID) -> dict:
-        """
-        Execute a job by routing it to the correct capability handler.
+        attempt_id = self.claims.claim(job_id)
+        if attempt_id is None:
+            return self._current_result(job_id)
 
-        1. Load job from DB
-        2. Return published artifact IDs for a succeeded job
-        3. Resolve capability definition (validate it's known and available)
-        4. Resolve provider (use job.provider_key or default)
-        5. Load input artifact
-        6. Call the appropriate handler
-        7. Return result dict
+        scratch = self.storage.root / JOBS_DIR / str(job_id) / JOB_ATTEMPTS_DIR / str(attempt_id)
+        job = self.db.get(Job, job_id, populate_existing=True)
+        if job is None:
+            return self._current_result(job_id)
+        if job.attempt_id != attempt_id:
+            return self._current_result(job_id)
+        attempt_count = job.attempt_count
+        try:
+            files, source_id, project_id = self._run_handler(job, scratch / "work")
+            return self._publish(job_id, attempt_id, scratch, files, source_id, project_id)
+        except Exception as exc:
+            self.db.rollback()
+            logger.exception("Job %s attempt %s failed", job_id, attempt_id)
+            retry = isinstance(exc, TRANSIENT_FAILURES) and attempt_count < MAX_ATTEMPTS
+            status = JobStatus.QUEUED if retry else JobStatus.FAILED
+            changed = self.claims.fence(
+                job_id, attempt_id, status=status, attempt_id=None, lease_expires_at=None,
+                error_message=str(exc),
+            )
+            self.db.commit()
+            if not changed:
+                return self._current_result(job_id)
+            return {"status": status, "error": str(exc)}
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
 
-        All status updates happen inside this method or the handler.
-        """
-        job = self.job_service.get_job(job_id)
-        if not job:
-            raise ValueError(f"Job {job_id} not found")
-
+    def _current_result(self, job_id: UUID) -> dict:
+        job = self.db.get(Job, job_id, populate_existing=True)
+        if job is None:
+            return {"status": JobStatus.FAILED, "error": f"Job {job_id} not found"}
         if job.status == JobStatus.SUCCEEDED:
-            return {
-                "status": "succeeded",
-                "output_artifact_ids": (job.output or {}).get("artifact_ids", []),
-            }
+            return {"status": JobStatus.SUCCEEDED, "output_artifact_ids": (job.output or {}).get("artifact_ids", [])}
+        if job.status == JobStatus.FAILED:
+            return {"status": JobStatus.FAILED, "error": job.error_message}
+        return {"status": job.status}
 
-        initialize_provider_registry()
-        capability_name = job.type  # job.type stores capability name
-        provider_key = (job.params or {}).get("provider_key") or DEFAULT_PROVIDERS.get(capability_name)
+    def _run_handler(self, job: Job, work: Path) -> tuple[list[OutputFile], UUID, UUID]:
+        capability = job.type
+        definition = CapabilityRegistry.get(capability)
+        if definition is None or definition.status != "available":
+            raise ValueError(f"Capability '{capability}' has no registered provider")
+        params = job.params or {}
+        provider_key = params.get("provider_key") or DEFAULT_PROVIDERS.get(capability)
         if provider_key is None:
-            return self._fail(job_id, f"No provider configured for capability '{capability_name}'")
+            raise ValueError(f"No provider configured for capability '{capability}'")
 
-        cap_def = CapabilityRegistry.get(capability_name)
-        if cap_def is None:
-            return self._fail(job_id, f"Unknown capability: {capability_name}")
-        if cap_def.status == "stub":
-            return self._fail(job_id, f"Capability '{capability_name}' has no registered provider yet")
+        source = self.artifacts.get_required(UUID(job.input["input_artifact_id"]))
+        source_id, project_id = source.id, job.project_id
+        if source.project_id != project_id:
+            raise ValueError("Job input must belong to the job project")
+        accepted_types = {ArtifactType.AUDIO_FILE}
+        if capability == JobType.MIDI_TRANSCRIPTION:
+            accepted_types.add(ArtifactType.STEM_AUDIO)
+        if source.type not in accepted_types:
+            raise ValueError(f"{capability} requires an audio artifact")
 
-        try:
-            provider = ProviderRegistry.get(capability_name, provider_key)
-        except KeyError as e:
-            return self._fail(job_id, str(e))
-
-        if not provider.is_available:
-            return self._fail(job_id, f"Provider '{provider_key}' is not available in this environment")
-
-        self.job_service.update_job_status(job_id, JobStatus.RUNNING, progress=0.0)
-
-        try:
-            result = self._run_handler(capability_name, job, provider)
-            return result
-        except Exception as e:
-            logger.error(f"Job {job_id} failed: {e}", exc_info=True)
-            return self._fail(job_id, str(e))
-
-    def _run_handler(self, capability_name: str, job, provider) -> dict:
-        if capability_name == "stem_separation":
-            from app.jobs.handlers.stem_separation import handle_stem_separation
-            return handle_stem_separation(job, provider, self.db)
-        elif capability_name == "midi_transcription":
-            from app.jobs.handlers.midi_transcription import handle_midi_transcription
-            return handle_midi_transcription(job, provider, self.db)
-        else:
-            return self._fail(job.id, f"No handler implemented for capability: {capability_name}")
-
-    def _fail(self, job_id: UUID, error: str) -> dict:
-        logger.error(f"Job {job_id} failed: {error}")
+        source_duration = (source.artifact_metadata or {}).get("duration_seconds") or 0.0
+        audio_path = self.storage.root / source.storage_path
+        # Release the read transaction before running a potentially long inference.
         self.db.rollback()
-        self.job_service.update_job_status(job_id, JobStatus.FAILED, error_message=error)
-        return {"status": "failed", "error": error}
+        if not audio_path.is_file():
+            raise FileNotFoundError(f"Input artifact file not found for id {source_id}")
+        initialize_provider_registry()
+        provider = ProviderRegistry.get(capability, provider_key)
+        if not provider.is_available:
+            raise ValueError(f"Provider '{provider_key}' is not available in this environment")
+
+        work.mkdir(parents=True)
+        if capability == JobType.STEM_SEPARATION:
+            files = handle_stem_separation(provider, audio_path, work, params)
+        elif capability == JobType.MIDI_TRANSCRIPTION:
+            files = handle_midi_transcription(provider, audio_path, work, params, source_duration)
+        else:
+            raise ValueError(f"No handler implemented for capability: {capability}")
+        return files, source_id, project_id
+
+    def _publish(
+        self,
+        job_id: UUID,
+        attempt_id: UUID,
+        scratch: Path,
+        files: list[OutputFile],
+        source_id: UUID,
+        project_id: UUID,
+    ) -> dict:
+        staged = scratch / "publish"
+        staged.mkdir()
+        if not files:
+            raise ValueError("Provider produced no output files")
+        prepared = []
+        seen = set()
+        work = (scratch / "work").resolve()
+        for item in files:
+            source = item.path.resolve(strict=True)
+            relative_path = source.relative_to(work)
+            if not source.is_file() or source in seen:
+                raise ValueError("Expected a distinct regular file for each output artifact")
+            seen.add(source)
+            target = staged / relative_path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with source.open("rb") as input_file, target.open("xb") as output_file:
+                shutil.copyfileobj(input_file, output_file)
+                output_file.flush()
+                os.fsync(output_file.fileno())
+            prepared.append((item, target))
+        for directory, _, _ in os.walk(staged, topdown=False):
+            _sync_directory(Path(directory))
+
+        destination = scratch.parent.parent / JOB_RESULTS_DIR / str(attempt_id)
+        if not self.claims.fence(
+            job_id, attempt_id, status=JobStatus.SUCCEEDED, progress=1.0,
+            attempt_id=None, lease_expires_at=None,
+        ):
+            self.db.rollback()
+            return self._current_result(job_id)
+
+        output_ids = []
+        for item, path in prepared:
+            artifact = self.artifacts.create(
+                artifact_type=item.type,
+                project_id=project_id,
+                storage_path=str((destination / path.relative_to(staged)).relative_to(self.storage.root)),
+                producing_job_id=job_id,
+                parent_artifact_id=source_id,
+                file_size_bytes=path.stat().st_size,
+                metadata=item.metadata,
+            )
+            output_ids.append(str(artifact.id))
+        job = self.db.get(Job, job_id, populate_existing=True)
+        job.output = {"artifact_ids": output_ids}
+        self.db.flush()
+
+        destination.parent.mkdir(exist_ok=True)
+        staged.rename(destination)
+        _sync_directory(destination.parent)
+        _sync_directory(destination.parent.parent)
+        _sync_directory(destination.parent.parent.parent)
+        _sync_directory(self.storage.root)
+        # Keep promoted files if commit raises. The server may already have committed.
+        self.db.commit()
+        return {"status": JobStatus.SUCCEEDED, "output_artifact_ids": output_ids}
+
+
+def _sync_directory(directory: Path) -> None:
+    descriptor = os.open(directory, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)

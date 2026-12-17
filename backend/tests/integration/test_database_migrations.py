@@ -2,7 +2,7 @@
 
 import os
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from alembic import command
 from alembic.config import Config
@@ -145,3 +145,36 @@ def test_upgrade_preserves_legacy_recordings_when_it_stops(database, previous_re
         assert MigrationContext.configure(connection).get_current_revision() == previous_revision
     if previous_revision is None:
         assert sa.inspect(engine).get_table_names() == ["audio"]
+
+
+def test_attempt_migration_upgrades_real_previous_schema(database):
+    engine, config = database
+    command.upgrade(config, "20261207_0005")
+    metadata = sa.MetaData()
+    jobs = sa.Table("jobs", metadata, autoload_with=engine)
+    assert "attempt_id" not in jobs.c
+    project_id, running_id, succeeded_id, result_id = (uuid4() for _ in range(4))
+    with DbSession(engine) as session:
+        session.add(Project(id=project_id, name="Existing recordings"))
+        session.commit()
+    if engine.dialect.name == "sqlite":
+        project_id, running_id, succeeded_id = map(str, (project_id, running_id, succeeded_id))
+
+    with engine.begin() as connection:
+        connection.execute(jobs.insert(), [
+            {"id": running_id, "project_id": project_id, "type": "midi_transcription",
+             "status": "running", "input": {}, "output": None},
+            {"id": succeeded_id, "project_id": project_id, "type": "midi_transcription",
+             "status": "succeeded", "input": {}, "output": {"artifact_ids": [str(result_id)]}},
+        ])
+
+    command.upgrade(config, "head")
+    command.check(config)
+
+    with DbSession(engine) as session:
+        interrupted = session.get(Job, UUID(str(running_id)))
+        assert interrupted.status == "running"
+        assert interrupted.attempt_id is None
+        assert interrupted.lease_expires_at is None
+        assert interrupted.attempt_count == 0
+        assert session.get(Job, UUID(str(succeeded_id))).output == {"artifact_ids": [str(result_id)]}

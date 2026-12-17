@@ -187,10 +187,10 @@ The worker loads adapters listed in the same catalog through the execution regis
 1. Client creates a job for a capability
 2. Submission service validates the project, artifact and parameters, pins the provider, and enqueues the job
 3. Celery worker receives the job
-4. `JobDispatcher` resolves the provider
-5. Handler constructs provider input and output directory
-6. Provider runs the model
-7. Handler writes output artifacts and updates the job
+4. `JobDispatcher` atomically claims the job and resolves the provider
+5. Handler prepares provider input and an attempt-specific scratch directory
+6. Provider runs the model and the handler validates its outputs
+7. The worker fences publication on the claim and commits artifact rows with job success
 
 ## Confidence Policy
 
@@ -238,4 +238,4 @@ The API, job dispatcher, handlers, and frontend contracts should remain unchange
 
 ## Current decision
 
-The [component-first studio decision](dev-journal/2026-12-06-component-foundations.md) supersedes the earlier separate piano workspace composition. API, provider and artifact boundaries remain. Alembic owns fresh provisioning and upgrades. HTTP and agent tools share the job submission service. Atomic job claims are tracked separately.
+The [component-first studio decision](dev-journal/2026-12-06-component-foundations.md) supersedes the earlier separate piano workspace composition. API, provider and artifact boundaries remain. Alembic owns fresh provisioning and upgrades. HTTP and agent tools share the job submission service. Worker claims and publication are [fenced by attempt identity](dev-journal/2026-12-16-job-claims.md).

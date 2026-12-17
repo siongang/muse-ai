@@ -40,14 +40,12 @@ def app_client(tmp_path, monkeypatch):
     from app.api.endpoints import audio as audio_endpoint
     from app.api.endpoints import project_artifacts as project_artifacts_endpoint
     from app.api.endpoints import waveform as waveform_endpoint
-    from app.jobs.handlers import midi_transcription as midi_handler
-    from app.jobs.handlers import stem_separation as stem_handler
+    from app.jobs import dispatcher
 
     monkeypatch.setattr(audio_endpoint, "STORAGE_ROOT", storage_root)
     monkeypatch.setattr(project_artifacts_endpoint, "STORAGE_ROOT", storage_root)
     monkeypatch.setattr(waveform_endpoint, "STORAGE_ROOT", storage_root)
-    monkeypatch.setattr(stem_handler, "STORAGE_ROOT", storage_root)
-    monkeypatch.setattr(midi_handler, "STORAGE_ROOT", storage_root)
+    monkeypatch.setattr(dispatcher, "STORAGE_ROOT", storage_root)
 
     from app import main as app_main
 

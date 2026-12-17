@@ -215,10 +215,10 @@ class JobService:
         return job
 
     def record_enqueue_failure(self, job_id: UUID) -> Optional[Job]:
-        """Fail a queued job and return its current state if a worker already advanced it."""
+        """Fail initial publication only if no worker has claimed the job."""
         self.db.execute(
             update(Job)
-            .where(Job.id == job_id, Job.status == JobStatus.QUEUED)
+            .where(Job.id == job_id, Job.status == JobStatus.QUEUED, Job.attempt_count == 0)
             .values(
                 status=JobStatus.FAILED,
                 error_message="The processing queue could not accept this job.",

@@ -47,6 +47,9 @@ class ArtifactService:
         logger.debug(f"Created artifact {artifact.id} type={artifact_type.value}")
         return artifact
 
+    def has_storage_path(self, storage_path: str) -> bool:
+        return self.db.query(Artifact.id).filter(Artifact.storage_path == storage_path).first() is not None
+
     def get(self, artifact_id: UUID) -> Artifact | None:
         return self.db.query(Artifact).filter(Artifact.id == artifact_id).first()
 

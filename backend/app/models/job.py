@@ -5,7 +5,7 @@ This module defines the Job model which represents an audio processing job
 in the database.
 """
 import uuid
-from sqlalchemy import Column, String, DateTime, Text, TypeDecorator, JSON, Float, ForeignKey
+from sqlalchemy import Column, String, DateTime, Text, TypeDecorator, JSON, Float, ForeignKey, Integer
 from sqlalchemy.sql import func
 
 from app.db.base import Base
@@ -85,5 +85,8 @@ class Job(Base):
     output = Column(JSON, nullable=True)
     progress = Column(Float, nullable=True, default=0.0)
     error_message = Column(Text, nullable=True)
+    attempt_id = Column(GUID(), nullable=True)
+    lease_expires_at = Column(DateTime(timezone=True), nullable=True)
+    attempt_count = Column(Integer, nullable=False, server_default="0")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
