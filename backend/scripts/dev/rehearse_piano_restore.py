@@ -4,7 +4,7 @@ import argparse
 import hashlib
 import io
 import os
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 import secrets
 import shutil
@@ -67,10 +67,12 @@ def wait_for(check, child):
 
 
 class Rehearsal:
-    def __init__(self, scratch, pg_bin, timeout):
+    def __init__(self, scratch, options):
         self.scratch = scratch
-        self.pg_bin = pg_bin
-        self.timeout = timeout
+        self.pg_bin = options.pg_bin
+        self.timeout = options.timeout
+        self.caddy = options.caddy
+        self.caddyfile = options.caddyfile
         self.env = {
             "PATH": os.environ["PATH"],
             "LC_ALL": "C",
@@ -112,18 +114,9 @@ class Rehearsal:
                 self.pg("pg_ctl", "-D", cluster, "-m", "fast", "-w", "stop")
 
     @contextmanager
-    def app(self, storage):
-        self.env.update(
-            STORAGE_ROOT=str(storage), REDIS_HOST=LOOPBACK, REDIS_DB="0",
-            REDIS_PORT=str(random_port()), REDIS_PASSWORD=secrets.token_hex(24),
-        )
-        redis_configuration = self.scratch / "redis.conf"
-        redis_configuration.write_text(
-            f"bind {LOOPBACK}\nport {self.env['REDIS_PORT']}\nprotected-mode yes\n"
-            f"requirepass {self.env['REDIS_PASSWORD']}\nsave \"\"\nappendonly no\n"
-        )
-        redis_command = ["redis-server", redis_configuration]
-        with process(redis_command, self.scratch / "redis.log", self.env) as broker:
+    def broker(self):
+        config = self.scratch / "redis.conf"
+        with process(["redis-server", config], self.scratch / "redis.log", self.env) as broker:
             with Redis(host=LOOPBACK, port=int(self.env["REDIS_PORT"]),
                        password=self.env["REDIS_PASSWORD"], socket_timeout=1) as client:
                 def redis_ready():
@@ -133,41 +126,82 @@ class Rehearsal:
                         return False
 
                 wait_for(redis_ready, broker)
-            with socket.socket() as listener:
-                listener.bind((LOOPBACK, 0))
-                listener.listen()
-                port = listener.getsockname()[1]
-                api_command = [sys.executable, "-m", "uvicorn", "app.main:app",
-                               "--fd", str(listener.fileno()), "--no-access-log"]
-                worker_command = [
-                    sys.executable, "-m", "celery", "-A", "app.celery_app", "worker",
-                    "--loglevel=INFO", "--pool=solo", "--without-gossip",
-                    "--without-heartbeat", "--without-mingle",
-                ]
-                with (
-                    process(api_command, self.scratch / "api.log", self.env,
-                            pass_fds=(listener.fileno(),)) as api,
-                    process(worker_command, self.scratch / "worker.log", self.env) as worker,
-                    httpx.Client(base_url=f"http://{LOOPBACK}:{port}", trust_env=False,
-                                 timeout=45) as http,
-                ):
-                    listener.close()
+                yield client
 
-                    def api_ready():
-                        try:
-                            return http.get("/api/health", timeout=1).status_code == 200
-                        except httpx.TransportError:
-                            return False
+    @contextmanager
+    def app(self, storage):
+        redis_dir = Path(tempfile.mkdtemp(prefix="redis-", dir=self.scratch))
+        self.env.update(
+            STORAGE_ROOT=str(storage), REDIS_HOST=LOOPBACK, REDIS_DB="0",
+            REDIS_PORT=str(random_port()), REDIS_PASSWORD=secrets.token_hex(24),
+        )
+        redis_configuration = self.scratch / "redis.conf"
+        redis_configuration.write_text(
+            f"bind {LOOPBACK}\nport {self.env['REDIS_PORT']}\nprotected-mode yes\n"
+            f"requirepass {self.env['REDIS_PASSWORD']}\nsave \"\"\n"
+            f"dir {redis_dir}\nappendonly yes\nappendfsync always\n"
+        )
+        with ExitStack() as services, socket.socket() as listener:
+            listener.bind((LOOPBACK, 0))
+            listener.listen()
+            api_port = listener.getsockname()[1]
+            api_command = [sys.executable, "-m", "uvicorn", "app.main:app",
+                           "--fd", str(listener.fileno()), "--no-access-log"]
+            api = services.enter_context(process(
+                api_command, self.scratch / "api.log", self.env,
+                pass_fds=(listener.fileno(),),
+            ))
+            listener.close()
+            port, auth = api_port, None
+            if self.caddy:
+                port = random_port()
+                password = secrets.token_urlsafe(32)
+                hashed = subprocess.check_output(
+                    [self.caddy, "hash-password"], input=password + "\n",
+                    text=True, env=self.env, stderr=subprocess.DEVNULL,
+                ).strip()
+                gateway_env = dict(
+                    self.env, MUSICAI_PRIVATE_PORT=str(port),
+                    MUSICAI_API_PORT=str(api_port), MUSICAI_WEB_PORT=str(random_port()),
+                    MUSICAI_TESTER_HASH=hashed,
+                )
+                services.enter_context(process(
+                    [self.caddy, "run", "--config", self.caddyfile],
+                    self.scratch / "gateway.log", gateway_env,
+                ))
+                auth = ("tester", password)
+            http = services.enter_context(httpx.Client(
+                base_url=f"http://{LOOPBACK}:{port}", auth=auth, trust_env=False, timeout=125,
+            ))
 
-                    password = self.env["REDIS_PASSWORD"]
-                    redis_port = self.env["REDIS_PORT"]
-                    broker_url = f"redis://:{password}@{LOOPBACK}:{redis_port}/0"
-                    with Celery(broker=broker_url) as probe:
-                        wait_for(lambda: probe.control.ping(timeout=0.5), worker)
-                    wait_for(api_ready, api)
-                    yield http, worker
+            def api_ready():
+                try:
+                    return http.get("/api/health", timeout=1).status_code == 200
+                except httpx.TransportError:
+                    return False
 
-    def submit(self, http, worker, fixture):
+            wait_for(api_ready, api)
+            if auth:
+                for endpoint in ("/", "/study", "/api/health", "/api/projects", "/api/audio/files/example"):
+                    require(http.get(endpoint, auth=None).status_code == 401,
+                            f"Anonymous request was not denied for {endpoint}")
+            yield http
+
+    @contextmanager
+    def worker(self):
+        command = [
+            sys.executable, "-m", "celery", "-A", "app.celery_app", "worker",
+            "--loglevel=INFO", "--pool=solo", "--without-gossip",
+            "--without-heartbeat", "--without-mingle",
+        ]
+        with process(command, self.scratch / "worker.log", self.env) as worker:
+            password = self.env["REDIS_PASSWORD"]
+            port = self.env["REDIS_PORT"]
+            with Celery(broker=f"redis://:{password}@{LOOPBACK}:{port}/0") as probe:
+                wait_for(lambda: probe.control.ping(timeout=0.5), worker)
+            yield worker
+
+    def submit(self, http, fixture):
         project = request(http.post("/api/projects", json={"name": "Piano restore rehearsal"}), 201)
         project_url = f"/api/projects/{project['id']}"
         with fixture.open("rb") as recording:
@@ -179,14 +213,23 @@ class Rehearsal:
         job = request(http.post(f"{project_url}/jobs", json={
             "capability": "midi_transcription",
             "input": {"input_artifact_id": source_id},
-            "params": {"provider_key": PROVIDER},
         }), 201)
+        require(job["provider_key"] == PROVIDER, "API did not select the configured default")
+        require(job["status"] == "queued", "Job was not queued with worker offline")
+        return project_url, job["job_id"], source_id
+
+    def wait_for_job(self, http, worker, project_url, job_id):
         deadline = time.monotonic() + self.timeout
+        peak_rss_kib = 0
         while time.monotonic() < deadline:
             require(worker.poll() is None, "Celery worker exited")
-            job = request(http.get(f"{project_url}/jobs/{job['job_id']}"))
+            rss = subprocess.check_output(
+                ["ps", "-o", "rss=", "-p", str(worker.pid)], text=True, env=self.env,
+            )
+            peak_rss_kib = max(peak_rss_kib, int(rss.strip()))
+            job = request(http.get(f"{project_url}/jobs/{job_id}"))
             if job["status"] == "succeeded":
-                return project_url, job["job_id"], source_id
+                return peak_rss_kib
             require(job["status"] != "failed", "Transcription failed; inspect private logs")
             time.sleep(1)
         raise RuntimeError("Transcription timed out")
@@ -209,6 +252,7 @@ def snapshot(http, project_url, job_id, source_id):
 
     artifacts = {}
     note_count = None
+    midi_note_count = None
     for artifact_id in [source_id, *output_ids]:
         endpoint = f"{project_url}/artifacts/{artifact_id}"
         record = request(http.get(endpoint))
@@ -240,8 +284,10 @@ def snapshot(http, project_url, job_id, source_id):
                     "Missing Transkun provenance")
             if kind == "midi_file":
                 midi = MidiFile(file=io.BytesIO(data))
-                require(any(event.type == "note_on" and event.velocity > 0
-                            for track in midi.tracks for event in track), "MIDI contains no notes")
+                midi_note_count = sum(
+                    event.type == "note_on" and event.velocity > 0
+                    for track in midi.tracks for event in track
+                )
             if kind == "note_events":
                 payload = download.json()
                 require(payload["schema_version"] == 1 and payload["notes"]
@@ -251,27 +297,41 @@ def snapshot(http, project_url, job_id, source_id):
         artifacts[kind] = (record, hashlib.sha256(data).hexdigest())
     require(artifacts.keys() == {"audio_file", "midi_file", "note_events"},
             "Unexpected output artifact types")
+    require(note_count == midi_note_count, "MIDI and note event counts differ")
     return project, job, artifacts, note_count
 
 
 def run(scratch, options):
-    rehearsal = Rehearsal(scratch, options.pg_bin, options.timeout)
+    rehearsal = Rehearsal(scratch, options)
     source_media = scratch / "source-media"
     with rehearsal.database("original") as connection:
         rehearsal.command([sys.executable, "-m", "alembic", "-c", ROOT / "alembic.ini",
                            "upgrade", "head"])
-        with rehearsal.app(source_media) as (http, worker):
-            identity = rehearsal.submit(http, worker, options.fixture)
-            baseline = snapshot(http, *identity)
+        with rehearsal.app(source_media) as http:
+            with rehearsal.broker() as redis:
+                identity = rehearsal.submit(http, options.fixture)
+                queued_at = time.monotonic()
+                require(redis.llen("celery") == 1, "Expected one job in the offline worker queue")
+            with rehearsal.broker() as redis:
+                require(redis.llen("celery") == 1, "Queue did not survive Redis restart")
+                with rehearsal.worker() as worker:
+                    peak_rss_kib = rehearsal.wait_for_job(http, worker, *identity[:2])
+                    baseline = snapshot(http, *identity)
+            print(f"Queued job survived Redis restart and finished in "
+                  f"{time.monotonic() - queued_at:.1f}s, sampled worker RSS "
+                  f"{peak_rss_kib / 1024:.1f} MiB peak.", flush=True)
         # API and worker have stopped writing. Take the database and media backup together.
         dump = scratch / "database.dump"
         rehearsal.pg("pg_dump", *connection, "-Fc", "-f", dump)
         media_backup = scratch / "media-backup"
         shutil.copytree(source_media, media_backup)
-    print(f"Initial HTTP transcription passed ({baseline[-1]} notes and source Range 206).", flush=True)
+    media_bytes = sum(path.stat().st_size for path in media_backup.rglob("*") if path.is_file())
+    print(f"Initial HTTP transcription passed ({baseline[-1]} notes and source Range 206). "
+          f"Backup sizes: {dump.stat().st_size} database bytes, {media_bytes} media bytes.",
+          flush=True)
 
     with rehearsal.database("original"):
-        with rehearsal.app(source_media) as (http, _):
+        with rehearsal.app(source_media) as http, rehearsal.broker(), rehearsal.worker():
             require(snapshot(http, *identity) == baseline, "Readback changed after restart")
     print("Readback matched after PostgreSQL, Redis, API and worker restart.", flush=True)
 
@@ -280,7 +340,7 @@ def run(scratch, options):
     shutil.copytree(media_backup, restored_media)
     with rehearsal.database("restored") as connection:
         rehearsal.pg("pg_restore", *connection, "--exit-on-error", "--single-transaction", dump)
-        with rehearsal.app(restored_media) as (http, _):
+        with rehearsal.app(restored_media) as http, rehearsal.broker(), rehearsal.worker():
             require(snapshot(http, *identity) == baseline, "Readback changed after clean restore")
     print("Clean PostgreSQL and relocated media restore matched all HTTP readbacks.", flush=True)
 
@@ -289,10 +349,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("fixture", type=Path, help="Short, locally permitted solo-piano audio")
     parser.add_argument("--pg-bin", type=Path, required=True, help="PostgreSQL 17 bin directory")
+    parser.add_argument("--caddy", type=Path, help="Caddy binary for the protected entry")
+    parser.add_argument("--caddyfile", type=Path, help="Private deployment Caddyfile")
     parser.add_argument("--timeout", type=int, default=600, help="Job wait in seconds")
     parser.add_argument("--keep-failed-run", action="store_true",
                         help="Keep private logs and data if the rehearsal fails")
     options = parser.parse_args()
+    require(bool(options.caddy) == bool(options.caddyfile), "Provide both Caddy options or neither")
+    if options.caddy:
+        options.caddy = options.caddy.resolve(strict=True)
+        options.caddyfile = options.caddyfile.resolve(strict=True)
     options.fixture = options.fixture.resolve(strict=True)
     options.pg_bin = options.pg_bin.resolve(strict=True)
     version = subprocess.check_output([options.pg_bin / "postgres", "--version"], text=True)
