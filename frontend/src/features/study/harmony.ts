@@ -12,6 +12,17 @@ export type Chord = {
   pitches: number[];
 };
 
+export function chordIndexAt(chords: readonly Chord[], position: number): number {
+  let low = 0;
+  let high = chords.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (chords[middle].end <= position) low = middle + 1;
+    else high = middle;
+  }
+  return low < chords.length && chords[low].start <= position && position < chords[low].end ? low : -1;
+}
+
 const PITCH_NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
 const NATURALS = [0, 2, 4, 5, 7, 9, 11];
@@ -47,6 +58,7 @@ const CANDIDATES = PITCH_NAMES.flatMap((_, root) => CHORDS.map(chord => {
 const GROUP_SECONDS = .065;
 const MIN_CHORD_SECONDS = .13;
 const TRANSCRIBED_MIN_CHORD_SECONDS = .27;
+const PASSING_VOICING_SECONDS = .35;
 const ROLL_SECONDS = .19;
 const ROLL_ATTACK_SECONDS = .25;
 const MIN_POLYPHONY_SECONDS = .04;
@@ -87,11 +99,13 @@ type ArpeggioEvidence = {
   start: number;
 };
 
+type Voicing = { chord: Chord; bassPitch: number; toneMask: number };
+
 function recognize(
   { down, held, released, releaseWeights }: Voices,
   start: number, end: number, roll: boolean, previous?: Chord,
   arpeggio?: ArpeggioEvidence,
-): Chord | null {
+): Voicing | null {
   const weights = new Float64Array(12);
   const pitches: number[] = [];
   const pitchWeights = new Float64Array(128);
@@ -181,13 +195,94 @@ function recognize(
   const tones = match.steps.map((step, index) => spellTone(match.root, step, match.intervals[index]));
   const bassName = tones[match.classes.indexOf(bass)] ?? PITCH_NAMES[bass];
   return {
-    start, end, root, bass: bassName, tones, intervals: [...match.intervals], quality: match.quality,
-    symbol: root + match.suffix + (bass === match.root ? '' : `/${bassName}`),
-    pitches: pitches.filter(pitch => match.classes.includes(pitch % 12) || pitch === bassPitch),
+    bassPitch: bassPitch ?? pitches[0],
+    toneMask: match.mask,
+    chord: {
+      start, end, root, bass: bassName, tones, intervals: [...match.intervals], quality: match.quality,
+      symbol: root + match.suffix + (bass === match.root ? '' : `/${bassName}`),
+      pitches: pitches.filter(pitch => match.classes.includes(pitch % 12) || pitch === bassPitch),
+    },
   };
 }
 
 type NoteBoundary = { time: number; pitch: number; key: number; pedal: number };
+
+type SoundingFrame = { start: number; end: number; mask: number; bass: number };
+type ChordEvidence = Omit<Voicing, 'chord'> & { phraseStart: number; freshTones: number; freshBass: boolean };
+
+function pitchMask(pitches: number[]) {
+  return pitches.reduce((mask, pitch) => mask | 1 << (pitch % 12), 0);
+}
+
+function supportedChange(evidence: ChordEvidence, previous?: ChordEvidence) {
+  const fresh = evidence.freshTones;
+  // Three newly struck classes can establish a chord on their own. A quick legato
+  // change can instead articulate a new bass and a changed chord tone over shared voices.
+  if (hasMultipleClasses(fresh & (fresh - 1))) return true;
+  const bass = evidence.bassPitch % 12;
+  if (!previous || !evidence.freshBass || previous.bassPitch % 12 === bass || !hasMultipleClasses(fresh)) return false;
+  const newTones = evidence.toneMask & ~previous.toneMask;
+  return previous.toneMask === evidence.toneMask || (fresh & newTones & ~(1 << bass)) !== 0;
+}
+
+function keepsChordTones(frames: SoundingFrame[], start: number, end: number, evidence: ChordEvidence) {
+  const { toneMask, bassPitch } = evidence;
+  const bass = bassPitch % 12;
+  let time = start;
+  let low = 0;
+  let high = frames.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (frames[middle].end <= time) low = middle + 1;
+    else high = middle;
+  }
+  for (let i = low; i < frames.length && time < end; i++) {
+    const frame = frames[i];
+    if (frame.start > time) return false;
+    const soundingTones = frame.mask & toneMask;
+    // Losing the lowest octave can briefly expose a different bass. Treat that as
+    // continuity only while the full chord is still voiced above it.
+    const supportedBass = frame.bass === bass ? hasMultipleClasses(soundingTones)
+      : soundingTones === toneMask && (toneMask & (1 << frame.bass)) !== 0;
+    if (!supportedBass) return false;
+    time = frame.end;
+  }
+  return time >= end;
+}
+
+function stabilizeTranscribedChords(chords: Chord[], evidenceByChord: Map<Chord, ChordEvidence>, frames: SoundingFrame[]) {
+  const result: Chord[] = [];
+  for (let i = 0; i < chords.length; i++) {
+    const chord = chords[i];
+    const previous = result.at(-1);
+    const evidence = evidenceByChord.get(chord)!;
+    const previousEvidence = previous && evidenceByChord.get(previous);
+    const samePhrase = previousEvidence?.phraseStart === evidence.phraseStart;
+    const gap = previous ? chord.start - previous.end : Infinity;
+    const fresh = supportedChange(evidence, samePhrase && gap <= ROLL_SECONDS ? previousEvidence : undefined);
+    const next = chords[i + 1];
+    // A passing voice or release can momentarily spell a different chord over the same bass.
+    if (previous && previousEvidence && samePhrase && !fresh && next?.symbol === previous.symbol &&
+        evidenceByChord.get(next)?.phraseStart === evidence.phraseStart &&
+        next.start - previous.end <= PASSING_VOICING_SECONDS &&
+        keepsChordTones(frames, previous.end, next.start, previousEvidence)) {
+      previous.end = next.end;
+      i++;
+      continue;
+    }
+    if (previous?.symbol === chord.symbol && samePhrase && gap <= ROLL_SECONDS) {
+      previous.end = chord.end;
+      continue;
+    }
+    const minimum = fresh ? MIN_CHORD_SECONDS : TRANSCRIBED_MIN_CHORD_SECONDS;
+    if (chord.end - chord.start < minimum) continue;
+    // Carry a supported bass and another chord tone through a short unlabelled transition.
+    if (previous && previousEvidence && samePhrase && gap <= TRANSCRIBED_MIN_CHORD_SECONDS &&
+        keepsChordTones(frames, previous.end, chord.start, previousEvidence)) previous.end = chord.start;
+    result.push(chord);
+  }
+  return result;
+}
 
 /** Estimate chord spans from sounding MIDI notes. Silence and unsupported voicings are gaps. */
 export function analyzeChords(song: Song): Chord[] {
@@ -213,8 +308,8 @@ export function analyzeChords(song: Song): Chord[] {
   const transcribedSource = song.kind === 'audio';
   const chords: Chord[] = [];
   const sparseAttacks = new Set<Chord>();
-  const completeAttacks = new Set<Chord>();
-  const phraseStarts = new Map<Chord, number>();
+  const chordEvidence = new Map<Chord, ChordEvidence>();
+  const frames: SoundingFrame[] = [];
   const down = new Float64Array(128);
   const held = new Float64Array(128);
   const released = new Float64Array(128).fill(-Infinity);
@@ -263,10 +358,14 @@ export function analyzeChords(song: Song): Chord[] {
 
     const end = events[index].time;
     let sounding = 0;
+    let soundingBass = -1;
     let pedalExtended = false;
     for (let pitch = 0; pitch < down.length; pitch++) {
       const pedalHeld = held[pitch] > .15;
-      if (down[pitch] > .15 || pedalHeld) sounding |= 1 << (pitch % 12);
+      if (down[pitch] > .15 || pedalHeld) {
+        if (soundingBass === -1) soundingBass = pitch % 12;
+        sounding |= 1 << (pitch % 12);
+      }
       pedalExtended ||= pedalHeld;
     }
     if (!sounding) {
@@ -276,6 +375,7 @@ export function analyzeChords(song: Song): Chord[] {
       arpeggioAttackGroups = 0;
       continue;
     }
+    if (transcribedSource) frames.push({ start, end, mask: sounding, bass: soundingBass });
     const polyphonic = hasMultipleClasses(sounding);
     if (polyphonic && lastOverlap !== start) overlapStart = start;
     if (polyphonic) lastOverlap = end;
@@ -291,21 +391,22 @@ export function analyzeChords(song: Song): Chord[] {
     const pressed = !rolled && pedalExtended && (attackClassCount >= 3 || previous)
       ? recognize(keyDownVoices, start, end, false, previous) : null;
     const freshVoicing = pressed && attackClassCount >= 3 &&
-      pressed.pitches.every(pitch => attackClasses & (1 << (pitch % 12)));
-    const strict = rolled ?? (pressed && (freshVoicing || pressed.symbol === previous?.symbol)
+      pressed.chord.pitches.every(pitch => attackClasses & (1 << (pitch % 12)));
+    const strict = rolled ?? (pressed && (freshVoicing || pressed.chord.symbol === previous?.symbol)
       ? pressed : recognize(voices, start, end, false, previous));
     const estimated = roll && !strict ? recognize(voices, start, end, true, previous) : null;
     // Released tones can complete a roll or bridge choppy releases of the same harmony.
     // A complete sounding voicing supersedes the released evidence.
-    const chord = strict ?? (estimated && (!previous || estimated.symbol === previous.symbol) ? estimated : null);
-    if (!chord) continue;
+    const voicing = strict ?? (estimated && (!previous || estimated.chord.symbol === previous.symbol) ? estimated : null);
+    if (!voicing) continue;
+    const { chord, bassPitch, toneMask } = voicing;
     if (previous?.symbol === chord.symbol &&
-        (start - previous.end <= GROUP_SECONDS || chord === estimated)) {
+        (start - previous.end <= GROUP_SECONDS || voicing === estimated)) {
       previous.end = chord.end;
     } else {
       // Place a rolled harmony at its first supported attack within this contiguous phrase.
-      if (chord === estimated || attack) {
-        const attackWindow = chord === estimated ? ROLL_ATTACK_SECONDS : GROUP_SECONDS * 2;
+      if (voicing === estimated || attack) {
+        const attackWindow = voicing === estimated ? ROLL_ATTACK_SECONDS : GROUP_SECONDS * 2;
         const lowerBound = Math.max(lastSilence, last?.end ?? 0, start - attackWindow);
         for (const pitch of chord.pitches) {
           const onset = onsets[pitch];
@@ -314,12 +415,14 @@ export function analyzeChords(song: Song): Chord[] {
       }
       chords.push(chord);
       if (transcribedSource) {
-        phraseStarts.set(chord, lastSilence);
         const earliestAttack = Math.max(lastSilence, last?.end ?? 0, start - GROUP_SECONDS * 2);
-        const freshClasses = new Set(chord.pitches
-          .filter(pitch => onsets[pitch] >= earliestAttack && onsets[pitch] <= start + GROUP_SECONDS)
-          .map(pitch => pitch % 12));
-        if (freshClasses.size >= 3) completeAttacks.add(chord);
+        const freshPitches = chord.pitches.filter(pitch => onsets[pitch] >= earliestAttack &&
+          onsets[pitch] <= start + GROUP_SECONDS);
+        chordEvidence.set(chord, {
+          phraseStart: lastSilence, bassPitch, toneMask,
+          freshTones: pitchMask(freshPitches) & toneMask,
+          freshBass: freshPitches.includes(bassPitch),
+        });
       }
       if (!hasMultipleClasses(attackClasses)) sparseAttacks.add(chord);
     }
@@ -347,20 +450,6 @@ export function analyzeChords(song: Song): Chord[] {
       stable.push(current);
     }
   }
-  if (!transcribedSource) return stable.filter(chord => chord.end - chord.start >= MIN_CHORD_SECONDS);
-
-  const transcribed: Chord[] = [];
-  for (const chord of stable) {
-    const previous = transcribed.at(-1);
-    // A short choppy release can interrupt the same pitch evidence without a silence
-    // or a supported change in between. Keep it as one span.
-    if (previous?.symbol === chord.symbol && phraseStarts.get(previous) === phraseStarts.get(chord) &&
-        chord.start - previous.end <= ROLL_SECONDS) {
-      previous.end = chord.end;
-    } else {
-      const minimum = completeAttacks.has(chord) ? MIN_CHORD_SECONDS : TRANSCRIBED_MIN_CHORD_SECONDS;
-      if (chord.end - chord.start >= minimum) transcribed.push(chord);
-    }
-  }
-  return transcribed;
+  return transcribedSource ? stabilizeTranscribedChords(stable, chordEvidence, frames)
+    : stable.filter(chord => chord.end - chord.start >= MIN_CHORD_SECONDS);
 }

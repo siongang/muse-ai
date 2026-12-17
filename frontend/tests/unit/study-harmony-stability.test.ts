@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { analyzeChords } from '../../src/features/study/harmony';
+import { analyzeChords, chordIndexAt } from '../../src/features/study/harmony';
 import type { Song } from '../../src/features/study/song';
 
 function voicing(pitches: number[], start: number, end: number, soundEnd = end, velocity = 80): Song['notes'] {
@@ -123,4 +123,60 @@ test('audio leaves a quick monophonic melody and its silence unlabeled', () => {
   ];
   const chords = analyzeChords({ id: 'melody', title: 'Melody', kind: 'audio', duration: 1, notes });
   assert.deepEqual(chords, []);
+});
+
+function analyzeRecording(notes: Song['notes']) {
+  return analyzeChords({ id: 'recording', title: 'Recording', kind: 'audio', duration: 2, notes });
+}
+
+test('audio carries supported harmony through conflicting pedal tails to the next attack', () => {
+  const chords = analyzeRecording([
+    ...voicing([48, 55], 0, .55, .7),
+    ...voicing([52], 0, .36, .48),
+    ...voicing([58, 59], .36, .55, .66),
+    ...voicing([43, 47, 50, 53], .55, 1.1),
+  ]);
+  assert.deepEqual(chords.map(({ start, end, symbol }) => [start, end, symbol]),
+    [[0, .55, 'C'], [.55, 1.1, 'G7']]);
+});
+
+test('audio keeps the chord through an octave release and a returning bass', () => {
+  const chords = analyzeRecording([
+    ...voicing([48], 0, .4),
+    ...voicing([52, 55, 60], 0, 1),
+    ...voicing([48], .62, 1),
+  ]);
+  assert.deepEqual(chords.map(({ start, end, symbol }) => [start, end, symbol]), [[0, 1, 'C']]);
+});
+
+test('audio suppresses brief upper notes that suggest a different chord over the same bass', () => {
+  const chords = analyzeRecording([
+    ...voicing([48, 55], 0, .9),
+    ...voicing([52], 0, .3),
+    ...voicing([51, 56], .3, .62),
+    ...voicing([52], .62, .9),
+  ]);
+  assert.deepEqual(chords.map(({ start, end, symbol }) => [start, end, symbol]), [[0, .9, 'C']]);
+});
+
+test('audio preserves an articulated legato change using a common held tone', () => {
+  const chords = analyzeRecording([
+    ...voicing([48, 52], 0, .4),
+    ...voicing([55], 0, 1),
+    ...voicing([39, 46], .4, .59),
+    ...voicing([48, 52], .59, 1),
+  ]);
+  assert.deepEqual(chords.map(({ start, end, symbol }) => [start, end, symbol]),
+    [[0, .4, 'C'], [.4, .59, 'E♭'], [.59, 1, 'C']]);
+});
+
+test('Study resolves a chord directly at each seek and leaves rests unlabelled', () => {
+  const chords = analyzeRecording([
+    ...voicing([48, 52, 55], .1, .4),
+    ...voicing([43, 47, 50, 53], .52, .95),
+    ...voicing([40, 55, 60], .95, 1.13),
+  ]);
+  const seekPositions = [1.13, .95, .52, .4, .1, 0, .949, .999, .51, .399, .6, 2];
+  assert.deepEqual(seekPositions.map(position => chords[chordIndexAt(chords, position)]?.symbol ?? null),
+    [null, 'C/E', 'G7', null, 'C', null, 'G7', 'C/E', null, 'C', 'G7', null]);
 });

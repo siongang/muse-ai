@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { useStudySong } from "./use-study-song";
-import { analyzeChords, pitchName, type Chord } from "./harmony";
+import { analyzeChords, chordIndexAt, pitchName, type Chord } from "./harmony";
 import { ImportDialog } from "./import-dialog";
 import { estimateKeys } from "./key-analysis";
 import { PianoKeyboard, PianoRoll } from "./piano-views";
@@ -286,7 +286,7 @@ export function StudyWorkspace({ initialFullKeyboard, initialVariant }: {
   const keyRegions = useMemo(() => estimateKeys(song, chords), [song, chords]);
   const prepared = useMemo(() => prepareNotes(song), [song]);
   const selected = selection?.songId === song.id ? selection.note : undefined;
-  const active = chords.findIndex((chord) => chord.start <= player.position && player.position < chord.end);
+  const active = chordIndexAt(chords, player.position);
   const activeNotes = new Map<string, "pressed" | "held">();
   const activePitches = new Map<number, "pressed" | "held">();
 
