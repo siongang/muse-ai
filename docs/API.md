@@ -28,6 +28,26 @@ The example requires the [Transkun piano runtime](../backend/README.md#transkun-
 
 Submission verifies that the artifact belongs to the project and has the required audio type. Stem separation takes an `audio_file`. MIDI transcription takes an `audio_file` or `stem_audio`. An unknown provider key returns 400, a known provider with missing runtime components returns 503, and an invalid parameter or artifact type returns 422. These failures create no job. If publication to the broker raises an error, the response is still 201 with a durable job ID. A job that no worker has claimed is marked failed with a queue error. Once the broker is available, submit again with the same source and params to create a new job.
 
+### DuET bar timing
+
+With [local evaluation enabled](../backend/README.md#duet-for-local-bar-timing-evaluation), a successful Transkun job queues a separate DuET job from its committed MIDI. Submit the same operation manually for an existing generated MIDI or to retry it.
+
+```json
+{
+  "capability": "bar_timing",
+  "input": {"input_artifact_id": "generated-midi-artifact-uuid"},
+  "params": {"provider_key": "duet"}
+}
+```
+
+The input must be a generated `midi_file` in the same project. Submit against an existing MIDI result to reuse that performance. Use `GET /api/projects/{project_id}/jobs?job_type=bar_timing&input_artifact_id={midi_id}` to find its jobs. The success result lists a `bar_map` artifact with the MIDI as parent. Find previous maps with the artifact list's `artifact_type=bar_map` and `parent_artifact_id` filters. The original MIDI remains available while DuET runs and after a failure.
+
+The version 1 payload contains estimated complete intervals in performance seconds. A pickup can have measure number 0, and numbers can have gaps when an interval has insufficient timing support. A completed analysis can contain an empty measure array. See the [capability contract](CAPABILITIES.md#bar_timing).
+
+```json
+{"schema_version": 1, "measures": [{"number": 1, "start": 0.1, "end": 2.1, "meter": "4/4"}]}
+```
+
 ### Authorized YouTube audio
 
 `POST /api/projects/{project_id}/artifacts/youtube-audio` accepts JSON with a single `video_id` field. The string must contain exactly 11 ASCII letters, digits, underscores or hyphens. The API checks that the project exists before contacting YouTube. A successful request returns HTTP 201 and the same source-audio receipt as a file upload, with a sanitized filename derived from the video title. The source artifact records the video ID, display title and downloader in `metadata.extra`. Submit the usual transcription job with the returned artifact ID.

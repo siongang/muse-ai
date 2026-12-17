@@ -57,6 +57,9 @@ def _register_all() -> None:
         CAPABILITY_NAME as MIDI,
     )
     from app.capabilities.chords import ChordAnalysisInput, ChordAnalysisOutput, CAPABILITY_NAME as CHORDS
+    from app.capabilities.bar_timing import (
+        BarTimingInput, BarTimingJobParams, BarTimingOutput, CAPABILITY_NAME as BARS,
+    )
 
     CapabilityRegistry.register(CapabilityDefinition(
         name=STEMS,
@@ -74,6 +77,15 @@ def _register_all() -> None:
         input_schema=MidiTranscriptionInput,
         output_schema=MidiTranscriptionOutput,
         job_params_schema=MidiTranscriptionJobParams,
+        status="available",
+    ))
+    CapabilityRegistry.register(CapabilityDefinition(
+        name=BARS,
+        display_name="Bar Timing",
+        description="Estimate piano measures on the performance timeline.",
+        input_schema=BarTimingInput,
+        output_schema=BarTimingOutput,
+        job_params_schema=BarTimingJobParams,
         status="available",
     ))
     CapabilityRegistry.register(CapabilityDefinition(

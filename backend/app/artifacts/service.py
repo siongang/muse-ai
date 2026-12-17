@@ -18,6 +18,14 @@ from app.models.artifact import Artifact
 logger = logging.getLogger(__name__)
 
 
+def is_generated_midi(artifact: Artifact) -> bool:
+    return (
+        artifact.type == ArtifactType.MIDI_FILE
+        and artifact.producing_job_id is not None
+        and artifact.parent_artifact_id is not None
+    )
+
+
 class ArtifactService:
     def __init__(self, db: Session):
         self.db = db

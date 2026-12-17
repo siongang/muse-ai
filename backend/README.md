@@ -89,6 +89,27 @@ after the service restart and after restoration into a fresh database and media
 root. This run used the piano-only Transkun environment on loopback. Hosted
 staging and stem separation remain open.
 
+## DuET for local bar timing evaluation
+
+Enable DuET only for local noncommercial evaluation. The [published checkpoint](https://huggingface.co/Wayne42/DuET) is CC BY-NC 4.0. Install the [DuET source revision](https://github.com/wei-zeng98/DuET/tree/ba5a21466fba4c70c60e851cff65ae47c96de963) in a separate Python 3.11 environment and keep the checkpoint outside the repository. The worker uses the CPU. The example installs the released library and downloads a pinned local checkpoint.
+
+```bash
+duet_eval_dir="$HOME/.local/share/musicai-duet"
+python3.11 -m venv "$duet_eval_dir/venv"
+"$duet_eval_dir/venv/bin/python" -m pip install \
+  "git+https://github.com/wei-zeng98/DuET.git@ba5a21466fba4c70c60e851cff65ae47c96de963"
+"$duet_eval_dir/venv/bin/hf" download Wayne42/DuET --revision 27e1ed4d66c5e36fdc656517317ffeb65e6fc58e \
+  --local-dir "$duet_eval_dir/checkpoint" config.json model.safetensors LICENSE-MODEL
+
+export MUSICAI_DUET_LOCAL_EVAL=1
+export MUSICAI_DUET_PYTHON="$duet_eval_dir/venv/bin/python"
+export MUSICAI_DUET_MODEL_DIR="$duet_eval_dir/checkpoint"
+```
+
+Set the three variables in both the API and worker. An existing isolated DuET environment or source checkout can set `MUSICAI_DUET_PYTHONPATH` to the absolute source and dependency directories, separated by the platform's Python path delimiter. Check `GET /api/capabilities/bar_timing/providers` before submitting a job. The API checks for runtime modules and bundle files without loading weights. The worker validates the bundle and its hashes during local inference.
+
+With Transkun selected for the recording, the worker queues DuET after saving the MIDI and note events. The same worker can process both jobs. Run an [explicit bar timing job](../docs/API.md#duet-bar-timing) for an existing generated MIDI or to retry a failed follow-up. Unset `MUSICAI_DUET_LOCAL_EVAL` to disable new analysis. Completed bar maps remain available.
+
 ## Authorized YouTube audio import
 
 The optional YouTube ingest endpoint is disabled by default. For an authorized private trial, install `backend/requirements-youtube.txt` in the API's Python environment, put Node.js 22 or newer, FFmpeg and ffprobe on the API's PATH, and set `MUSICAI_YOUTUBE_IMPORT=1` in the API process. The worker uses the existing Transkun runtime and job flow.

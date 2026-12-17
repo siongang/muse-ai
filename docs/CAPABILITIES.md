@@ -68,6 +68,18 @@ Before publication, the handler revalidates provider output, parses the MIDI wit
 
 ---
 
+## `bar_timing`
+
+**Purpose:** Estimate piano measure boundaries and meters on the original performance timeline.
+
+**Pipeline input:** A project-generated `midi_file` artifact. The worker queues DuET separately after successfully publishing Transkun MIDI when local evaluation is enabled.
+
+**Output:** A JSON `bar_map` artifact with `schema_version: 1` and `measures`. Each measure has `number`, `start`, `end`, and `meter`. Times are performance seconds. Numbers match DuET's printed measures, including number 0 for a pickup. The output includes only intervals whose endpoints both map inside the source performance. Numbers strictly increase and intervals may have gaps. Confidence is null.
+
+**Provider:** `duet`, disabled by default and available only through the [local evaluation runtime](../backend/README.md#duet-for-local-bar-timing-evaluation). Metadata includes the DuET package and checkpoint version, checkpoint SHA-256, CPU device and processing time. A submitted bar job pins the provider. MIDI production and bar analysis have independent status and result artifacts.
+
+---
+
 ## `stem_separation`
 
 **Purpose:** Separate a mixed recording into isolated stems. This is an optional capability for mixed audio.

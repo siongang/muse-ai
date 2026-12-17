@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 
 MODEL_MODULES = frozenset({
-    "basic_pitch", "beat_this", "demucs", "keras", "madmom", "onnxruntime",
+    "basic_pitch", "beat_this", "demucs", "duet", "keras", "madmom", "onnxruntime",
     "piano_transcription_inference", "tensorflow", "tensorflow_hub", "torch",
     "torchaudio", "transformers", "transkun",
 })

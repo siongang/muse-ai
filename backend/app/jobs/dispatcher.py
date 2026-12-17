@@ -10,17 +10,20 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.artifacts.schemas import ArtifactType
-from app.artifacts.service import ArtifactService
+from app.artifacts.service import ArtifactService, is_generated_midi
+from app.capabilities.duet_runtime import duet_available
 from app.capabilities.registry import CapabilityRegistry
 from app.core.constants import (
     DEFAULT_PROVIDERS, JOB_ATTEMPTS_DIR, JOB_RESULTS_DIR, JOBS_DIR, JobStatus, JobType, STORAGE_ROOT,
 )
 from app.jobs.claims import JobClaims, MAX_ATTEMPTS
+from app.jobs.handlers.bar_timing import handle_bar_timing
 from app.jobs.handlers.midi_transcription import handle_midi_transcription
 from app.jobs.handlers.stem_separation import handle_stem_separation
 from app.jobs.outputs import OutputFile
 from app.models.job import Job
 from app.providers.registry import ProviderRegistry, initialize_provider_registry
+from app.services.job_service import JobService
 from app.storage.local_storage import LocalStorage
 
 logger = logging.getLogger(__name__)
@@ -93,14 +96,17 @@ class JobDispatcher:
         accepted_types = {ArtifactType.AUDIO_FILE}
         if capability == JobType.MIDI_TRANSCRIPTION:
             accepted_types.add(ArtifactType.STEM_AUDIO)
-        if source.type not in accepted_types:
+        if capability == JobType.BAR_TIMING:
+            if not is_generated_midi(source):
+                raise ValueError("Bar timing requires a generated midi_file artifact")
+        elif source.type not in accepted_types:
             raise ValueError(f"{capability} requires an audio artifact")
 
         source_duration = (source.artifact_metadata or {}).get("duration_seconds") or 0.0
-        audio_path = self.storage.root / source.storage_path
+        input_path = self.storage.root / source.storage_path
         # Release the read transaction before running a potentially long inference.
         self.db.rollback()
-        if not audio_path.is_file():
+        if not input_path.is_file():
             raise FileNotFoundError(f"Input artifact file not found for id {source_id}")
         initialize_provider_registry()
         provider = ProviderRegistry.get(capability, provider_key)
@@ -109,9 +115,11 @@ class JobDispatcher:
 
         work.mkdir(parents=True)
         if capability == JobType.STEM_SEPARATION:
-            files = handle_stem_separation(provider, audio_path, work, params)
+            files = handle_stem_separation(provider, input_path, work, params)
         elif capability == JobType.MIDI_TRANSCRIPTION:
-            files = handle_midi_transcription(provider, audio_path, work, params, source_duration)
+            files = handle_midi_transcription(provider, input_path, work, params, source_duration)
+        elif capability == JobType.BAR_TIMING:
+            files = handle_bar_timing(provider, input_path, work, source_duration)
         else:
             raise ValueError(f"No handler implemented for capability: {capability}")
         return files, source_id, project_id
@@ -157,6 +165,7 @@ class JobDispatcher:
             return self._current_result(job_id)
 
         output_ids = []
+        transkun_midi_id = None
         for item, path in prepared:
             artifact = self.artifacts.create(
                 artifact_type=item.type,
@@ -168,6 +177,8 @@ class JobDispatcher:
                 metadata=item.metadata,
             )
             output_ids.append(str(artifact.id))
+            if item.type == ArtifactType.MIDI_FILE and item.metadata.model_provider_key == "transkun_v2":
+                transkun_midi_id = artifact.id
         job = self.db.get(Job, job_id, populate_existing=True)
         job.output = {"artifact_ids": output_ids}
         self.db.flush()
@@ -180,7 +191,18 @@ class JobDispatcher:
         _sync_directory(self.storage.root)
         # Keep promoted files if commit raises. The server may already have committed.
         self.db.commit()
+        if transkun_midi_id is not None:
+            self._queue_bar_timing(project_id, transkun_midi_id)
         return {"status": JobStatus.SUCCEEDED, "output_artifact_ids": output_ids}
+
+    def _queue_bar_timing(self, project_id: UUID, midi_id: UUID) -> None:
+        # Only the winning publisher submits a follow-up, after committing the MIDI.
+        # An enqueue failure is recorded on the bar job by the submission service.
+        try:
+            if duet_available():
+                JobService(self.db).submit_job(project_id, JobType.BAR_TIMING, midi_id, {"provider_key": "duet"})
+        except Exception:
+            logger.exception("Could not submit DuET follow-up for artifact %s", midi_id)
 
 
 def _sync_directory(directory: Path) -> None:

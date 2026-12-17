@@ -1,0 +1,7 @@
+# DuET measure timing for local evaluation
+
+[MUS-92](https://linear.app/music-ai-platform/issue/MUS-92/generate-optional-duet-bar-intervals-from-existing-piano-midi-for) adds a separate bar timing job consuming an existing piano MIDI artifact. When the evaluation runtime is enabled, the Transkun publisher commits its MIDI and note events before submitting DuET. Duplicate delivery of a completed transcription returns the existing artifacts. A broker error for DuET fails its own job. A process exit between the transcription commit and follow-up submission can leave a MIDI with no bar job. Submit the explicit bar job against that MIDI to recover.
+
+The upstream DuET API generates an engraving, while its layout stage receives the aligned quarter-note grid and final measure geometry. The local adapter observes that layout call in a dedicated Python process and maps the supported measure endpoints to performance seconds. It preserves the engraving's measure numbers and meters, advances a pickup start past its unwritten leading rest and excludes intervals outside the source. Temporary score files stay under the worker attempt directory. The published output is a versioned bar map with MIDI lineage and checkpoint provenance.
+
+The provider requires explicit local opt-in and a local checkpoint. [MUS-79](https://linear.app/music-ai-platform/issue/MUS-79/evaluate-duet-bar-timing-and-score-export-before-commercial-adoption) tracks checkpoint clearance and quality evaluation for broader adoption.

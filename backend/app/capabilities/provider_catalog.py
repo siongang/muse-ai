@@ -4,6 +4,8 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import Callable
 
+from app.capabilities.duet_runtime import duet_available
+
 TRANSKUN_CONFIG = "2.0.conf"
 TRANSKUN_CHECKPOINT = "2.0.pt"
 TRANSKUN_THRESHOLDS = (0.5, 0.3)
@@ -55,6 +57,11 @@ PROVIDERS = {
             "midi_transcription", "transkun_v2",
             "Transcribe solo piano with the optional Transkun V2 CPU runtime.",
             "app.providers.midi.transkun", "TranskunProvider", transkun_available,
+        ),
+        ProviderDescriptor(
+            "bar_timing", "duet",
+            "Estimate piano measure boundaries with DuET for local noncommercial evaluation.",
+            "app.providers.bar_timing.duet_provider", "DuetProvider", duet_available,
         ),
     )
 }

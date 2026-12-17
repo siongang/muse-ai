@@ -15,6 +15,7 @@ class ArtifactType(str, Enum):
     MIDI_FILE     = "midi_file"     # .mid file
     NOTE_EVENTS   = "note_events"   # per-note CSV/JSON
     CHORD_MAP     = "chord_map"     # chord timeline JSON
+    BAR_MAP       = "bar_map"       # measure intervals in performance seconds
     WAVEFORM_DATA = "waveform_data" # rendered waveform peaks for UI
     SHEET_MUSIC   = "sheet_music"   # MusicXML or PDF
 
