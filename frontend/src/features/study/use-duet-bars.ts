@@ -37,10 +37,10 @@ export function decodeDuetBars(payload: unknown, duration: number): DuetMeasure[
     if (!measure || typeof measure !== "object") return;
     const { number, start, end, meter } = measure;
     const previous = result.at(-1);
-    if (!Number.isSafeInteger(number) || number <= (previous?.number ?? 0) ||
+    if (!Number.isSafeInteger(number) || number <= (previous?.number ?? -1) ||
       !Number.isFinite(start) || !Number.isFinite(end) || start < (previous?.end ?? 0) ||
       end <= start || end > duration ||
-      typeof meter !== "string" || !/^[1-9]\d?\/[1-9]\d?$/.test(meter)) return;
+      typeof meter !== "string" || !/^[1-9]\d*\/[1-9]\d*$/.test(meter)) return;
     result.push({ number, start, end, meter });
   }
   return result;
