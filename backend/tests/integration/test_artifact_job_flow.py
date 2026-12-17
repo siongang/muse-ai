@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 from io import BytesIO
+from pathlib import Path
 import shutil
 import subprocess
 import wave
@@ -206,16 +207,24 @@ def test_upload_preserves_original_when_filename_matches_converted_output(app_cl
 
 
 @pytest.fixture
-def make_webm(tmp_path):
-    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
-        pytest.skip("requires FFmpeg and FFprobe")
+def require_ffmpeg():
+    if not shutil.which("ffmpeg"):
+        pytest.skip("requires FFmpeg")
 
-    def encode(output_format="webm", *, video=False):
+
+@pytest.fixture
+def make_webm(tmp_path, require_ffmpeg):
+    if not shutil.which("ffprobe"):
+        pytest.skip("requires FFprobe")
+
+    def encode(output_format="webm", *, video=False, duration="0.2", live=False):
         output = tmp_path / f"fixture.{output_format}"
         cmd = ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440"]
         if video:
             cmd += ["-f", "lavfi", "-i", "color=size=16x16:rate=10", "-c:v", "libvpx"]
-        cmd += ["-t", "0.2", "-c:a", "libopus", "-f", output_format, str(output)]
+        if live:
+            cmd += ["-live", "1"]
+        cmd += ["-t", duration, "-c:a", "libopus", "-f", output_format, str(output)]
         subprocess.run(cmd, check=True, capture_output=True, timeout=10)
         return output.read_bytes()
 
@@ -293,9 +302,108 @@ def test_upload_handles_webm_probe_timeout(app_client, monkeypatch):
         files={"file": ("timeout.webm", header_only, "audio/webm")},
     )
     assert response.status_code == 422, response.text
-    assert "Could not read WebM audio streams" in response.json()["detail"]
+    assert response.json()["detail"] == "Checking WebM audio timed out. Try a shorter recording."
     assert client.get(artifacts_url).json() == []
-    assert list(storage_root.glob("audio/*/*")) == []
+    assert list(storage_root.glob("audio/*")) == []
+
+
+@pytest.mark.parametrize("extra_frames", [0, 1])
+def test_upload_checks_wav_limit_at_decoded_sample_boundary(app_client, monkeypatch, require_ffmpeg, extra_frames):
+    from app.audio_engine.converter import audio_converter
+
+    monkeypatch.setattr(audio_converter, "MAX_AUDIO_DURATION_SECONDS", 60)
+    original = BytesIO()
+    with wave.open(original, "wb") as wav:
+        wav.setparams((2, 2, 44100, 0, "NONE", "not compressed"))
+        wav.writeframes(b"\x00" * (4 * (44100 * 60 + extra_frames)))
+
+    client, storage_root = app_client
+    artifacts_url = f"/api/projects/{_create_project(client)}/artifacts"
+    response = client.post(
+        f"{artifacts_url}/source-audio",
+        files={"file": ("canonical.wav", original.getvalue(), "audio/wav")},
+    )
+    if extra_frames:
+        assert response.status_code == 422, response.text
+        assert response.json()["detail"] == "Recording exceeds the 1-minute limit."
+        assert client.get(artifacts_url).json() == []
+        assert list(storage_root.glob("audio/*")) == []
+    else:
+        assert response.status_code == 201, response.text
+        assert response.json()["duration"] == 60
+        [artifact] = client.get(artifacts_url).json()
+        original_path = storage_root / artifact["metadata"]["extra"]["original_storage_path"]
+        assert original_path.read_bytes() == original.getvalue()
+
+
+def test_upload_bounds_webm_without_declared_duration(app_client, make_webm, monkeypatch):
+    from app.audio_engine.converter import audio_converter
+
+    original = make_webm(duration="61", live=True)
+    run = subprocess.run
+    decoded_frames = []
+
+    def record_conversion_output(cmd, **kwargs):
+        result = run(cmd, **kwargs)
+        if cmd[0] == "ffmpeg":
+            with wave.open(cmd[-1], "rb") as wav:
+                decoded_frames.append(wav.getnframes())
+        return result
+
+    monkeypatch.setattr(audio_converter, "MAX_AUDIO_DURATION_SECONDS", 60)
+    monkeypatch.setattr(audio_converter.subprocess, "run", record_conversion_output)
+    client, storage_root = app_client
+    artifacts_url = f"/api/projects/{_create_project(client)}/artifacts"
+    response = client.post(
+        f"{artifacts_url}/source-audio",
+        files={"file": ("live.webm", original, "audio/webm")},
+    )
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"] == "Recording exceeds the 1-minute limit."
+    assert decoded_frames == [60 * 44100 + 1]
+    assert client.get(artifacts_url).json() == []
+    assert list(storage_root.glob("audio/*")) == []
+
+
+@pytest.mark.parametrize("extension", ["wav", "webm"])
+def test_upload_rejects_truncated_audio(app_client, make_webm, extension):
+    if extension == "wav":
+        original = BytesIO()
+        with wave.open(original, "wb") as wav:
+            wav.setparams((1, 2, 44100, 0, "NONE", "not compressed"))
+            wav.writeframes(b"\x00" * 44100)
+        truncated = original.getvalue()[:-100]
+    else:
+        truncated = make_webm(live=True)[:-100]
+    client, storage_root = app_client
+    artifacts_url = f"/api/projects/{_create_project(client)}/artifacts"
+    response = client.post(
+        f"{artifacts_url}/source-audio",
+        files={"file": (f"truncated.{extension}", truncated, "application/octet-stream")},
+    )
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"] == "Could not decode audio. The file may be corrupt or unsupported."
+    assert client.get(artifacts_url).json() == []
+    assert list(storage_root.glob("audio/*")) == []
+
+
+def test_upload_cleans_up_partial_conversion_on_timeout(app_client, dummy_audio_upload, monkeypatch):
+    from app.audio_engine.converter import audio_converter
+
+    def time_out(cmd, **kwargs):
+        assert cmd[0] == "ffmpeg"
+        assert kwargs["timeout"] == 60
+        Path(cmd[-1]).write_bytes(b"partial PCM")
+        raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+
+    monkeypatch.setattr(audio_converter.subprocess, "run", time_out)
+    client, storage_root = app_client
+    artifacts_url = f"/api/projects/{_create_project(client)}/artifacts"
+    response = client.post(f"{artifacts_url}/source-audio", files={"file": dummy_audio_upload})
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"] == "Audio conversion timed out. Try a shorter recording."
+    assert client.get(artifacts_url).json() == []
+    assert list(storage_root.glob("audio/*")) == []
 
 
 def test_waveform_endpoint_returns_waveform_data(app_client, dummy_audio_upload, monkeypatch):

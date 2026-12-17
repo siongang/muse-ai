@@ -7,13 +7,21 @@ for consistent playback in the audio engine.
 import json
 import logging
 import subprocess
+import tempfile
+import wave
 from pathlib import Path
 from typing import Optional, Dict, Any
 
 logger = logging.getLogger(__name__)
 
+MAX_AUDIO_DURATION_SECONDS = 30 * 60
+_CONVERSION_TIMEOUT_SECONDS = 60
 _MAX_EBML_HEADER_BYTES = 4096
 _WEBM_PROBE_TIMEOUT_SECONDS = 10
+
+
+class AudioConversionError(ValueError):
+    """An upload cannot be converted within the supported recording limits."""
 
 
 def _read_ebml_element(header: bytes, offset: int, limit: int) -> tuple[bytes, int, int]:
@@ -52,7 +60,7 @@ def _validate_webm_audio(input_path: Path) -> None:
         if document_types != [b"webm"]:
             raise ValueError("Invalid WebM document type")
     except ValueError as exc:
-        raise ValueError("Expected a valid WebM audio file") from exc
+        raise AudioConversionError("Expected a valid WebM audio file.") from exc
 
     try:
         result = subprocess.run(
@@ -70,15 +78,17 @@ def _validate_webm_audio(input_path: Path) -> None:
             timeout=_WEBM_PROBE_TIMEOUT_SECONDS,
         )
         info = json.loads(result.stdout)
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, ValueError) as exc:
-        raise ValueError("Could not read WebM audio streams") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise AudioConversionError("Checking WebM audio timed out. Try a shorter recording.") from exc
+    except (subprocess.CalledProcessError, ValueError) as exc:
+        raise AudioConversionError("Could not read WebM audio streams.") from exc
 
     formats = info.get("format", {}).get("format_name", "").split(",")
     if "webm" not in formats:
-        raise ValueError("Expected a valid WebM audio file")
+        raise AudioConversionError("Expected a valid WebM audio file.")
     streams = info.get("streams", [])
     if not streams or any(stream.get("codec_type") != "audio" for stream in streams):
-        raise ValueError("WebM uploads must contain only audio streams")
+        raise AudioConversionError("WebM uploads must contain only audio streams.")
 
 
 class AudioConverter:
@@ -102,76 +112,64 @@ class AudioConverter:
         input_path: Path,
         output_path: Path,
     ) -> Dict[str, Any]:
-        """
-        Convert audio file to standard WAV format.
-        
-        Args:
-            input_path: Path to input audio file
-            output_path: Path where converted WAV will be saved
-            
-        Returns:
-            Dict with conversion metadata (duration, sample_rate, channels, file_size)
-            
-        Raises:
-            FileNotFoundError: If input file doesn't exist
-            subprocess.CalledProcessError: If ffmpeg conversion fails
-            RuntimeError: If ffmpeg is not installed
-        """
-        if not input_path.exists():
-            raise FileNotFoundError(f"Input file not found: {input_path}")
-        
-        # Ensure output directory exists
+        """Decode to canonical PCM and publish it only after validating its length."""
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        
-        try:
-            is_webm = input_path.suffix.lower() == ".webm"
-            if is_webm:
-                _validate_webm_audio(input_path)
+        is_webm = input_path.suffix.lower() == ".webm"
+        if is_webm:
+            _validate_webm_audio(input_path)
 
-            # Convert to WAV with specific parameters
-            # -i: input file
-            # -ar: sample rate
-            # -ac: audio channels
-            # -acodec: audio codec
-            # -sample_fmt: sample format (16-bit signed integer)
-            # -y: overwrite output file
+        # Count decoded samples at a fixed rate, independent of source duration and
+        # timestamps. Keep one extra frame to distinguish a clip at the limit from
+        # an overlong clip. Disabling reinitialization keeps the filter's sample count
+        # across frames even if the source tries to change its audio format midstream.
+        max_frames = MAX_AUDIO_DURATION_SECONDS * cls.TARGET_SAMPLE_RATE
+        audio_filter = f"aresample={cls.TARGET_SAMPLE_RATE},asetpts=N/SR/TB,atrim=end_sample={max_frames + 1}"
+        with tempfile.TemporaryDirectory(dir=output_path.parent) as temp_dir:
+            partial_path = Path(temp_dir) / output_path.name
             cmd = [
-                "ffmpeg",
-                *(["-nostdin", "-protocol_whitelist", "file", "-xerror"] if is_webm else []),
-                "-i", str(input_path),
+                "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-err_detect", "explode",
+                "-abort_on", "empty_output", "-protocol_whitelist", "file", "-max_streams", "32",
+                "-reinit_filter", "0", "-i", str(input_path),
                 *(["-map", "0:a:0"] if is_webm else []),
+                "-af", audio_filter,
                 "-ar", str(cls.TARGET_SAMPLE_RATE),
-                "-ac", str(cls.TARGET_CHANNELS),
-                "-acodec", "pcm_s16le",  # 16-bit PCM
-                "-y",  # Overwrite output
-                str(output_path)
+                "-channel_layout", "stereo",
+                "-c:a", "pcm_s16le", "-map_metadata", "-1", "-f", "wav", str(partial_path),
             ]
-            
-            logger.info(f"Converting audio: {input_path.name} -> {output_path.name}")
-            
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                check=True
-            )
-            
-            logger.info(f"Conversion successful: {output_path}")
-            
-            # Get metadata from converted file
-            metadata = cls.get_audio_metadata(output_path)
-            
-            return metadata
-            
-        except FileNotFoundError:
-            logger.error("FFmpeg not found. Please install ffmpeg.")
-            raise RuntimeError(
-                "FFmpeg is not installed. Install it using: "
-                "sudo apt-get install ffmpeg (Linux) or brew install ffmpeg (Mac)"
-            )
-        except subprocess.CalledProcessError as e:
-            logger.error(f"FFmpeg conversion failed: {e.stderr}")
-            raise RuntimeError(f"Audio conversion failed: {e.stderr}")
+            try:
+                result = subprocess.run(
+                    cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                    timeout=_CONVERSION_TIMEOUT_SECONDS,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise AudioConversionError("Audio conversion timed out. Try a shorter recording.") from exc
+
+            if result.returncode or result.stderr:
+                # Some demuxers log truncated input and still exit successfully.
+                raise AudioConversionError("Could not decode audio. The file may be corrupt or unsupported.")
+
+            try:
+                with wave.open(str(partial_path), "rb") as wav:
+                    frames = wav.getnframes()
+                    if frames == 0:
+                        raise AudioConversionError("The file contains no audio.")
+                    if frames > max_frames:
+                        raise AudioConversionError(
+                            f"Recording exceeds the {MAX_AUDIO_DURATION_SECONDS // 60}-minute limit."
+                        )
+                    wav.setpos(frames - 1)
+                    if len(wav.readframes(1)) != cls.TARGET_CHANNELS * cls.TARGET_BIT_DEPTH // 8:
+                        raise AudioConversionError("The converted audio is incomplete.")
+            except (wave.Error, EOFError) as exc:
+                raise AudioConversionError("Could not read the converted audio.") from exc
+
+            partial_path.replace(output_path)
+            return {
+                "duration": frames / cls.TARGET_SAMPLE_RATE,
+                "sample_rate": cls.TARGET_SAMPLE_RATE,
+                "channels": cls.TARGET_CHANNELS,
+                "file_size": output_path.stat().st_size,
+            }
     
     @classmethod
     def get_audio_metadata(cls, audio_path: Path) -> Dict[str, Any]:

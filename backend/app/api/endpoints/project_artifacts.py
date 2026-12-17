@@ -1,4 +1,6 @@
 """Project-scoped artifact endpoints."""
+import logging
+import shutil
 from uuid import UUID, uuid4
 from pathlib import Path
 
@@ -11,13 +13,14 @@ from app.artifacts.schemas import ArtifactMetadata, ArtifactType
 from app.core.constants import STORAGE_ROOT
 from app.db.session import get_db
 from app.schemas.artifact import ArtifactMetadataResponse, ArtifactResponse, SourceAudioUploadResponse
-from app.services.audio_conversion_service import AudioConversionService
+from app.services.audio_conversion_service import AudioConversionError, AudioConversionService
 from app.services.project_service import ProjectService
 from app.storage.local_storage import LocalStorage
 from app.utils.security import sanitize_filename, validate_file_size
 from app.core.constants import AUDIO_EXTENSIONS, MAX_FILE_SIZE_BYTES
 
 router = APIRouter(tags=["project-artifacts"])
+logger = logging.getLogger(__name__)
 
 
 def get_artifact_service(db: Session = Depends(get_db)) -> ArtifactService:
@@ -88,44 +91,31 @@ def upload_source_audio(
     # The converter writes converted.wav alongside the uploaded file.
     storage_filename = "source.wav" if sanitized_filename.lower() == "converted.wav" else sanitized_filename
     artifact_id = uuid4()
+    upload_dir = None
+    committed = False
     try:
+        upload_dir = storage.audio_path(str(artifact_id))
         original_path = storage.save_audio_file(
             audio_id=str(artifact_id),
             file=file.file,
             filename=storage_filename,
         )
         original_file_size = original_path.stat().st_size
+        if original_file_size == 0:
+            raise AudioConversionError("The audio file is empty.")
         if not validate_file_size(original_file_size):
-            try:
-                original_path.unlink()
-            except OSError:
-                pass
             raise HTTPException(
                 status_code=http_status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                 detail="File too large",
             )
 
         original_storage_path = str(original_path.relative_to(storage.root))
-        try:
-            conversion_result = conversion_service.convert_audio_file(
-                audio_id=artifact_id,
-                original_path=original_path,
-            )
-        except Exception as conv_exc:
-            for path_to_remove in [
-                original_path,
-                Path(STORAGE_ROOT) / "audio" / str(artifact_id) / "converted.wav",
-            ]:
-                try:
-                    path_to_remove.unlink(missing_ok=True)
-                except OSError:
-                    pass
-            raise HTTPException(
-                status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"Could not process audio file: {conv_exc}",
-            ) from conv_exc
+        conversion_result = conversion_service.convert_audio_file(
+            audio_id=artifact_id,
+            original_path=original_path,
+        )
         converted_storage_path = conversion_result["converted_path"]
-        converted_file_size = (Path(STORAGE_ROOT) / converted_storage_path).stat().st_size
+        converted_file_size = (storage.root / converted_storage_path).stat().st_size
         metadata = conversion_result["metadata"]
 
         artifact = artifact_service.create(
@@ -147,6 +137,7 @@ def upload_source_audio(
             file_size_bytes=converted_file_size,
         )
         artifact_service.db.commit()
+        committed = True
         return SourceAudioUploadResponse(
             artifact_id=artifact.id,
             filename=sanitized_filename,
@@ -158,11 +149,20 @@ def upload_source_audio(
         )
     except HTTPException:
         raise
+    except AudioConversionError as exc:
+        raise HTTPException(
+            status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
     except Exception as exc:
+        logger.exception("Source audio upload failed for %s", artifact_id)
         raise HTTPException(
             status_code=http_status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to upload source audio: {exc}",
+            detail="Failed to upload source audio. Try again later.",
         ) from exc
+    finally:
+        if upload_dir is not None and not committed:
+            shutil.rmtree(upload_dir, ignore_errors=True)
 
 
 @router.get("", response_model=list[ArtifactResponse])
