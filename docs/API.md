@@ -12,6 +12,8 @@ Current code owns exact fields through FastAPI OpenAPI, app/schemas, app/capabil
 4. Poll GET /api/projects/{project_id}/jobs/{job_id}. Successful output.artifact_ids identifies durable results.
 5. Resolve GET /api/projects/{project_id}/artifacts/{artifact_id}, then its scoped download URL. List artifacts through the project artifact endpoint. Waveform requests use the artifact route.
 
+The source-audio endpoint accepts audio-only WebM files uploaded with a `.webm` extension. It returns HTTP 422 for invalid WebM or files containing non-audio streams.
+
 ```json
 {
   "capability": "midi_transcription",
