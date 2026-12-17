@@ -1,0 +1,20 @@
+[Unit]
+Description=Music AI private staging Transkun worker
+After=network-online.target
+RequiresMountsFor=/srv/musicai/media
+AssertPathIsMountPoint=/srv/musicai/media
+
+[Service]
+User=musicai
+Group=musicai
+WorkingDirectory=/opt/musicai/current/backend
+EnvironmentFile=/etc/musicai/backend.env
+ExecStart=/opt/musicai/piano-venv/bin/celery -A app.celery_app worker --loglevel=info --pool=solo
+Restart=on-failure
+RestartSec=5s
+KillMode=mixed
+TimeoutStopSec=65min
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target
