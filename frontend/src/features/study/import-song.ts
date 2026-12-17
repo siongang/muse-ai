@@ -1,7 +1,7 @@
 import { hasMidiHeader, MAX_MIDI_BYTES, parseMidiSong } from "./midi-song";
 import type { Song } from "./song";
-import type { StudyRevision } from "./study-reopen";
-import { transcribeAudio } from "./transcribe-audio";
+import { transcribeAudio, type ImportTranscriptionEvents } from "./transcribe-audio";
+import { parseYouTubeVideoId } from "./youtube-link";
 
 const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
 const MIDI_EXTENSIONS = ["mid", "midi"];
@@ -145,12 +145,14 @@ function titleFromFilename(name: string, fallback: string) {
 
 export async function importSong(
   source: File | string, signal: AbortSignal, progress: (message: string) => void,
-  { onRevision, onSubmitting }: { onRevision?: (revision: StudyRevision) => void; onSubmitting?: () => void } = {},
+  events: ImportTranscriptionEvents = {},
 ): Promise<Song> {
   signal.throwIfAborted();
   let file: File | undefined;
   let downloadResult: { bytes: ArrayBuffer; name: string; type: string };
   if (typeof source === "string") {
+    const videoId = parseYouTubeVideoId(source);
+    if (videoId) return transcribeAudio({ videoId }, signal, progress, events);
     progress("Downloading file…");
     downloadResult = await download(source, signal);
   } else {
@@ -176,5 +178,5 @@ export async function importSong(
     file = new File([bytes], audioName, { type: audioType === "webm" ? "audio/webm" : type });
   }
   const title = titleFromFilename(audioName, "Piano recording");
-  return transcribeAudio(file, bytes, title, signal, progress, onRevision, onSubmitting);
+  return transcribeAudio({ file, audio: bytes, title }, signal, progress, events);
 }

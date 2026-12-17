@@ -44,6 +44,7 @@ export function ImportDialog({ open, onClose, onSong }: {
   const picker = useRef<HTMLInputElement>(null);
   const request = useRef<{ controller: AbortController; submitting: boolean } | null>(null);
   const [lastSource, setLastSource] = useState<File | string | null>(null);
+  const [downloadingYouTube, setDownloadingYouTube] = useState(false);
   const [submissionPending, setSubmissionPending] = useState(false);
   const [waitingForResult, setWaitingForResult] = useState(false);
   const [submitted, setSubmitted] = useState<StudyRevision>();
@@ -78,6 +79,7 @@ export function ImportDialog({ open, onClose, onSong }: {
     request.current?.controller.abort();
     if (!request.current?.submitting) request.current = null;
     setProgress("");
+    setDownloadingYouTube(false);
     setWaitingForResult(false);
   }
 
@@ -117,8 +119,12 @@ export function ImportDialog({ open, onClose, onSong }: {
       if (typeof source === "string" || source instanceof File) {
         setLastSource(source);
         const song = await importSong(source, controller.signal, onProgress, {
+          onDownloadingYouTube() {
+            setDownloadingYouTube(true);
+          },
           onSubmitting() {
             setLastSource(null);
+            setDownloadingYouTube(false);
             attempt.submitting = true;
             setSubmissionPending(true);
             onProgress("Submitting transcription…");
@@ -164,6 +170,7 @@ export function ImportDialog({ open, onClose, onSong }: {
       if (request.current === attempt) {
         request.current = null;
         setProgress("");
+        setDownloadingYouTube(false);
         setSubmissionPending(false);
         setWaitingForResult(false);
       }
@@ -171,7 +178,7 @@ export function ImportDialog({ open, onClose, onSong }: {
   }
 
   const busy = Boolean(progress) || submissionPending;
-  const stoppingWait = submissionPending || waitingForResult;
+  const stoppingWait = downloadingYouTube || submissionPending || waitingForResult;
 
   return (
     <dialog
@@ -188,7 +195,7 @@ export function ImportDialog({ open, onClose, onSong }: {
           <Icon name="close" />
         </button>
       </header>
-      <p className={styles.dialogIntro}>Open a MIDI file or a solo piano recording.</p>
+      <p className={styles.dialogIntro}>Open a MIDI file, a solo piano recording, or a YouTube video.</p>
       <input
         ref={picker}
         type="file"
@@ -223,13 +230,13 @@ export function ImportDialog({ open, onClose, onSong }: {
         className={styles.urlForm}
         onSubmit={(event) => { event.preventDefault(); if (url.trim()) void start(url.trim()); }}
       >
-        <label htmlFor="study-source-url">Or open a direct file link</label>
+        <label htmlFor="study-source-url">YouTube or direct file link</label>
         <div>
           <input id="study-source-url" type="url" placeholder="https://…" value={url} onChange={(event) => setUrl(event.currentTarget.value)} disabled={busy} required />
           <button type="submit" className={styles.solidButton} aria-label="Import from link" disabled={!url.trim() || busy}><Icon name="link" /> Open</button>
         </div>
       </form>
-      <p className={styles.importHint}>MIDI up to 4 MB is read in your browser. Audio up to 50 MB is sent to the server. Files can be up to 30 minutes long. Links must point to a downloadable file.</p>
+      <p className={styles.importHint}>MIDI up to 4 MB is read in your browser. The server processes audio up to 50 MB. Files can be up to 30 minutes long. Only import YouTube audio you have permission to download.</p>
       {(progress || error || notice) && (
         <div className={styles.importFeedback}>
           <p role={error ? "alert" : "status"}>{progress || error || notice}</p>
@@ -238,7 +245,8 @@ export function ImportDialog({ open, onClose, onSong }: {
               cancel();
               if (stoppingWait) setLastSource(null);
               setNotice(submissionPending ? "Stopped waiting. The server hasn’t confirmed the submission yet."
-                : waitingForResult ? "Stopped waiting. Transcription can continue in the background." : "Import cancelled.");
+                : waitingForResult ? "Stopped waiting. Transcription can continue in the background."
+                : downloadingYouTube ? "Stopped waiting for the YouTube download." : "Import cancelled.");
             }}>{stoppingWait ? "Stop waiting" : "Cancel import"}</button>
           ) : lastSource && !busy ? (
             <button type="button" className={styles.outlineButton} onClick={() => { if (lastSource) void start(lastSource); }}>Retry</button>
@@ -257,7 +265,7 @@ export function ImportDialog({ open, onClose, onSong }: {
         </div>
       ) : submitted && !busy ? (
         <div className={styles.importFeedback}>
-          <p>Your {submissionWarning ? "previous" : "last"} upload is available in this tab.</p>
+          <p>Your {submissionWarning ? "previous" : "last"} recording is available in this tab.</p>
           <button type="button" className={styles.outlineButton} onClick={() => void start(submitted)}>Check transcription</button>
         </div>
       ) : null}

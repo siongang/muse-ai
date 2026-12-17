@@ -107,7 +107,7 @@ type Artifact = {
   type: string;
   parent_artifact_id: string | null;
   producing_job_id: string | null;
-  metadata?: { duration_seconds?: number; extra?: { filename?: unknown } };
+  metadata?: { duration_seconds?: number; extra?: { filename?: unknown; youtube_title?: unknown } };
 };
 
 function assertRevision(revision: StudyRevision) {
@@ -203,12 +203,13 @@ async function loadSource(projectId: string, sourceId: string, signal: AbortSign
   if (!isTime(duration) || duration === 0 || duration > MAX_STUDY_DURATION) {
     throw new Error("This recording has an unsupported duration.");
   }
-  const filename = artifact.metadata?.extra?.filename;
+  const { filename, youtube_title: youtubeTitle } = artifact.metadata?.extra ?? {};
+  const filenameTitle = typeof filename === "string" && !/[/\\]/.test(filename)
+    ? filename.replace(/\.[^.]+$/, "").trim() : "";
   return {
     id: sourceId,
     kind: "audio",
-    title: typeof filename === "string" && !/[/\\]/.test(filename)
-      ? filename.replace(/\.[^.]+$/, "").trim() || "Piano recording" : "Piano recording",
+    title: (typeof youtubeTitle === "string" && youtubeTitle.trim()) || filenameTitle || "Piano recording",
     duration,
     notes: [],
     audioUrl: `/api${downloadPath(projectId, sourceId)}`,

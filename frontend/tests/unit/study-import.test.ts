@@ -5,6 +5,7 @@ import { importSong } from "../../src/features/study/import-song";
 import { MAX_MIDI_BYTES, parseMidiSong } from "../../src/features/study/midi-song";
 import { reopenStudyRevision, type StudyRevision } from "../../src/features/study/study-reopen";
 import { decodeNoteEvents, UnconfirmedSubmissionError } from "../../src/features/study/transcribe-audio";
+import { parseYouTubeVideoId } from "../../src/features/study/youtube-link";
 
 const freshSignal = () => new AbortController().signal;
 const noProgress = () => {};
@@ -12,6 +13,8 @@ const endOfTrack = [0, 0xff, 0x2f, 0];
 const tempo120 = [0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20];
 const commonTime = [0, 0xff, 0x58, 4, 4, 2, 24, 8];
 const note = [0, 0x90, 60, 85, 0x83, 0x60, 0x80, 60, 0];
+const videoId = "M7lc1UVf-VE";
+const videoUrl = `https://youtu.be/${videoId}?si=share-token&t=120`;
 
 function midi(...tracks: number[][]) {
   const bytes = [
@@ -131,6 +134,37 @@ test("a direct link rejects non-HTTP links, redirected pages and oversize stream
   assert.equal(cancelled, true);
 });
 
+test("YouTube video links resolve to a single ID across common URL forms", () => {
+  for (const link of [
+    videoUrl,
+    `https://www.youtube.com/watch?list=playlist&v=${videoId}`,
+    `https://m.youtube.com/watch?v=${videoId}`,
+    `https://youtube.com/shorts/${videoId}`,
+    `https://www.youtube.com/live/${videoId}`,
+    `https://www.youtube-nocookie.com/embed/${videoId}`,
+  ]) {
+    assert.equal(parseYouTubeVideoId(link), videoId);
+  }
+  assert.equal(parseYouTubeVideoId("https://youtube.com.host.test/piano.wav"), undefined);
+});
+
+test("malformed and playlist-only YouTube links fail before a project or browser fetch", async t => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected fetch"); });
+  for (const link of [
+    "https://www.youtube.com/playlist?list=PL123",
+    `https://www.youtube.com/watch?v=${videoId}&v=${videoId}`,
+    `https://youtu.be/${videoId}?v=abcdefghijk`,
+    `https://youtu.be/${videoId}/extra`,
+    `https://www.youtube.com/watch?v=${videoId}%0A`,
+    "https://www.youtube.com/watch?v=too-short",
+    `https://www.youtube.com:8443/watch?v=${videoId}`,
+    `https://name@www.youtube.com/watch?v=${videoId}`,
+  ]) {
+    await assert.rejects(importSong(link, freshSignal(), noProgress), /YouTube link to a single video/);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
 const payload = {
   schema_version: 1,
   duration_seconds: 2,
@@ -207,6 +241,89 @@ test("audio uploads source bytes and resolves a job's scoped result artifacts", 
   assert.equal(result.bpm, undefined);
   assert.equal(paths.length, 8);
   assert.deepEqual(messages, ["Uploading recording…", "Loading piano notes…"]);
+});
+
+test("YouTube submits only the video ID for the source and opens one scoped Transkun result", async t => {
+  const projectPath = `/api/projects/${projectId}`;
+  const artifactsPath = `${projectPath}/artifacts`;
+  const submitted: { path: string; body: unknown }[] = [];
+  const onRevision = t.mock.fn();
+  const messages: string[] = [];
+  t.mock.method(globalThis, "fetch", async (path: string, options: RequestInit) => {
+    if (options.method === "POST") submitted.push({ path, body: JSON.parse(String(options.body)) });
+    if (path === "/api/projects") return json({ id: projectId });
+    if (path === `${artifactsPath}/youtube-audio`) {
+      return json({ artifact_id: sourceId, project_id: projectId, filename: "Evening_Prelude.wav", duration: 2 });
+    }
+    if (path === `${projectPath}/jobs`) {
+      return json({ ...transcription, provider_key: "transkun_v2", status: "queued" });
+    }
+    if (path === `${projectPath}/jobs/${jobId}`) {
+      return json({ ...transcription, provider_key: "transkun_v2", status: "succeeded", output: { artifact_ids: [midiId, noteEventsId] } });
+    }
+    if (path === `${artifactsPath}/${sourceId}`) {
+      return json({
+        ...originalArtifact, metadata: { duration_seconds: 2, extra: { filename: "Evening_Prelude.wav", youtube_title: "Evening Prelude" } },
+      });
+    }
+    if (path === `${artifactsPath}/${noteEventsId}/download`) return json(payload);
+    const metadata = { project_id: projectId, parent_artifact_id: sourceId, producing_job_id: jobId };
+    if (path === `${artifactsPath}/${midiId}`) return json({ ...metadata, id: midiId, type: "midi_file" });
+    if (path === `${artifactsPath}/${noteEventsId}`) return json({ ...metadata, id: noteEventsId, type: "note_events" });
+    throw new Error(`Unexpected request: ${path}`);
+  });
+  const result = await importSong(videoUrl, freshSignal(), message => messages.push(message), { onRevision });
+  assert.deepEqual(submitted, [
+    { path: "/api/projects", body: { name: `YouTube · ${videoId}` } },
+    { path: `${artifactsPath}/youtube-audio`, body: { video_id: videoId } },
+    { path: `${projectPath}/jobs`, body: {
+      capability: "midi_transcription", input: { input_artifact_id: sourceId }, params: { provider_key: "transkun_v2" },
+    } },
+  ]);
+  assert.deepEqual(onRevision.mock.calls[0].arguments, [{ projectId, sourceId, jobId }]);
+  assert.deepEqual(messages, ["Preparing YouTube import…", "Downloading YouTube audio…", "Loading piano notes…"]);
+  assert.equal(result.kind, "audio");
+  assert.equal(result.title, "Evening Prelude");
+  assert.equal(result.audio, undefined);
+  assert.equal(result.audioUrl, `${artifactsPath}/${sourceId}/download`);
+  assert.equal(result.midiUrl, `${artifactsPath}/${midiId}/download`);
+  assert.equal(result.notes[0].pitch, 60);
+});
+
+test("YouTube download failures give bounded guidance and never start or retry a job", async t => {
+  const cases = [
+    [503, /isn’t available on this server/],
+    [413, /too large/],
+    [422, /Check that it’s public/],
+    [502, /Check that it’s public/],
+    [504, /download timed out/],
+  ] as const;
+  for (const [status, expected] of cases) {
+    const fetch = t.mock.method(globalThis, "fetch", async (path: string) => {
+      if (path === "/api/projects") return json({ id: projectId });
+      assert.equal(path, `/api/projects/${projectId}/artifacts/youtube-audio`);
+      return Response.json({ detail: "Downloader failed in /private/tmp" }, { status });
+    });
+    await assert.rejects(importSong(videoUrl, freshSignal(), noProgress), (failure: Error) => {
+      assert.match(failure.message, expected);
+      assert.doesNotMatch(failure.message, /private/);
+      return true;
+    });
+    assert.equal(fetch.mock.callCount(), 2);
+    fetch.mock.restore();
+  }
+});
+
+test("stopping a YouTube download fences a late source receipt", async t => {
+  const controller = new AbortController();
+  const fetch = t.mock.method(globalThis, "fetch", async (path: string) => {
+    if (path === "/api/projects") return json({ id: projectId });
+    assert.equal(path, `/api/projects/${projectId}/artifacts/youtube-audio`);
+    controller.abort();
+    return json({ artifact_id: sourceId, project_id: projectId, filename: "Recording.wav", duration: 2 });
+  });
+  await assert.rejects(importSong(videoUrl, controller.signal, noProgress), { name: "AbortError" });
+  assert.equal(fetch.mock.callCount(), 2);
 });
 
 test("WebM with an MP3 filename reaches audio-only validation with the original bytes", async t => {

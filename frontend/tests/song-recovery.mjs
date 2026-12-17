@@ -1,6 +1,7 @@
 // Start the frontend, then run STUDY_URL=http://localhost:3000/study node tests/song-recovery.mjs.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const url = process.env.STUDY_URL || 'http://localhost:3000/study';
@@ -95,6 +96,10 @@ try {
   const submissions = [];
   const unexpected = [];
   const jobsRead = [];
+  const youtubeDownloads = [];
+  const youtubeRequests = [];
+  let projectCreations = 0;
+  let recordingUploads = 0;
   let recordingReads = 0;
   const jobStatuses = new Map([[retryId, 'queued']]);
   let submittedJobId = retryId;
@@ -102,6 +107,8 @@ try {
   let holdUpload;
   let holdSubmission;
   let uploadError;
+  let holdYouTubeDownload;
+  let youtubeDownloadError;
   const wav = recordingWav();
   const fixtures = new Map([
     [artifactPath(sourceId), {
@@ -124,16 +131,33 @@ try {
   }
 
   page.on('pageerror', error => browserErrors.push(error.message));
+  page.on('request', request => {
+    const host = new URL(request.url()).hostname;
+    if (host === 'youtu.be' || host === 'youtube.com' || host.endsWith('.youtube.com')) {
+      youtubeRequests.push(request.url());
+    }
+  });
   await page.route('**/api/**', async route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (request.method() === 'POST' && path === '/api/projects') {
+      projectCreations += 1;
       return route.fulfill({ json: { id: projectId } });
     }
     if (request.method() === 'POST' && path === projectPath + '/artifacts/source-audio') {
+      recordingUploads += 1;
       if (holdUpload) await holdUpload;
       if (uploadError) return route.fulfill(uploadError);
       return route.fulfill({ json: { artifact_id: sourceId, duration } }).catch(() => {});
+    }
+    if (request.method() === 'POST' && path === projectPath + '/artifacts/youtube-audio') {
+      youtubeDownloads.push(request.postDataJSON());
+      const downloadError = youtubeDownloadError;
+      if (holdYouTubeDownload) await holdYouTubeDownload;
+      if (downloadError) return route.fulfill(downloadError);
+      return route.fulfill({
+        json: { project_id: projectId, artifact_id: sourceId, duration, filename: 'Evening_Prelude.wav' },
+      }).catch(() => {});
     }
     if (request.method() === 'POST' && path === projectPath + '/jobs') {
       submissions.push(request.postDataJSON());
@@ -186,6 +210,14 @@ try {
     await seek.fill(String(from));
     await button('Play').click();
     await waitForPlaybackPast(from + 0.1);
+  }
+
+  async function readMidiDownload() {
+    const bytes = await download.evaluate(async link => {
+      const response = await fetch(link.href);
+      return [...new Uint8Array(await response.arrayBuffer())];
+    });
+    return Buffer.from(bytes);
   }
 
   async function assertResult(jobId, noteName) {
@@ -241,11 +273,7 @@ try {
   assert.equal(page.url(), firstRevision);
   assert.deepEqual(new Set(jobsRead), new Set([retryId]), 'Reload fetches the selected job while a newer revision exists');
   assert.equal(await download.getAttribute('download'), '');
-  const midiBytes = await download.evaluate(async link => {
-    const response = await fetch(link.href);
-    return [...new Uint8Array(await response.arrayBuffer())];
-  });
-  assert.deepEqual(Buffer.from(midiBytes), midiFile(60), 'The MIDI download still resolves after reload');
+  assert.deepEqual(await readMidiDownload(), midiFile(60), 'The MIDI download still resolves after reload');
 
   await page.goto(new URL('/piano/' + projectId + '/' + newerId, url).href);
   await assertResult(newerId, 'E4');
@@ -397,6 +425,7 @@ try {
   assert.equal(submissions.length, 6, 'Recovery reads the submitted job without resubmitting');
   assert.equal(await storedReceipt(), null, 'Opening the confirmed result clears the tab receipt');
 
+  const beforeFailedImport = submissions.length;
   loseSubmissionResponse = false;
   submittedJobId = failedId;
   await page.goto(url);
@@ -409,7 +438,7 @@ try {
   assert.equal(selectedJobId(), null, 'A failed import leaves the current song selected');
   const failedReceipt = `/study?projectId=${projectId}&jobId=${failedId}&sourceId=${sourceId}`;
   assert.equal(await storedReceipt(), failedReceipt, 'A failed import keeps its confirmed receipt');
-  assert.equal(submissions.length, 7, 'A failed job is never retried automatically');
+  assert.equal(submissions.length, beforeFailedImport + 1, 'A failed job is never retried automatically');
   await closeImport();
   await example.waitFor();
 
@@ -421,25 +450,92 @@ try {
   await openRecording.waitFor();
   assert.equal(selectedJobId(), null, 'Checking a failed job does not select the recording');
   assert.equal(await storedReceipt(), failedReceipt, 'Checking a failed job keeps its receipt until opened');
-  assert.equal(submissions.length, 7, 'Checking a failed job does not submit it again');
+  assert.equal(submissions.length, beforeFailedImport + 1, 'Checking a failed job does not submit it again');
   await openRecording.click();
   await heading.waitFor();
   await retry.waitFor();
   assert.equal(selectedJobId(), failedId);
-  assert.equal(submissions.length, 7, 'Opening the original recording does not submit a job');
+  assert.equal(submissions.length, beforeFailedImport + 1, 'Opening the original recording does not submit a job');
   const beforeFailedPlay = recordingReads;
   await playOriginal();
   assert.equal(recordingReads, beforeFailedPlay + 1, 'The restored failed import plays its original audio');
   submittedJobId = retryId;
   await retry.click();
   await openNotes.waitFor();
-  assert.equal(submissions.length, 8, 'Only an explicit retry submits a new job for the same source');
+  assert.equal(submissions.length, beforeFailedImport + 2, 'Only an explicit retry submits a new job for the same source');
   assert.deepEqual(submissions.at(-1), submissions.at(-2));
 
+  console.log('Passed revision recovery, import cancellation, explicit reopening, upload validation and local MIDI.');
+
+  const initialProjectCreations = projectCreations;
+  const initialRecordingUploads = recordingUploads;
+  const initialJobSubmissions = submissions.length;
+  const videoId = 'M7lc1UVf-VE';
+  const screenshots = process.env.STUDY_YOUTUBE_SCREENSHOTS;
+  const linkInput = dialog.getByRole('textbox', { name: 'YouTube or direct file link' });
+  const importLink = async link => {
+    await linkInput.fill(link);
+    await dialogButton('Import from link').click();
+  };
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(url);
+  await example.waitFor();
+  await button('Import song').click();
+  await importLink('https://www.youtube.com/playlist?list=PL123');
+  await dialog.getByRole('alert').filter({ hasText: /single video/ }).waitFor();
+  assert.equal(projectCreations, initialProjectCreations, 'Invalid YouTube links do not create a project');
+
+  let finishYouTubeDownload;
+  holdYouTubeDownload = new Promise(resolve => { finishYouTubeDownload = resolve; });
+  const youtubeDownloadStarted = page.waitForRequest(request => request.url().endsWith('/artifacts/youtube-audio'));
+  await importLink(`https://youtu.be/${videoId}?si=fixture`);
+  await youtubeDownloadStarted;
+  await dialog.getByText('Downloading YouTube audio…', { exact: true }).waitFor();
+  if (screenshots) await page.screenshot({ path: join(screenshots, 'youtube-downloading-mobile.png') });
+  await dialogButton('Stop waiting').click();
+  await dialog.getByText('Stopped waiting for the YouTube download.', { exact: true }).waitFor();
+  finishYouTubeDownload();
+  holdYouTubeDownload = undefined;
+  assert.equal(submissions.length, initialJobSubmissions, 'Stopping the download does not start a transcription');
+
+  youtubeDownloadError = { status: 422, json: { detail: 'Video unavailable' } };
+  await importLink(`https://m.youtube.com/watch?v=${videoId}`);
+  await dialog.getByRole('alert').filter({ hasText: /Couldn’t download audio from this YouTube video/ }).waitFor();
+  if (screenshots) await page.screenshot({ path: join(screenshots, 'youtube-download-error-mobile.png') });
+  assert.equal(submissions.length, initialJobSubmissions, 'A failed download does not start a transcription');
+  assert.equal(youtubeDownloads.length, 2, 'The browser does not repeat a failed download automatically');
+
+  youtubeDownloadError = undefined;
+  submittedJobId = newerId;
+  jobStatuses.set(newerId, 'succeeded');
+  fixtures.set(artifactPath(sourceId), {
+    ...artifact(sourceId, 'audio_file'),
+    metadata: { duration_seconds: duration, extra: { filename: 'Evening_Prelude.wav', youtube_title: 'Evening Prelude' } },
+  });
+  await importLink(`https://www.youtube.com/shorts/${videoId}`);
+  const youtubeHeading = page.getByRole('heading', { name: 'Evening Prelude', level: 1, exact: true });
+  await youtubeHeading.waitFor();
+  await assertResult(newerId, 'E4');
+  assert.equal(projectCreations, initialProjectCreations + 3, 'Each requested attempt creates one project');
+  assert.equal(recordingUploads, initialRecordingUploads, 'YouTube imports never upload a local file');
+  assert.deepEqual(youtubeDownloads, Array.from({ length: 3 }, () => ({ video_id: videoId })));
+  assert.equal(submissions.length, initialJobSubmissions + 1, 'Only the successful download submits a transcription job');
+
+  const readsBeforeYouTubePlayback = recordingReads;
+  await playOriginal(.15);
+  assert.equal(recordingReads, readsBeforeYouTubePlayback + 1, 'YouTube recording plays from the saved source artifact');
+  await button('Pause').click();
+  if (screenshots) await page.screenshot({ path: join(screenshots, 'youtube-transcribed-mobile.png') });
+  assert.deepEqual(await readMidiDownload(), midiFile(64), 'The download URL returns the scoped MIDI bytes');
+  await page.reload();
+  await youtubeHeading.waitFor();
+  await assertResult(newerId, 'E4');
+  assert.equal(submissions.length, initialJobSubmissions + 1, 'Reopening the imported video reads the existing result');
+  assert.deepEqual(youtubeRequests, [], 'The browser does not fetch YouTube directly');
   assert.deepEqual(unexpected, [], 'All API traffic was handled by fixtures');
   assert.deepEqual(browserErrors, [], 'Study has no uncaught browser errors');
 
-  console.log('Passed revision recovery, import cancellation, explicit reopening, upload validation and local MIDI.');
+  console.log('Passed YouTube download cancellation, error recovery, scoped Transkun, playback and MIDI download.');
 } finally {
   await browser.close();
 }

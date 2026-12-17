@@ -94,7 +94,7 @@ try {
 
   async function openLink(link) {
     await button('Import song').click();
-    await dialog.getByRole('textbox', { name: 'Or open a direct file link' }).fill(link);
+    await dialog.getByRole('textbox', { name: 'YouTube or direct file link' }).fill(link);
     await dialog.getByRole('button', { name: 'Import from link' }).click();
   }
 
