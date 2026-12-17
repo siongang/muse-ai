@@ -1,0 +1,19 @@
+[Unit]
+Description=Music AI private staging gateway
+After=musicai-api.service musicai-web.service
+
+[Service]
+User=musicai-gateway
+Group=musicai-gateway
+EnvironmentFile=/etc/musicai/gateway.env
+StateDirectory=musicai-gateway
+Environment=XDG_DATA_HOME=/var/lib/musicai-gateway
+WorkingDirectory=/opt/musicai/current
+ExecStartPre=/usr/bin/caddy validate --config deploy/private/Caddyfile
+ExecStart=/usr/bin/caddy run --config deploy/private/Caddyfile
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
