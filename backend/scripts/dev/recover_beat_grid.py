@@ -6,6 +6,7 @@ import json
 import math
 from pathlib import Path
 
+from app.providers.beat_tracking.consensus_grid import review_consensus
 from app.providers.beat_tracking.stabilize_grid import corroborate_close_pairs, stabilize_grid
 
 
@@ -36,7 +37,7 @@ def click_metrics(times):
     }
 
 
-def recover_timestamp_grid(grid, *, companion=None):
+def recover_timestamp_grid(grid, *, companion=None, consensus=False):
     """Return the sanitized raw grid, recovered click grid, and diagnostics in source seconds."""
     duration = grid.get("duration")
     if not finite_number(duration) or duration <= 0:
@@ -55,6 +56,9 @@ def recover_timestamp_grid(grid, *, companion=None):
                 continue
         unmatched.append(downbeat)
 
+    if consensus and companion is None:
+        raise ValueError("consensus requires a companion grid")
+
     recovered, spans = stabilize_grid(beats, sorted(accents))
     corroboration = []
     if companion is not None:
@@ -64,7 +68,7 @@ def recover_timestamp_grid(grid, *, companion=None):
         beat for beat in beats
         if not any(abs(beat - downbeat) <= ACCENT_TOLERANCE for downbeat in downbeats)
     ])
-    return {
+    report = {
         "duration": duration,
         "raw": {"beats": beats, "downbeats": downbeats},
         "recovered": {"beats": recovered.tolist(), "downbeats": sorted(accents)},
@@ -80,11 +84,24 @@ def recover_timestamp_grid(grid, *, companion=None):
         },
     }
 
+    if consensus:
+        companion_accents = clean_times(companion.get("downbeats", []), duration)
+        corrected, reviews = review_consensus(beats, accents, corroborating_beats, companion_accents)
+        report["consensus"] = {
+            "reviews": reviews,
+            "baseline_recovered": report["recovered"],
+        }
+        report["recovered"] = {"beats": corrected, "downbeats": sorted(accents.intersection(corrected))}
+        report["click_metrics"]["baseline_recovered"] = report["click_metrics"]["recovered"]
+        report["click_metrics"]["recovered"] = click_metrics(corrected)
+    return report
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("--companion", type=Path, help="Optional companion decoder grid for the same audio")
+    parser.add_argument("--consensus", action="store_true", help="Review clustered peaks with the companion grid")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     try:
@@ -94,7 +111,7 @@ def main():
         companion = json.loads(args.companion.read_text()) if args.companion else None
         if args.companion and not isinstance(companion, dict):
             raise ValueError("companion must be a timestamp grid object")
-        report = recover_timestamp_grid(data, companion=companion)
+        report = recover_timestamp_grid(data, companion=companion, consensus=args.consensus)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
