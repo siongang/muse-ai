@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
+import nextConfig from '../../next.config';
+
+test('Next proxy allows 51 MiB request bodies and a 125-second upstream timeout', () => {
+  assert.equal(nextConfig.experimental?.proxyClientMaxBodySize, 51 * 1024 * 1024);
+  assert.equal(nextConfig.experimental?.proxyTimeout, 125_000);
+});
 
 const cases = [
   { name: 'unset', base: undefined, root: 'http://localhost:8000/api' },
