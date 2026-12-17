@@ -81,6 +81,7 @@ class Rehearsal:
             "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHON_DOTENV_DISABLED": "1",
             "MUSICAI_MIDI_TRANSCRIPTION_PROVIDER": PROVIDER,
+            "MUSICAI_MAX_UPLOAD_MIB": "50",
         }
 
     def command(self, args):
@@ -188,17 +189,20 @@ class Rehearsal:
             yield http
 
     @contextmanager
-    def worker(self):
+    def worker(self, *, queued_job=False):
         command = [
             sys.executable, "-m", "celery", "-A", "app.celery_app", "worker",
             "--loglevel=INFO", "--pool=solo", "--without-gossip",
             "--without-heartbeat", "--without-mingle",
         ]
         with process(command, self.scratch / "worker.log", self.env) as worker:
-            password = self.env["REDIS_PASSWORD"]
-            port = self.env["REDIS_PORT"]
-            with Celery(broker=f"redis://:{password}@{LOOPBACK}:{port}/0") as probe:
-                wait_for(lambda: probe.control.ping(timeout=0.5), worker)
+            # A solo worker cannot answer control messages during inference.
+            # For queued work, poll the job and sample RSS immediately instead.
+            if not queued_job:
+                password = self.env["REDIS_PASSWORD"]
+                port = self.env["REDIS_PORT"]
+                with Celery(broker=f"redis://:{password}@{LOOPBACK}:{port}/0") as probe:
+                    wait_for(lambda: probe.control.ping(timeout=0.5), worker)
             yield worker
 
     def submit(self, http, fixture):
@@ -314,7 +318,7 @@ def run(scratch, options):
                 require(redis.llen("celery") == 1, "Expected one job in the offline worker queue")
             with rehearsal.broker() as redis:
                 require(redis.llen("celery") == 1, "Queue did not survive Redis restart")
-                with rehearsal.worker() as worker:
+                with rehearsal.worker(queued_job=True) as worker:
                     peak_rss_kib = rehearsal.wait_for_job(http, worker, *identity[:2])
                     baseline = snapshot(http, *identity)
             print(f"Queued job survived Redis restart and finished in "
