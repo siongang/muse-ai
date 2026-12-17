@@ -10,6 +10,8 @@ Current execution lives in [PLAN.md](../../PLAN.md). Current visual decisions fo
 
 Evidence comes from the linked first-party product material, the original five supplied images below, plus the two later references retained in DESIGN.md and our local working tree, including unmerged piano work. These are advertised capabilities and visible interactions. I did not run the paid apps, measure their latency or inspect proprietary internals. Recommendations and test targets are proposals. The original PNGs are design references, with their existing overlays intact.
 
+[Piano tempo experiment](piano-tempo.md) · [Tracker sources and playback clocks](tracker-pipelines.md)
+
 ## Practice Room · repeat something worth learning
 
 [Product and FAQ](https://practice-room.app/) · [Release notes](https://practice-room.app/changelog.html) · [Interactive Dilla study](https://practice-room.app/studies/dilla)
