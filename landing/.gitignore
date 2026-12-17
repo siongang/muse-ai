@@ -1,0 +1,9 @@
+.wrangler/
+.dev.vars*
+.env*
+wrangler.cloud.jsonc
+node_modules/
+
+wrangler.private-cloud.jsonc
+wrangler.public-cloud.jsonc
+wrangler.build.jsonc

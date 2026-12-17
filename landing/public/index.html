@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piano, note by note · Private beta</title>
+<link rel="stylesheet" href="/landing.css">
+<script src="/landing.js" defer></script>
+</head>
+<body class="shell">
+<header class="header"><span class="beta">Private beta</span></header>
+<main class="hero">
+  <figure class="preview" aria-label="Chopin’s Ballade No. 1 in two synchronized piano views">
+    <video src="/ballade.mp4" hidden loop playsinline preload="none"></video>
+    <div class="laptop"><canvas width="960" height="600"></canvas></div>
+    <div class="tablet"><canvas width="768" height="576"></canvas></div>
+  </figure>
+  <div class="controls" role="group" aria-label="Chopin, Ballade No. 1 preview" hidden>
+    <button id="sound" type="button" aria-label="Mute preview">
+      <span class="control-icon on"><!-- study:volume --><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8v4h3l4 3V5l-4 3zm9.5-.7a3.8 3.8 0 0 1 0 5.4m2.3-7.7a7 7 0 0 1 0 10"></path></svg><!-- /study:volume --></span>
+      <span class="control-icon off"><!-- study:mute --><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8v4h3l4 3V5l-4 3zm10 0 4 4m0-4-4 4"></path></svg><!-- /study:mute --></span>
+    </button>
+    <button id="play" type="button" aria-label="Play preview">
+      <span class="control-icon on"><!-- study:pause --><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M6 5h3v10H6zm5 0h3v10h-3z"></path></svg><!-- /study:pause --></span>
+      <span class="control-icon off"><!-- study:play --><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M7 4.5v11l9-5.5z"></path></svg><!-- /study:play --></span>
+    </button>
+  </div>
+  <div class="intro">
+    <h1>Piano, note by note.</h1>
+    <p>Follow the notes and chords in your own piano recordings.</p>
+    <div class="request">
+      <form method="post" action="/api/beta-requests" aria-label="Request beta access">
+        <input type="email" name="email" required maxlength="254" autocomplete="email" aria-label="Email address" placeholder="Email address" aria-describedby="beta-status">
+        <button class="cta">Request beta access</button>
+      </form>
+      <div role="status" id="beta-status"></div>
+    </div>
+  </div>
+  <details class="details">
+    <summary>About the beta</summary>
+    <div>
+      <p>Access is by invitation. We save your email and request date to contact you about the beta. Requesting an invite doesn’t create an account.</p>
+      <p>Chopin’s <a href="https://commons.wikimedia.org/wiki/File:Chopin_-_Ballade_No._1_in_G_minor,_Op._23_(Frank_Levy).flac">Ballade No. 1 in G minor</a>, performed by Frank Lévy. Public domain recording from Musopen.</p>
+    </div>
+  </details>
+</main>
+</body>
+</html>
