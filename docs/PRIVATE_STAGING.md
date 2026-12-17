@@ -44,6 +44,37 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18080:127.0.0.1:18080 tester@app
 
 Open `http://127.0.0.1:18080/study` and sign in with the Caddy account `tester`. The same URL works locally in rehearsal without SSH. Caddy preserves `/api` when routing to FastAPI and sends all other paths to Next. It drops the tester credential before forwarding. The gateway allows a 52 MiB HTTP request body to accommodate multipart overhead around the 50 MiB audio input limit. Caddy's upstream response-header timeout and the Next fallback proxy timeout are both 190 seconds. Study gives YouTube ingest 180 seconds to return the source receipt. Record the request size and elapsed time through the gateway, including valid uploads above 10 MiB, a valid 50 MiB file, rejection above 50 MiB and a slow conversion. API health is liveness. Confirm actual readiness by waiting for a permitted piano upload to produce Transkun MIDI and notes, seeking in returned media and reopening the saved study.
 
+## Landing-only local rehearsal
+
+Run the landing entry as a separate Caddy process with the MUS-81 landing build and
+beta request endpoint listening on loopback. This entry accepts anonymous requests
+from the local machine and binds to loopback itself. Leave the authenticated Studio
+entry running under its existing configuration.
+
+```sh
+caddy run --adapter caddyfile --config deploy/private/Caddyfile.landing
+python3 deploy/private/check_landing_gateway.py
+```
+
+`MUSICAI_LANDING_PORT` defaults to `18081`. The upstreams use
+`MUSICAI_WEB_PORT` and `MUSICAI_API_PORT`, defaulting to `13000` and `18000`.
+The smoke check uses two synthetic upstreams and dynamically selected loopback
+ports. Navigate to `http://127.0.0.1:18081/` with the real local build for an
+integration check.
+
+Allowed routes are GET and HEAD for the landing page, icon, three explicit demo
+assets, and generated Next JS, CSS, fonts and icons. The only allowed write is
+POST `/api/beta-requests`, with a 16 KiB gateway body limit. Review the compiled
+static files and demo media for intended distribution before using this profile
+beyond rehearsal. A combined Next build can expose Studio client bundles through
+its static namespace, so use separately built or explicitly curated landing assets
+before external distribution.
+
+Per-user project, job, artifact, agent, waveform and legacy download access remains
+[MUS-13](https://linear.app/music-ai-platform/issue/MUS-13). Verify those paths with
+two authenticated users, including indirect artifact references, before admitting
+multiple testers to the workspace.
+
 ## Linux service supervision
 
 The [systemd units](../deploy/private/systemd/) use the default loopback ports. Point
