@@ -1,0 +1,17 @@
+{
+  "name": "piano-beta-preview",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev --local",
+    "test": "node --test test-worker.mjs",
+    "check": "npm run build:controls && wrangler deploy --dry-run",
+    "build:controls": "node scripts/render-controls.mjs",
+    "prepare:deploy": "node scripts/prepare-deploy.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "wrangler": "4.175.0"
+  }
+}
