@@ -21,6 +21,10 @@ done
 check 'Use Node.js 22.' node -e 'process.exit(process.versions.node.split(".")[0] !== "22" ? 1 : 0)'
 check 'Activate the Python 3.11 piano environment.' python -c 'import sys; sys.exit(sys.version_info[:2] != (3, 11))'
 check 'Resolve dependency conflicts in the piano environment (python -m pip check).' python -m pip check
+if [[ ${MUSICAI_YOUTUBE_IMPORT:-} == 1 ]]; then
+    check 'Install backend/requirements-youtube.txt in the API Python environment.' \
+        python -I -c 'from importlib.util import find_spec; import sys; sys.exit(any(find_spec(name) is None for name in ("yt_dlp", "yt_dlp_ejs")))'
+fi
 
 [[ ${DATABASE_URL:-} == postgresql://* || ${DATABASE_URL:-} == postgresql+psycopg2://* ]] || fail 'Export DATABASE_URL for the staging PostgreSQL database.'
 [[ ${STORAGE_ROOT:-} == /* && -d $STORAGE_ROOT ]] || fail 'Create and export an absolute, durable STORAGE_ROOT.'

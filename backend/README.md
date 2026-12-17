@@ -89,6 +89,14 @@ after the service restart and after restoration into a fresh database and media
 root. This run used the piano-only Transkun environment on loopback. Hosted
 staging and stem separation remain open.
 
+## Authorized YouTube audio import
+
+The optional YouTube ingest endpoint is disabled by default. For an authorized private trial, install `backend/requirements-youtube.txt` in the API's Python environment, put Node.js 22 or newer, FFmpeg and ffprobe on the API's PATH, and set `MUSICAI_YOUTUBE_IMPORT=1` in the API process. The worker uses the existing Transkun runtime and job flow.
+
+Enable retrieval only with YouTube authorization for the automated download and applicable rights-holder permission for the audio. When those permissions are unavailable, import a permitted original audio file or MIDI file. The YouTube player and Data API have separate rules for playback and audiovisual content. [YouTube Terms of Service](https://www.youtube.com/t/terms) · [YouTube API Services Developer Policies](https://developers.google.com/youtube/terms/developer-policies/)
+
+Retrieval takes at most 90 seconds and accepts up to 50 MiB within the server's configured upload limit and 30 minutes of audio. The same request converts the audio to canonical WAV, which can add up to 70 seconds including the WebM probe. Study allows 180 seconds for the receipt. The [private staging configuration](../docs/PRIVATE_STAGING.md#build-and-start) gives the upstream 190 seconds and checks for the optional runtime when enabled. Keep this path available only to trusted users. The audio and its converted copy are stored using the same retention rules as uploaded project audio. Integration tests cover the API and real local audio conversion with a simulated download. Check authorized live retrieval through the intended ingress before enabling it for a trial.
+
 ## Run locally
 
 You need a Python version supported by the model runtime, FFmpeg on your PATH, and a running Redis instance. The [requirements file](requirements.txt) describes the PyTorch and Demucs setup for the full backend.

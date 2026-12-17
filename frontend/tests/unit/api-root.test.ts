@@ -3,9 +3,9 @@ import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import nextConfig from '../../next.config';
 
-test('Next proxy allows 51 MiB request bodies and a 125-second upstream timeout', () => {
+test('Next proxy allows 51 MiB request bodies and a 190-second upstream timeout', () => {
   assert.equal(nextConfig.experimental?.proxyClientMaxBodySize, 51 * 1024 * 1024);
-  assert.equal(nextConfig.experimental?.proxyTimeout, 125_000);
+  assert.equal(nextConfig.experimental?.proxyTimeout, 190_000);
 });
 
 const cases = [
