@@ -25,12 +25,14 @@ function makeMidi() {
     0, 0x80, 67, 0,
     0, 0x90, 72, 83,
     0x83, 0x60, 0x80, 72, 0,
-    0x83, 0x60, 0x90, 65, 87,
-    0, 0x90, 69, 86,
-    0, 0x90, 72, 85,
-    0x87, 0x40, 0x80, 65, 0,
-    0, 0x80, 69, 0,
-    0, 0x80, 72, 0,
+    0x83, 0x60, 0x90, 53, 87,
+    0, 0x90, 61, 86,
+    0, 0x90, 68, 85,
+    0, 0x90, 75, 85,
+    0x87, 0x40, 0x80, 53, 0,
+    0, 0x80, 61, 0,
+    0, 0x80, 68, 0,
+    0, 0x80, 75, 0,
     0, 0xff, 0x2f, 0,
   ]);
   const header = Buffer.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 1, 224]);
@@ -140,7 +142,11 @@ try {
       assert.deepEqual(gap, chord, `${view} at ${time}s keeps the panel, fields, navigation and notes in place`);
     }
     await seek.fill('2.1');
-    await listen.waitFor();
+    const longSymbol = panel.getByLabel('D♭add9/F', { exact: true });
+    await longSymbol.waitFor();
+    assert.ok(await longSymbol.evaluate(element =>
+      element.getBoundingClientRect().right <= element.parentElement.getBoundingClientRect().right
+    ), `${view} fits the entire inversion symbol inside its slot`);
     assert.deepEqual(await measure(), chord, `${view} keeps its geometry when a new chord begins`);
     await seek.fill('0.1');
   }
@@ -235,6 +241,10 @@ try {
   await dialog.getByRole('button', { name: 'Close import' }).click();
   await songHeading('From Link').waitFor();
 
+  for (const width of [320, 823]) {
+    await page.setViewportSize({ width, height: 910 });
+    for (const view of ['Stage view', 'Roll view']) await checkChordLayout(view);
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await button('88 keys').click();
   for (const view of ['Stage view', 'Roll view']) {

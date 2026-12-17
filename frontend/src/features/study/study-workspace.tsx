@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { useStudySong } from "./use-study-song";
 import { analyzeChords, chordIndexAt, pitchName, type Chord } from "./harmony";
 import { ImportDialog } from "./import-dialog";
@@ -158,6 +158,8 @@ function Harmony({ chords, active, song, position, pitches, variant, onChord, on
 }) {
   const current = pitches.length > 0 ? chords[active] : undefined;
   const progression = useRef<HTMLDivElement>(null);
+  const symbolText = useRef<HTMLParagraphElement>(null);
+  const symbol = current?.symbol;
   const next = active >= 0 ? active + 1 : chords.findIndex((chord) => chord.start > position);
   const previous = active >= 0 ? active - 1 : (next < 0 ? chords.length : next) - 1;
   const context = active >= 0 ? active : Math.max(0, previous, next - 1);
@@ -172,6 +174,23 @@ function Harmony({ chords, active, song, position, pitches, variant, onChord, on
       ribbon.scrollLeft = step.offsetLeft;
     }
   }, [active, current, variant]);
+
+  useLayoutEffect(() => {
+    const text = symbolText.current;
+    const slot = text?.parentElement;
+    if (!text || !slot) return;
+
+    function fit(text: HTMLParagraphElement, slot: HTMLElement) {
+      // Layout width stays intrinsic when the rendered symbol is scaled.
+      const scale = Math.min(1, slot.clientWidth / (text.offsetWidth + 1));
+      text.style.setProperty("--symbol-scale", String(scale));
+    }
+    fit(text, slot);
+    const observer = new ResizeObserver(() => fit(text, slot));
+    observer.observe(text);
+    observer.observe(slot);
+    return () => observer.disconnect();
+  }, [symbol]);
 
   const navigation = chords.length > 0 && (
     <div role="group" aria-label="Navigate chords" className={styles.chordNav}>
@@ -198,7 +217,7 @@ function Harmony({ chords, active, song, position, pitches, variant, onChord, on
           <h2 className={styles.readoutLabel}>Chord estimate</h2>
           <div className={styles.symbolSlot}>
             {current ? (
-              <p className={styles.chordSymbol} data-long={current.symbol.length - current.root.length > 4} aria-label={current.symbol}>
+              <p ref={symbolText} className={styles.chordSymbol} data-long={current.symbol.length - current.root.length > 4} aria-label={current.symbol}>
                 {current.root}<span>{current.symbol.slice(current.root.length)}</span>
               </p>
             ) : <p className={styles.emptyChord}>{pitches.length > 0 ? "No clear chord" : "Silence"}</p>}

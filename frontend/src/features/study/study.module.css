@@ -220,9 +220,12 @@
 .chordReadout { display: grid; min-height: 122px; grid-template-columns: minmax(139px, 1fr) minmax(128px, .92fr); align-items: center; gap: 10px 15px; min-width: 0; }
 .readoutMain { min-width: 0; }
 .readoutLabel, .progressionHeader h2 { color: var(--muted); font-size: 12px; font-weight: 520; }
-.symbolSlot { display: flex; align-items: center; height: 73px; margin-top: 2px; }
+.symbolSlot { display: flex; align-items: center; contain: paint; height: 73px; margin-top: 2px; }
 .chordSymbol {
+  flex: 0 0 auto;
   align-self: start;
+  transform: scale(var(--symbol-scale, 1));
+  transform-origin: top left;
   color: var(--text);
   font-size: clamp(58px, 5.7vw, 76px);
   font-weight: 480;
@@ -306,7 +309,7 @@
 .soundingDetail li { display: flex; align-items: baseline; gap: 6px; color: var(--secondary); font-size: 13px; font-weight: 500; line-height: 19px; white-space: nowrap; }
 .soundingDetail small { color: var(--muted); font-size: 11px; font-weight: 400; }
 .harmony[data-variant="roll"] .soundingDetail { display: block; margin-top: 2px; padding-top: 14px; border-top: 1px solid #202832; }
-.harmony[data-variant="roll"] .soundingDetail ul { display: block; height: 69px; overflow: auto; margin-top: 8px; scrollbar-gutter: stable; }
+.harmony[data-variant="roll"] .soundingDetail ul { display: block; height: clamp(69px, calc(32.4vh - 142px), 150px); overflow: auto; margin-top: 8px; scrollbar-gutter: stable; }
 .harmony[data-variant="roll"] .soundingDetail li + li { margin-top: 5px; }
 .harmony[data-variant="roll"] .chordTones { max-width: none; }
 .harmony[data-variant="roll"] .chordTones > div { gap: 5px; }
