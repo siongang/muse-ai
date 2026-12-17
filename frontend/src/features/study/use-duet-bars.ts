@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiClient } from "../../api-client/client";
 import { DEFAULT_POLL_INTERVAL } from "../../api-client/config";
+import { ApiError } from "../../api-client/types";
 import type { Song } from "./song";
 
 export type DuetMeasure = { number: number; start: number; end: number; meter: string };
@@ -85,18 +86,25 @@ export function useDuetBars(song: Song): readonly DuetMeasure[] | undefined {
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(75 * 60_000)]);
     let timer: ReturnType<typeof setTimeout>;
     let misses = 0;
+    let failures = 0;
     async function refresh(selected: Revision) {
       try {
         if (signal.aborted) return;
+        // Give each poll a short-lived signal so the request client's listeners
+        // don't accumulate on the parent signal during a long inference.
         const bars = await readDuetBars(selected, song.duration, AbortSignal.any([signal]));
         if (signal.aborted) return;
+        failures = 0;
         if (Array.isArray(bars)) setResult({ revision: selected, bars });
         // Allow for the short gap between MIDI publication and job creation.
         else if (bars === "pending" || (bars === "missing" && ++misses < 3)) {
           timer = setTimeout(() => void refresh(selected), DEFAULT_POLL_INTERVAL);
         }
-      } catch {
-        // Bars are optional. Original playback and free selection remain available.
+      } catch (error) {
+        // Retry only transient reads. Playback never depends on this request.
+        if (signal.aborted || !(error instanceof ApiError) ||
+          (error.status !== 0 && error.status !== 408 && error.status < 500) || ++failures > 3) return;
+        timer = setTimeout(() => void refresh(selected), DEFAULT_POLL_INTERVAL * failures);
       }
     }
     void refresh(revision);

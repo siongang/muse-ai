@@ -153,9 +153,13 @@ try {
   let releaseBars;
   const barsReady = new Promise(resolve => { releaseBars = resolve; });
   const nonReadRequests = [];
+  let timingReads = 0;
   await page.route('**/api/**', async route => {
     if (route.request().method() !== 'GET') nonReadRequests.push(route.request().method());
     const path = new URL(route.request().url()).pathname;
+    if (path === `${project}/jobs` && ++timingReads === 1) {
+      return route.fulfill({ status: 503, json: { detail: 'Worker restarting' } });
+    }
     if (path === `${project}/artifacts/${barId}/download`) await barsReady;
     if (path === `${project}/artifacts/${sourceId}/download`) {
       await route.fulfill({ contentType: 'audio/wav', body: silentWav(70) });
@@ -175,6 +179,7 @@ try {
 
   releaseBars();
   await button('Select estimated bar 37').waitFor();
+  assert.ok(timingReads > 1, 'Transient errors retry without requiring a reload');
   await selectedPhrase('00:54.80–01:10.00');
   assert.equal(await position(), 54.8);
   await button('Select estimated bar 37').click();
