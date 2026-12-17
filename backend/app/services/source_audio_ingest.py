@@ -12,6 +12,7 @@ from app.artifacts.service import ArtifactService
 from app.core.constants import AUDIO_EXTENSIONS, MAX_FILE_SIZE_BYTES
 from app.schemas.artifact import SourceAudioUploadResponse
 from app.services.audio_conversion_service import AudioConversionError, AudioConversionService
+from app.services.project_service import ProjectService
 from app.services.youtube_download import YouTubeDownloadError, download_youtube_audio
 from app.storage.local_storage import LocalStorage
 from app.utils.security import sanitize_filename, validate_file_size
@@ -123,6 +124,11 @@ def ingest_youtube_audio(
     storage: LocalStorage,
     conversion_service: AudioConversionService,
 ) -> SourceAudioUploadResponse:
+    # Return the connection to the pool before starting the external download.
+    with artifact_service.db.begin():
+        if ProjectService(artifact_service.db).get_project(project_id) is None:
+            raise SourceAudioIngestError(HTTPStatus.NOT_FOUND, f"Project {project_id} not found")
+
     try:
         with TemporaryDirectory(prefix="musicai-youtube-") as scratch:
             directory = Path(scratch).resolve()

@@ -96,7 +96,6 @@ def import_youtube_audio(
     project_id: UUID,
     body: YouTubeAudioRequest,
     artifact_service: ArtifactService = Depends(get_artifact_service),
-    project_service: ProjectService = Depends(get_project_service),
     storage: LocalStorage = Depends(get_storage),
     conversion_service: AudioConversionService = Depends(get_conversion_service),
 ):
@@ -105,7 +104,6 @@ def import_youtube_audio(
             status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="YouTube audio import is disabled on this server. Import the original audio or a MIDI file.",
         )
-    _ensure_project(project_service, project_id)
     try:
         return ingest_youtube_audio(
             project_id=project_id,

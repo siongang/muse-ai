@@ -74,9 +74,20 @@ def test_youtube_import_returns_source_receipt_and_persists_playable_files(youtu
         wav.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
         wav.writeframes(b"\x00\x00" * 1600)
     directories = []
+    checked_sessions = []
+    get_project = source_audio_ingest.ProjectService.get_project
+
+    def track_project_lookup(service, project_id):
+        project = get_project(service, project_id)
+        assert project is not None
+        assert service.db.in_transaction()
+        checked_sessions.append(service.db)
+        return project
 
     def download(video_id, directory):
         assert video_id == VIDEO_ID
+        [session] = checked_sessions
+        assert not session.in_transaction()
         assert not list(directory.iterdir())
         assert stat.S_IMODE(directory.stat().st_mode) == 0o700
         directories.append(directory)
@@ -84,6 +95,7 @@ def test_youtube_import_returns_source_receipt_and_persists_playable_files(youtu
         path.write_bytes(original.getvalue())
         return DownloadedAudio(path, "Piano / Preludes")
 
+    monkeypatch.setattr(source_audio_ingest.ProjectService, "get_project", track_project_lookup)
     monkeypatch.setattr(source_audio_ingest, "download_youtube_audio", download)
     response = client.post(f"{artifacts_url}/youtube-audio", json={"video_id": VIDEO_ID})
     assert response.status_code == 201, response.text
