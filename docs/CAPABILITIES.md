@@ -64,7 +64,7 @@ were found. The JSON uses schema version 1 with seconds relative to the recordin
 duration, note-ending semantics, and any sustain events. A player should extend a note using
 CC64 only when the source declares key-release offsets.
 
-Before publication, the handler revalidates provider output, parses the MIDI with `mido`, and rejects wrong-project sources or output paths outside the job directory. Note counts must match the events; times and durations are finite, intervals are positive, and result-local note IDs are unique. The persisted extent covers the source and all emitted note/pedal events. Distinct jobs keep distinct artifact IDs and paths. This validation does not establish note accuracy or concurrency-safe publication; the latter remains MUS-10.
+Before publication, the handler revalidates provider output, parses the MIDI with `mido`, and rejects wrong-project sources or output paths outside the attempt directory. Note counts must match the events; times and durations are finite, intervals are positive, and result-local note IDs are unique. The persisted extent covers the source and all emitted note/pedal events. Distinct jobs keep distinct artifact IDs and paths. The worker publishes the required files and artifact rows through the same fenced attempt as the job status.
 
 ---
 

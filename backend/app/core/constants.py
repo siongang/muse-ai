@@ -64,6 +64,8 @@ else:
     STORAGE_ROOT = BACKEND_DIR / "tmp"
 
 JOBS_DIR = "jobs"
+JOB_ATTEMPTS_DIR = ".attempts"
+JOB_RESULTS_DIR = "results"
 AUDIO_DIR = "audio"
 INPUT_DIR = "input"
 STEMS_DIR = "stems"

@@ -22,7 +22,7 @@ Current code owns exact fields through FastAPI OpenAPI, app/schemas, app/capabil
 
 The example requires the [Transkun piano runtime](../backend/README.md#transkun-for-solo-piano). Check `GET /api/capabilities/midi_transcription/providers` for availability on the API host and install the same model on the worker. Omit `provider_key` to use the deployment default. Check the downloaded artifact's metadata for the model used on previous runs. See the [provider settings](CAPABILITIES.md) for supported controls.
 
-Submission verifies that the artifact belongs to the project and has the required audio type. Stem separation takes an `audio_file`. MIDI transcription takes an `audio_file` or `stem_audio`. An unknown provider key returns 400, a known provider with missing runtime components returns 503, and an invalid parameter or artifact type returns 422. These failures create no job. If publication to the broker raises an error, the response is still 201 with a durable job ID. A job still queued at that point is marked failed with a queue error. Once the broker is available, submit again with the same source and params to create a new job.
+Submission verifies that the artifact belongs to the project and has the required audio type. Stem separation takes an `audio_file`. MIDI transcription takes an `audio_file` or `stem_audio`. An unknown provider key returns 400, a known provider with missing runtime components returns 503, and an invalid parameter or artifact type returns 422. These failures create no job. If publication to the broker raises an error, the response is still 201 with a durable job ID. A job that no worker has claimed is marked failed with a queue error. Once the broker is available, submit again with the same source and params to create a new job.
 
 ## Artifacts and lineage
 
@@ -32,7 +32,11 @@ MIDI jobs in the current working tree publish a MIDI file and versioned JSON not
 
 ## Worker path
 
-Celery invokes process_audio_job, which uses JobDispatcher, a selected provider and the capability handler. The provider produces files and model data. The handler registers required files and updates the job. Job states currently include queued, running, succeeded and failed. Atomic claim and restart-safe publication are planned fixes. A completed-job shortcut does not provide concurrency safety. Do not invoke handlers directly from endpoints.
+Celery invokes `process_audio_job`, which atomically claims an eligible job and runs its capability handler. A database lease lasts for the configured hard task limit plus two minutes. A duplicate delivery checks back while a claim is active. An expired claim can be replaced on redelivery, including a legacy running row with no lease. A succeeded job returns its existing artifact IDs before resolving a provider.
+
+Each job can start up to four attempts. Connection and timeout errors, database operational errors, and the soft worker time limit allow another delivery. Invalid inputs, unavailable providers, and other deterministic errors fail the job. Retries use the same job identity and pinned provider.
+
+Providers write to private attempt paths. The worker moves the registered files into an attempt-specific result directory and commits all artifact rows together with job success while holding the claim fence. Only registered files from that directory are downloadable. A worker killed before the database commit can leave private scratch files or unregistered result files. A worker killed after commit returns the same result on redelivery. Keep shared storage and workers on the same durable volume. Stop old workers and run Alembic to head before starting the new workers.
 
 ## Frontend migration still required
 
