@@ -389,6 +389,46 @@ try {
   await assertResult(newerId, 'E4');
   assert.equal(submissions.length, 6, 'Recovery reads the submitted job without resubmitting');
   assert.equal(await storedReceipt(), null, 'Opening the confirmed result clears the tab receipt');
+
+  loseSubmissionResponse = false;
+  submittedJobId = failedId;
+  await page.goto(url);
+  await example.waitFor();
+  await button('Import song').click();
+  await recording();
+  const transcriptionFailed = dialog.getByRole('alert').filter({ hasText: 'Transcription failed.' });
+  await transcriptionFailed.waitFor();
+  await openRecording.waitFor();
+  assert.equal(selectedJobId(), null, 'A failed import leaves the current song selected');
+  const failedReceipt = `/study?projectId=${projectId}&jobId=${failedId}&sourceId=${sourceId}`;
+  assert.equal(await storedReceipt(), failedReceipt, 'A failed import keeps its confirmed receipt');
+  assert.equal(submissions.length, 7, 'A failed job is never retried automatically');
+  await closeImport();
+  await example.waitFor();
+
+  await page.reload();
+  await example.waitFor();
+  await button('Import song').click();
+  await checkSubmitted.click();
+  await transcriptionFailed.waitFor();
+  await openRecording.waitFor();
+  assert.equal(selectedJobId(), null, 'Checking a failed job does not select the recording');
+  assert.equal(await storedReceipt(), failedReceipt, 'Checking a failed job keeps its receipt until opened');
+  assert.equal(submissions.length, 7, 'Checking a failed job does not submit it again');
+  await openRecording.click();
+  await heading.waitFor();
+  await retry.waitFor();
+  assert.equal(selectedJobId(), failedId);
+  assert.equal(submissions.length, 7, 'Opening the original recording does not submit a job');
+  const beforeFailedPlay = recordingReads;
+  await playOriginal();
+  assert.equal(recordingReads, beforeFailedPlay + 1, 'The restored failed import plays its original audio');
+  submittedJobId = retryId;
+  await retry.click();
+  await openNotes.waitFor();
+  assert.equal(submissions.length, 8, 'Only an explicit retry submits a new job for the same source');
+  assert.deepEqual(submissions.at(-1), submissions.at(-2));
+
   assert.deepEqual(unexpected, [], 'All API traffic was handled by fixtures');
   assert.deepEqual(browserErrors, [], 'Study has no uncaught browser errors');
 

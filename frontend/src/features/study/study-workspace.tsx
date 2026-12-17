@@ -419,7 +419,7 @@ export function StudyWorkspace({ initialFullKeyboard, initialVariant }: {
         {player.error && <p className={styles.playerError} role="alert">{player.error}</p>}
         {variant === "roll" ? [roll, harmony, keyboard] : [harmony, keyboard, roll]}
       </main>
-      <ImportDialog open={showImport} onClose={closeImport} onSong={(next) => { setPreview([]); setSelection(undefined); setKeyboardReveal({}); openSong(next); }} />
+      <ImportDialog open={showImport} onClose={closeImport} onSong={(next, failure) => { setPreview([]); setSelection(undefined); setKeyboardReveal({}); openSong(next, failure); }} />
     </div>
   );
 }

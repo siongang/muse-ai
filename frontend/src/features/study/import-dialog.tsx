@@ -38,7 +38,7 @@ function storeSubmittedRecording(revision?: StudyRevision) {
 export function ImportDialog({ open, onClose, onSong }: {
   open: boolean;
   onClose: () => void;
-  onSong: (song: Song) => void;
+  onSong: (song: Song, failure?: FailedTranscriptionError) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -48,7 +48,7 @@ export function ImportDialog({ open, onClose, onSong }: {
   const [waitingForResult, setWaitingForResult] = useState(false);
   const [submitted, setSubmitted] = useState<StudyRevision>();
   const [submissionWarning, setSubmissionWarning] = useState("");
-  const [recovered, setRecovered] = useState<Song>();
+  const [recovered, setRecovered] = useState<{ song: Song; failure?: FailedTranscriptionError }>();
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -92,10 +92,10 @@ export function ImportDialog({ open, onClose, onSong }: {
     onClose();
   }
 
-  function openResult(song: Song) {
-    if (song.artifacts) rememberSubmission();
+  function openResult(song: Song, failure?: FailedTranscriptionError) {
+    if (song.artifacts || failure) rememberSubmission();
     close();
-    onSong(song);
+    onSong(song, failure);
   }
 
   async function start(source: File | string | StudyRevision) {
@@ -113,8 +113,6 @@ export function ImportDialog({ open, onClose, onSong }: {
     setError("");
     setNotice("");
     setRecovered(undefined);
-    let confirmed = revision;
-
     try {
       if (typeof source === "string" || source instanceof File) {
         setLastSource(source);
@@ -126,7 +124,6 @@ export function ImportDialog({ open, onClose, onSong }: {
             onProgress("Submitting transcription…");
           },
           onRevision(saved) {
-            confirmed = saved;
             attempt.submitting = false;
             setSubmissionPending(false);
             rememberSubmission(saved);
@@ -143,7 +140,7 @@ export function ImportDialog({ open, onClose, onSong }: {
           if (deadline.aborted) throw new Error("The transcription is still taking time. Check the submitted recording again later.");
           throw failure;
         });
-        if (!controller.signal.aborted) setRecovered(song);
+        if (!controller.signal.aborted) setRecovered({ song });
       }
     } catch (failure) {
       if (failure instanceof UnconfirmedSubmissionError) {
@@ -158,8 +155,8 @@ export function ImportDialog({ open, onClose, onSong }: {
       }
       if (controller.signal.aborted) return;
       if (failure instanceof FailedTranscriptionError) {
-        if (confirmed) rememberSubmission();
-        setError("Transcription failed. Try importing a shorter solo piano recording or a MIDI file.");
+        setRecovered({ song: failure.recording, failure });
+        setError("Transcription failed. You can still play the original recording.");
       } else {
         setError(failure instanceof Error ? failure.message : "Couldn’t open this song.");
       }
@@ -255,8 +252,8 @@ export function ImportDialog({ open, onClose, onSong }: {
       )}
       {recovered ? (
         <div className={styles.importFeedback}>
-          <p role="status">Your recording is ready.</p>
-          <button type="button" className={styles.outlineButton} onClick={() => openResult(recovered)}>Open recording</button>
+          {!recovered.failure && <p role="status">Your recording is ready.</p>}
+          <button type="button" className={styles.outlineButton} onClick={() => openResult(recovered.song, recovered.failure)}>Open recording</button>
         </div>
       ) : submitted && !busy ? (
         <div className={styles.importFeedback}>

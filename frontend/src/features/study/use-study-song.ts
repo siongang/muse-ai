@@ -29,10 +29,14 @@ export function useStudySong() {
   const [notice, setNotice] = useState<Notice>();
   const request = useRef<AbortController | null>(null);
 
-  const openSong = useCallback((next: Song) => {
+  const openSong = useCallback((next: Song, failure?: FailedTranscriptionError) => {
     request.current?.abort();
     setSong(next);
-    selectRevision(next.artifacts);
+    selectRevision(failure?.revision ?? next.artifacts);
+    if (failure) {
+      setNotice({ message: failure.message, action: "Retry transcription", failed: true });
+      return;
+    }
     setNotice(next.kind === "audio" && !next.notes.length
       ? { message: "No piano notes detected. You can still play the recording." } : undefined);
   }, []);

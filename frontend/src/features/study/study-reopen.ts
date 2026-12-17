@@ -85,7 +85,7 @@ export type StudyRevision = {
 };
 
 export class FailedTranscriptionError extends Error {
-  constructor() {
+  constructor(readonly recording: Song, readonly revision: StudyRevision) {
     super("The transcription failed. Retry to transcribe the same recording again.");
     this.name = "FailedTranscriptionError";
   }
@@ -304,7 +304,9 @@ export async function reopenStudyRevision(
     job = await loadJob(revision, signal);
     verifyJob(job, { ...revision, sourceId });
   }
-  if (job.status === "failed") throw new FailedTranscriptionError();
+  if (job.status === "failed") {
+    throw new FailedTranscriptionError(source, { projectId, sourceId, jobId });
+  }
   const outputIds = job.output?.artifact_ids;
   if (job.status !== "succeeded" || !Array.isArray(outputIds) ||
     outputIds.some(id => typeof id !== "string" || !uuid.test(id))) {
