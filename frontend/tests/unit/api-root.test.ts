@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import nextConfig from '../../next.config';
-import { normalizeApiRoot } from '../../src/api-client/api-root';
-import { ApiClient } from '../../src/api-client/client';
 
 const cases = [
   { name: 'unset', base: undefined, root: 'http://localhost:8000/api' },
@@ -15,30 +13,40 @@ const cases = [
   { name: 'prefixed API path with trailing slashes', base: 'https://backend.test/music/api///', root: 'https://backend.test/music/api' },
 ];
 
-test('browser API roots and Next rewrite destinations agree for backend URL variants', async () => {
-  const originalBase = process.env.NEXT_PUBLIC_API_BASE_URL;
-  try {
-    for (const { name, base, root } of cases) {
-      if (base === undefined) delete process.env.NEXT_PUBLIC_API_BASE_URL;
-      else process.env.NEXT_PUBLIC_API_BASE_URL = base;
+test('direct artifact requests and Next rewrites use the configured API root', async t => {
+  for (const { name, base, root } of cases) {
+    await t.test(name, () => {
+      const env = { ...process.env };
+      if (base === undefined) delete env.NEXT_PUBLIC_API_BASE_URL;
+      else env.NEXT_PUBLIC_API_BASE_URL = base;
 
-      assert.equal(normalizeApiRoot(base), root, name);
-      assert.deepEqual(await nextConfig.rewrites?.(), [
-        { source: '/api/:path*', destination: `${root}/:path*` },
-      ], name);
-    }
-  } finally {
-    if (originalBase === undefined) delete process.env.NEXT_PUBLIC_API_BASE_URL;
-    else process.env.NEXT_PUBLIC_API_BASE_URL = originalBase;
+      // The client reads its default API root at import time.
+      const output = execFileSync(process.execPath, ['--require', 'tsx/cjs', '--eval', `
+        const nextConfig = require('./next.config.ts').default;
+        const { ApiClient } = require('./src/api-client/client.ts');
+
+        async function run() {
+          const requests = [];
+          globalThis.fetch = async (url, options) => {
+            requests.push({ url, method: options.method });
+            return Response.json({ id: 'notes' });
+          };
+          const artifact = await new ApiClient().get(process.argv[1]);
+          const rewrites = await nextConfig.rewrites();
+          console.log(JSON.stringify({ requests, artifact, rewrites }));
+        }
+
+        run().catch(error => {
+          console.error(error);
+          process.exitCode = 1;
+        });
+      `, '/projects/project-1/artifacts/notes'], { env, encoding: 'utf8' });
+
+      assert.deepEqual(JSON.parse(output), {
+        requests: [{ url: `${root}/projects/project-1/artifacts/notes`, method: 'GET' }],
+        artifact: { id: 'notes' },
+        rewrites: [{ source: '/api/:path*', destination: `${root}/:path*` }],
+      });
+    });
   }
-});
-
-test('configured direct client sends an artifact request to the normalized API root', async t => {
-  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ id: 'notes' }));
-  const artifactPath = '/projects/project-1/artifacts/notes';
-  const client = new ApiClient();
-
-  assert.deepEqual(await client.get(artifactPath), { id: 'notes' });
-  assert.equal(fetch.mock.callCount(), 1);
-  assert.equal(fetch.mock.calls[0].arguments[0], `${normalizeApiRoot(process.env.NEXT_PUBLIC_API_BASE_URL)}${artifactPath}`);
 });
