@@ -4,4 +4,5 @@ Use the [TDD template](TEMPLATE.md) for changes that span components or need dur
 
 | Design | Anchor ticket |
 |---|---|
+| [Song study](song-study.md) | [MUS-61](https://linear.app/music-ai-platform/issue/MUS-61) |
 | [Revamped audio engine](audio-engine.md) | [MUS-17](https://linear.app/music-ai-platform/issue/MUS-17) |

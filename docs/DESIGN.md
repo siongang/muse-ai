@@ -4,7 +4,7 @@ The user rejected the current visual treatment after reviewing the specimens. Th
 
 ## How we iterate
 
-Work on one component family per feedback round. Begin with waveforms and track rows, then controls/transport, then the piano keyboard. Show two or three materially different treatments of that component using identical content and states. Do not regenerate a complete platform for every round or present a recolored version as a new design.
+Work on one component family per feedback round. The 16 December [song study review](research/song-study/README.md) brings the piano keyboard and MIDI roll forward. Compare them on the same passage in the import and playback workflow. Show two or three materially different treatments of a component using identical content and states. Do not regenerate a complete platform for every round or present a recolored version as a new design.
 
 Compare the treatments directly with the supplied references. Collect feedback on the concrete component, refine the preferred details and record the decision here. Change shared tokens when the comparison supports it; then integrate that reviewed component in a small PR. Check a small assembled context between rounds so individually attractive pieces do not become an inconsistent system. Full workspace composition and Practice/Study navigation follow the component work.
 
@@ -87,7 +87,8 @@ Use matching viewport sizes and the same fixture across variants. Show normal an
 
 - The current visual treatment is rejected; prior preference for preserving the old palette is superseded.
 - Component-by-component iteration is the chosen process. No replacement palette, typeface or complete workspace composition is accepted yet.
-- Start with waveform/track variants informed by the supplied DAW, Practice Room and Ableton, then controls/transport and keyboard.
+- The first release focuses on importing a song, seeing chord estimates and exploring individual notes. Review keyboard geometry first, then roll and chord legibility. Keep sheet music and further track design rounds for later.
+- On 16 December the user rejected the [first song study pass](research/song-study/README.md#first-review) for its prominent grid, oversized controls and chord cells, awkward gaps in the readout and palette. The user accepted the [second Stage and Roll pass](research/song-study/README.md#second-review) for the piano MVP. Playhead overlap and chord panel jitter remain open under [MUS-51](https://linear.app/music-ai-platform/issue/MUS-51).
 - Earlier design evidence (held local path `design-evidence/README.md`) and `/design-specimens` are historical/unapproved. Their checks remain useful evidence of what was implemented, not visual approval.
 
 First waveform/track review: Colored clips, Warm lanes and Quiet grid are initial conversation comparisons using identical authored stereo peaks and simulated controls. None is accepted yet. MUS-48 records the comparison; refine user feedback before production integration.

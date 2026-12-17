@@ -47,6 +47,8 @@ A prepared count-in is one bar ending at a selected pulse. Follow mode requires 
 
 ## Notes and confidence
 
+The [song study candidate](tdd/song-study.md) reads one local MIDI sequence or an audio job’s versioned note events. Its chord labels are local estimates that can span a passing tone. The lit keys and MIDI roll always reflect individual note times. Selecting a note for inspection leaves the transport at its current time.
+
 The working tree adds schema v1 PerformanceNotes with duration, stable result-local IDs, pitches, starts, ends, velocity, sustain and note-end semantics. Apply CC64 extension only to key_release offsets. Keep unknown and pedal_extended distinct. MIDI export tempo is not detected tempo. Zero notes is valid. Confidence may be null. Old amplitude values must not appear as accuracy. Identify source artifact, selected note artifact and analysis revision separately.
 
 ## Persistence

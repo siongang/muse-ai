@@ -1,0 +1,438 @@
+// Start the frontend, then run STUDY_URL=http://localhost:3000/study node tests/song-recovery.mjs.
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { chromium } from 'playwright-core';
+
+const url = process.env.STUDY_URL || 'http://localhost:3000/study';
+const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const duration = 45;
+const title = 'Recovery fixture';
+const id = index => '00000000-0000-4000-8000-' + String(index).padStart(12, '0');
+const projectId = id(1);
+const sourceId = id(2);
+const failedId = id(3);
+const lostId = id(4);
+const retryId = id(5);
+const newerId = id(6);
+const emptyId = id(7);
+const projectPath = '/api/projects/' + projectId;
+const artifactPath = artifactId => projectPath + '/artifacts/' + artifactId;
+const downloadPath = artifactId => artifactPath(artifactId) + '/download';
+const results = new Map([
+  [retryId, { noteEventsId: id(8), midiId: id(9), pitch: 60 }],
+  [newerId, { noteEventsId: id(10), midiId: id(11), pitch: 64 }],
+  [emptyId, { noteEventsId: id(12), midiId: id(13) }],
+]);
+
+function studyUrl(jobId) {
+  const link = new URL(url);
+  link.search = new URLSearchParams({ projectId, jobId });
+  return link.href;
+}
+
+function recordingWav() {
+  const sampleRate = 8_000;
+  const samples = duration * sampleRate;
+  const wav = Buffer.alloc(44 + 2 * samples);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); // PCM
+  wav.writeUInt16LE(1, 22); // Mono
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(2 * sampleRate, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(2 * samples, 40);
+  for (let i = 0; i < samples; i += 1) {
+    wav.writeInt16LE(Math.round(2_000 * Math.sin(2 * Math.PI * 261.6 * i / sampleRate)), 44 + 2 * i);
+  }
+  return wav;
+}
+
+function midiFile(pitch) {
+  const notes = pitch === undefined ? [] : [0, 0x90, pitch, 90, 0x83, 0x60, 0x80, pitch, 0];
+  const track = Buffer.from([...notes, 0, 0xff, 0x2f, 0]);
+  const header = Buffer.from('4d546864000000060000000101e04d54726b00000000', 'hex');
+  header.writeUInt32BE(track.length, 18);
+  return Buffer.concat([header, track]);
+}
+
+function job(jobId, status) {
+  const result = results.get(jobId);
+  return {
+    job_id: jobId,
+    project_id: projectId,
+    status,
+    capability: 'midi_transcription',
+    provider_key: 'transkun_v2',
+    input: { input_artifact_id: sourceId },
+    output: status === 'succeeded' ? { artifact_ids: [result.noteEventsId, result.midiId] } : null,
+  };
+}
+
+function artifact(artifactId, type, jobId = null) {
+  return {
+    id: artifactId,
+    project_id: projectId,
+    type,
+    parent_artifact_id: jobId ? sourceId : null,
+    producing_job_id: jobId,
+  };
+}
+
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: process.env.CHROME_EXECUTABLE || (existsSync(macChrome) ? macChrome : undefined),
+});
+
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, serviceWorkers: 'block' });
+  page.setDefaultTimeout(15_000);
+  const browserErrors = [];
+  const submissions = [];
+  const unexpected = [];
+  const jobsRead = [];
+  let recordingReads = 0;
+  const jobStatuses = new Map([[retryId, 'queued']]);
+  let submittedJobId = retryId;
+  let loseSubmissionResponse = false;
+  let holdUpload;
+  let holdSubmission;
+  let uploadError;
+  const wav = recordingWav();
+  const fixtures = new Map([
+    [artifactPath(sourceId), {
+      ...artifact(sourceId, 'audio_file'),
+      metadata: { duration_seconds: duration, extra: { filename: title + '.wav' } },
+    }],
+  ]);
+  const midiDownloads = new Map();
+  for (const [jobId, { noteEventsId, midiId, pitch }] of results) {
+    fixtures.set(artifactPath(noteEventsId), artifact(noteEventsId, 'note_events', jobId));
+    fixtures.set(artifactPath(midiId), artifact(midiId, 'midi_file', jobId));
+    midiDownloads.set(downloadPath(midiId), midiFile(pitch));
+    fixtures.set(downloadPath(noteEventsId), {
+      schema_version: 1,
+      duration_seconds: duration,
+      note_end_semantics: 'key_release',
+      notes: pitch === undefined ? [] : [{ id: 'note', pitch, velocity: 90, start_time: 0, end_time: 1 }],
+      sustain: [],
+    });
+  }
+
+  page.on('pageerror', error => browserErrors.push(error.message));
+  await page.route('**/api/**', async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'POST' && path === '/api/projects') {
+      return route.fulfill({ json: { id: projectId } });
+    }
+    if (request.method() === 'POST' && path === projectPath + '/artifacts/source-audio') {
+      if (holdUpload) await holdUpload;
+      if (uploadError) return route.fulfill(uploadError);
+      return route.fulfill({ json: { artifact_id: sourceId, duration } }).catch(() => {});
+    }
+    if (request.method() === 'POST' && path === projectPath + '/jobs') {
+      submissions.push(request.postDataJSON());
+      if (holdSubmission) await holdSubmission;
+      if (loseSubmissionResponse) return route.abort('connectionreset');
+      return route.fulfill({ json: job(submittedJobId, 'queued') });
+    }
+    if (request.method() === 'GET') {
+      if (path === projectPath + '/jobs') return route.fulfill({ json: [] });
+      if (path === downloadPath(sourceId)) {
+        recordingReads += 1;
+        return route.fulfill({ contentType: 'audio/wav', body: wav });
+      }
+      if (midiDownloads.has(path)) return route.fulfill({ contentType: 'audio/midi', body: midiDownloads.get(path) });
+      if (fixtures.has(path)) return route.fulfill({ json: fixtures.get(path) });
+      if (path.startsWith(projectPath + '/jobs/')) {
+        const jobId = path.split('/').at(-1);
+        jobsRead.push(jobId);
+        if (jobId === failedId || jobId === lostId) return route.fulfill({ json: job(jobId, 'failed') });
+        if (results.has(jobId)) return route.fulfill({ json: job(jobId, jobStatuses.get(jobId) || 'succeeded') });
+      }
+    }
+    unexpected.push(request.method() + ' ' + path);
+    return route.fulfill({ status: 404, json: { detail: 'Unexpected fixture request' } });
+  });
+
+  const button = name => page.getByRole('button', { name, exact: true });
+  const heading = page.getByRole('heading', { name: title, level: 1, exact: true });
+  const seek = page.getByRole('slider', { name: 'Seek through song' });
+  const download = page.getByRole('link', { name: 'Download MIDI', exact: true });
+  const retry = button('Retry transcription');
+  const openNotes = button('Open notes');
+  const selectedJobId = () => new URL(page.url()).searchParams.get('jobId');
+
+  async function waitForPlaybackPast(position) {
+    await page.waitForFunction(time => {
+      const slider = document.querySelector('input[aria-label="Seek through song"]');
+      return Number(slider?.value) > time;
+    }, position);
+    await button('Pause').waitFor();
+  }
+
+  async function assertUninterrupted(position) {
+    await button('Pause').waitFor();
+    assert.ok(Number(await seek.inputValue()) >= position, 'Original playback does not rewind');
+    await waitForPlaybackPast(position + 0.1);
+  }
+
+  async function playOriginal(from = 0) {
+    await seek.fill(String(from));
+    await button('Play').click();
+    await waitForPlaybackPast(from + 0.1);
+  }
+
+  async function assertResult(jobId, noteName) {
+    const { noteEventsId, midiId } = results.get(jobId);
+    await page.getByRole('group', { name: /^MIDI notes/ })
+      .getByRole('button', { name: noteName + ', starts 00:00.00, velocity 90', exact: true }).waitFor();
+    assert.equal(await download.getAttribute('href'), downloadPath(midiId));
+    const query = new URL(page.url()).searchParams;
+    for (const [key, value] of Object.entries({ projectId, jobId, sourceId, noteEventsId, midiId })) {
+      assert.equal(query.get(key), value, key + ' identifies the selected result');
+    }
+  }
+
+  await page.goto(studyUrl(failedId));
+  await heading.waitFor();
+  await retry.waitFor();
+  assert.equal(selectedJobId(), failedId);
+  assert.equal(submissions.length, 0, 'Opening a failed revision does not submit a job');
+  await playOriginal(5);
+  assert.equal(recordingReads, 1, 'Failed revision plays the original audio artifact');
+
+  const beforeRetry = Number(await seek.inputValue());
+  await retry.click();
+  await page.getByText('Waiting for transcription…', { exact: true }).waitFor();
+  await assertUninterrupted(beforeRetry);
+  assert.equal(await retry.count(), 0);
+  assert.deepEqual(submissions, [{
+    capability: 'midi_transcription',
+    input: { input_artifact_id: sourceId },
+    params: { provider_key: 'transkun_v2' },
+  }]);
+
+  const beforeCompletion = Number(await seek.inputValue());
+  jobStatuses.set(retryId, 'succeeded');
+  await openNotes.waitFor();
+  assert.equal(await download.count(), 0, 'Pending notes need an explicit selection');
+  await assertUninterrupted(beforeCompletion);
+  assert.equal(recordingReads, 1, 'The same recording plays while notes are processed');
+  await openNotes.click();
+  await assertResult(retryId, 'C4');
+
+  const firstRevision = page.url();
+  jobsRead.length = 0;
+  await page.reload();
+  await assertResult(retryId, 'C4');
+  assert.equal(page.url(), firstRevision);
+  assert.deepEqual(new Set(jobsRead), new Set([retryId]), 'Reload fetches the selected job while a newer revision exists');
+  assert.equal(await download.getAttribute('download'), '');
+  const midiBytes = await download.evaluate(async link => {
+    const response = await fetch(link.href);
+    return [...new Uint8Array(await response.arrayBuffer())];
+  });
+  assert.deepEqual(Buffer.from(midiBytes), midiFile(60), 'The MIDI download still resolves after reload');
+
+  await page.goto(new URL('/piano/' + projectId + '/' + newerId, url).href);
+  await assertResult(newerId, 'E4');
+  await page.goBack();
+  await assertResult(retryId, 'C4');
+  await page.goForward();
+  await assertResult(newerId, 'E4');
+  assert.equal(submissions.length, 1, 'Reopening saved revisions does not submit anything');
+
+  submittedJobId = newerId;
+  await page.goto(studyUrl(failedId));
+  await retry.waitFor();
+  await playOriginal(5);
+  const beforeFastRetry = Number(await seek.inputValue());
+  await retry.click();
+  await openNotes.waitFor();
+  assert.equal(await download.count(), 0, 'A retry that finishes before the first poll still needs explicit selection');
+  await assertUninterrupted(beforeFastRetry);
+  await openNotes.click();
+  await assertResult(newerId, 'E4');
+
+  submittedJobId = emptyId;
+  jobStatuses.set(emptyId, 'queued');
+  await page.goto(studyUrl(failedId));
+  await retry.waitFor();
+  await playOriginal(5);
+  const beforeEmptyRetry = Number(await seek.inputValue());
+  await retry.click();
+  await page.getByText('Waiting for transcription…', { exact: true }).waitFor();
+  jobStatuses.set(emptyId, 'succeeded');
+  const emptyNotice = page.getByText('No piano notes detected. You can still play the recording.', { exact: true });
+  await emptyNotice.waitFor();
+  assert.equal(await openNotes.count(), 0, 'Empty results offer no notes to open');
+  await assertUninterrupted(beforeEmptyRetry);
+
+  await page.goto(studyUrl(emptyId));
+  await emptyNotice.waitFor();
+  assert.equal(selectedJobId(), emptyId);
+  assert.equal(await page.getByRole('group', { name: 'Playback source' }).count(), 0);
+  const beforeEmptyPlay = recordingReads;
+  await playOriginal();
+  assert.equal(recordingReads, beforeEmptyPlay + 1, 'Empty results play the original audio artifact');
+
+  loseSubmissionResponse = true;
+  await page.goto(studyUrl(lostId));
+  await heading.waitFor();
+  await retry.waitFor();
+  await playOriginal(5);
+  const beforeResponseLoss = Number(await seek.inputValue());
+  await retry.click();
+  await page.getByText('Couldn’t confirm the retry.', { exact: false }).waitFor();
+  assert.equal(selectedJobId(), lostId);
+  assert.equal(await retry.count(), 0, 'An unconfirmed submission offers no duplicate retry');
+  await assertUninterrupted(beforeResponseLoss);
+  assert.equal(submissions.length, 4, 'Each explicit retry sends exactly one POST');
+
+  loseSubmissionResponse = false;
+  submittedJobId = newerId;
+  jobStatuses.set(newerId, 'queued');
+  await page.goto(url);
+  const example = page.getByRole('heading', { name: 'After Hours', level: 1, exact: true });
+  await example.waitFor();
+  const dialog = page.getByRole('dialog', { name: 'Import song' });
+  const dialogButton = name => dialog.getByRole('button', { name, exact: true });
+  const file = (name, mimeType, buffer) => dialog.locator('input[type=file]').setInputFiles({ name, mimeType, buffer });
+  const recording = () => file(title + '.wav', 'audio/wav', wav);
+  const closeImport = () => dialogButton('Close import').click();
+  const checkSubmitted = dialogButton('Check transcription');
+  const submissionWarning = dialog.getByRole('alert').filter({ hasText: /Your last recording may still be processing/ });
+  const storedReceipt = () => page.evaluate(() => sessionStorage.getItem('musicai:study:submitted-recording'));
+  await button('Import song').click();
+  await file('Invalid.mid', 'audio/midi', Buffer.from('invalid'));
+  await dialog.getByRole('alert').filter({ hasText: /MIDI file is incomplete or invalid/ }).waitFor();
+  await file('Local Piano.mid', 'audio/midi', midiFile(60));
+  await page.getByRole('heading', { name: 'Local Piano', level: 1, exact: true }).waitFor();
+  assert.equal(submissions.length, 4);
+
+  await button('Import song').click();
+  uploadError = { status: 422, json: { detail: 'WebM uploads must contain only audio streams.' } };
+  await recording();
+  await dialog.getByRole('alert').filter({ hasText: /Export the audio by itself/ }).waitFor();
+  uploadError = undefined;
+
+  let finishUpload;
+  holdUpload = new Promise(resolve => { finishUpload = resolve; });
+  const uploadStarted = page.waitForRequest(request => request.url().endsWith('/source-audio'));
+  await recording();
+  await uploadStarted;
+  await dialogButton('Cancel import').click();
+  finishUpload();
+  holdUpload = undefined;
+  await dialog.getByText('Import cancelled.', { exact: true }).waitFor();
+  await closeImport();
+  await button('Import song').click();
+  assert.equal(await checkSubmitted.count(), 0);
+  assert.equal(submissions.length, 4, 'Cancelling before job submission does not start Transkun');
+
+  await recording();
+  await dialog.getByText('Waiting for transcription…', { exact: true }).waitFor();
+  await dialogButton('Stop waiting').click();
+  await closeImport();
+  await page.getByRole('heading', { name: 'Local Piano', level: 1, exact: true }).waitFor();
+  assert.equal(await storedReceipt(), `/study?projectId=${projectId}&jobId=${newerId}&sourceId=${sourceId}`);
+
+  let finishSubmission;
+  holdSubmission = new Promise(resolve => { finishSubmission = resolve; });
+  loseSubmissionResponse = true;
+  await button('Import song').click();
+  const submissionStarted = page.waitForRequest(request => request.url().endsWith('/jobs') && request.method() === 'POST');
+  await recording();
+  await submissionStarted;
+  await dialogButton('Stop waiting').click();
+  await closeImport();
+  finishSubmission();
+  holdSubmission = undefined;
+  await button('Import song').click();
+  await submissionWarning.waitFor();
+  await checkSubmitted.waitFor();
+  assert.equal(await dialogButton('Retry').count(), 0);
+  assert.equal(submissions.length, 6, 'An unconfirmed import does not issue another POST');
+  assert.equal(await storedReceipt(), `/study?projectId=${projectId}&jobId=${newerId}&sourceId=${sourceId}`);
+
+  await closeImport();
+  const readsBeforeRefresh = jobsRead.length;
+  await button('Import song').click();
+  await submissionWarning.waitFor();
+  await page.reload();
+  await example.waitFor();
+  const currentUrl = page.url();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await button('Import song').click();
+  await checkSubmitted.waitFor();
+  assert.equal(await dialog.evaluate(element => {
+    const bounds = element.getBoundingClientRect();
+    return bounds.left >= 0 && bounds.right <= window.innerWidth && element.scrollWidth <= element.clientWidth + 1;
+  }), true, 'The narrow import dialog fits its text and actions without horizontal overflow');
+  assert.ok(await checkSubmitted.isVisible(), 'The recovery action is visible on a narrow screen');
+  if (process.env.STUDY_RECOVERY_SCREENSHOT) await dialog.screenshot({ path: process.env.STUDY_RECOVERY_SCREENSHOT });
+  assert.equal(jobsRead.length, readsBeforeRefresh, 'Refresh does not check the stored submission automatically');
+  assert.equal(await dialogButton('Open recording').count(), 0);
+  jobStatuses.set(newerId, 'succeeded');
+  await checkSubmitted.click();
+  const openRecording = dialogButton('Open recording');
+  await openRecording.waitFor();
+  assert.equal(page.url(), currentUrl, 'Checking a completed job does not select it');
+  await openRecording.click();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await assertResult(newerId, 'E4');
+  assert.equal(submissions.length, 6, 'Recovery reads the submitted job without resubmitting');
+  assert.equal(await storedReceipt(), null, 'Opening the confirmed result clears the tab receipt');
+
+  loseSubmissionResponse = false;
+  submittedJobId = failedId;
+  await page.goto(url);
+  await example.waitFor();
+  await button('Import song').click();
+  await recording();
+  const transcriptionFailed = dialog.getByRole('alert').filter({ hasText: 'Transcription failed.' });
+  await transcriptionFailed.waitFor();
+  await openRecording.waitFor();
+  assert.equal(selectedJobId(), null, 'A failed import leaves the current song selected');
+  const failedReceipt = `/study?projectId=${projectId}&jobId=${failedId}&sourceId=${sourceId}`;
+  assert.equal(await storedReceipt(), failedReceipt, 'A failed import keeps its confirmed receipt');
+  assert.equal(submissions.length, 7, 'A failed job is never retried automatically');
+  await closeImport();
+  await example.waitFor();
+
+  await page.reload();
+  await example.waitFor();
+  await button('Import song').click();
+  await checkSubmitted.click();
+  await transcriptionFailed.waitFor();
+  await openRecording.waitFor();
+  assert.equal(selectedJobId(), null, 'Checking a failed job does not select the recording');
+  assert.equal(await storedReceipt(), failedReceipt, 'Checking a failed job keeps its receipt until opened');
+  assert.equal(submissions.length, 7, 'Checking a failed job does not submit it again');
+  await openRecording.click();
+  await heading.waitFor();
+  await retry.waitFor();
+  assert.equal(selectedJobId(), failedId);
+  assert.equal(submissions.length, 7, 'Opening the original recording does not submit a job');
+  const beforeFailedPlay = recordingReads;
+  await playOriginal();
+  assert.equal(recordingReads, beforeFailedPlay + 1, 'The restored failed import plays its original audio');
+  submittedJobId = retryId;
+  await retry.click();
+  await openNotes.waitFor();
+  assert.equal(submissions.length, 8, 'Only an explicit retry submits a new job for the same source');
+  assert.deepEqual(submissions.at(-1), submissions.at(-2));
+
+  assert.deepEqual(unexpected, [], 'All API traffic was handled by fixtures');
+  assert.deepEqual(browserErrors, [], 'Study has no uncaught browser errors');
+
+  console.log('Passed revision recovery, import cancellation, explicit reopening, upload validation and local MIDI.');
+} finally {
+  await browser.close();
+}

@@ -1,0 +1,123 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { exampleSong } from "./example";
+import type { Song } from "./song";
+import {
+  FailedTranscriptionError, parseStudyRevision, reopenStudyRevision, retryStudyRevision,
+  studyRevisionHref, type StudyRevision,
+} from "./study-reopen";
+
+type Notice = {
+  message: string;
+  action?: "Reload" | "Retry transcription" | "Open notes";
+  result?: Song;
+  failed?: boolean;
+};
+
+function selectRevision(revision?: StudyRevision) {
+  const current = new URL(window.location.href);
+  const next = new URL(revision ? studyRevisionHref(revision) : "/study", current.origin);
+  for (const key of ["view", "keys"]) {
+    const value = current.searchParams.get(key);
+    if (value) next.searchParams.set(key, value);
+  }
+  window.history.replaceState(window.history.state, "", next);
+}
+
+/** Use an explicit job so a new transcription cannot replace the selected one. */
+export function useStudySong() {
+  const [song, setSong] = useState(exampleSong);
+  const [notice, setNotice] = useState<Notice>();
+  const request = useRef<AbortController | null>(null);
+
+  const openSong = useCallback((next: Song, failure?: FailedTranscriptionError) => {
+    request.current?.abort();
+    setSong(next);
+    selectRevision(failure?.revision ?? next.artifacts);
+    if (failure) {
+      setNotice({ message: failure.message, action: "Retry transcription", failed: true });
+      return;
+    }
+    setNotice(next.kind === "audio" && !next.notes.length
+      ? { message: "No piano notes detected. You can still play the recording." } : undefined);
+  }, []);
+
+  const restore = useCallback(async (retry = false) => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    const deadline = AbortSignal.timeout(75 * 60_000);
+    const signal = AbortSignal.any([controller.signal, deadline]);
+    let source: Song | undefined;
+    let pending = false;
+    let submitting = retry;
+    function keepRecording(original: Song) {
+      setSong(previous => previous.id === original.id ? previous : original);
+    }
+    try {
+      let revision = parseStudyRevision(new URL(window.location.href));
+      if (!revision) {
+        setSong(exampleSong());
+        setNotice(undefined);
+        return;
+      }
+      setNotice({ message: retry ? "Retrying transcription…" : "Opening recording…" });
+      if (retry) {
+        revision = await retryStudyRevision(revision, signal);
+        signal.throwIfAborted();
+        selectRevision(revision);
+        submitting = false;
+      }
+      const result = await reopenStudyRevision(revision, signal, {
+        onSource: original => { source = original; },
+        onProgress: (message, waiting) => {
+          if (signal.aborted) return;
+          if (source && !pending && waiting) {
+            pending = true;
+            keepRecording(source);
+          }
+          setNotice({ message });
+        },
+      });
+      signal.throwIfAborted();
+      if (pending || retry) {
+        // Even an immediately completed retry must leave the playing original alone.
+        selectRevision(result.artifacts);
+        setNotice(result.notes.length
+          ? { message: "Transcription ready.", action: "Open notes", result }
+          : { message: "No piano notes detected. You can still play the recording." });
+      } else openSong(result);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (source) keepRecording(source);
+      setNotice({
+        failed: true,
+        message: submitting ? "Couldn’t confirm the retry. Check the project for a new transcription before trying again."
+          : deadline.aborted ? "The recording took too long to open."
+          : error instanceof Error ? error.message : "Couldn’t open the recording.",
+        action: submitting ? undefined : error instanceof FailedTranscriptionError ? "Retry transcription" : "Reload",
+      });
+    }
+  }, [openSong]);
+
+  useEffect(() => {
+    const onNavigate = () => { void restore(); };
+    const timer = window.setTimeout(onNavigate, 0);
+    window.addEventListener("popstate", onNavigate);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("popstate", onNavigate);
+      request.current?.abort();
+    };
+  }, [restore]);
+
+  function dismissNotice() {
+    request.current?.abort();
+    setNotice(undefined);
+    if (song.kind === "example") selectRevision();
+  }
+
+  return {
+    song, openSong, notice, dismissNotice,
+    actOnNotice: () => notice?.result ? openSong(notice.result) : void restore(notice?.action === "Retry transcription"),
+  };
+}
