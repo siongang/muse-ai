@@ -1,0 +1,47 @@
+{
+	admin off
+	persist_config off
+	auto_https off
+}
+
+http://:{$MUSICAI_LANDING_PORT:18081} {
+	bind 127.0.0.1
+
+	route {
+		@unexpectedHost not host 127.0.0.1
+		respond @unexpectedHost 421
+
+		# Match the literal request URI so that normalization differences
+		# between Caddy and the upstream cannot widen this allowlist.
+		@landing {
+			method GET HEAD
+			expression {http.request.uri} == "/" || {http.request.uri} in ["/favicon.ico", "/study/ballade-68-99.mp4", "/study/roll.png", "/study/stage.png"] || {http.request.uri}.matches("^/_next/static/([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)*[.](js|css|woff2?|ico)$")
+		}
+		reverse_proxy @landing 127.0.0.1:{$MUSICAI_WEB_PORT:13000} {
+			header_up -Authorization
+			header_up -Cookie
+			header_up -Next-*
+			header_up -RSC
+			header_up -X-*
+		}
+
+		@betaRequest {
+			method POST
+			expression {http.request.uri} == "/api/beta-requests"
+		}
+		handle @betaRequest {
+			request_body {
+				max_size 16384
+			}
+			reverse_proxy 127.0.0.1:{$MUSICAI_API_PORT:18000} {
+				header_up -Authorization
+				header_up -Cookie
+				transport http {
+					response_header_timeout 10s
+				}
+			}
+		}
+
+		respond 404
+	}
+}
