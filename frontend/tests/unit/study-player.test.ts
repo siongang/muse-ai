@@ -85,6 +85,7 @@ function fixture(
         return 1;
       },
     },
+    OfflineAudioContext: function () { return fake; },
     requestAnimationFrame: (callback: () => void) => { frame = callback; return 1; },
     cancelAnimationFrame: () => { frame = undefined; },
   };
@@ -227,6 +228,48 @@ test('switches recording and transcribed piano on a single running loop', async 
   player.setSource('recording');
   assert.equal(recordingVoice?.route?.gain.value, 1);
   assert.equal(pianoVoice?.route?.gain.value, 0);
+});
+
+test('restoring acoustic piano while paused leaves the recording untouched until playback', async t => {
+  const acoustic = buffer(1, 96_000, 48_000);
+  const song = { ...recording, audio: undefined, audioUrl: '/api/recording.wav' };
+  const { player, fake, original, plays } = fixture(t, song, 'running', async () => ({ get: () => acoustic }));
+  const fetchAudio = t.mock.method(globalThis, 'fetch', async () => new Response(new ArrayBuffer(44)));
+
+  assert.equal(await player.setPianoSound('acoustic'), true);
+  assert.equal(player.getSnapshot().pianoSound, 'acoustic');
+  assert.equal(player.getSnapshot().soundLoading, false);
+  assert.equal(player.getSnapshot().source, 'recording');
+  assert.equal(fetchAudio.mock.calls.length, 0);
+  assert.equal(fake.decodeAudioData.mock.calls.length, 0);
+
+  player.toggle();
+  await waitForStart(player);
+  assert.equal(fetchAudio.mock.calls.length, 1);
+  assert.equal(fake.decodeAudioData.mock.calls.length, 1);
+  assert.ok(plays.some(play => play.clip === original));
+  assert.ok(plays.some(play => play.clip === acoustic));
+});
+
+test('installs the sound restored while the first playback is still opening', async t => {
+  const acoustic = buffer(1, 96_000, 48_000);
+  const song = { ...recording, audio: undefined, audioUrl: '/api/recording.wav' };
+  const { player, plays } = fixture(t, song, 'running', async () => ({ get: () => acoustic }));
+  let release!: (response: Response) => void;
+  const response = new Promise<Response>(resolve => { release = resolve; });
+  const fetchAudio = t.mock.method(globalThis, 'fetch', () => response);
+
+  player.setSource('midi');
+  player.toggle();
+  await nextTurn();
+  assert.equal(player.getSnapshot().starting, true);
+  assert.equal(fetchAudio.mock.calls.length, 1);
+  assert.equal(await player.setPianoSound('acoustic'), true);
+  release(new Response(new ArrayBuffer(44)));
+  await waitForStart(player);
+  assert.equal(player.getSnapshot().playing, true);
+  assert.equal(fetchAudio.mock.calls.length, 1);
+  assert.ok(plays.some(play => play.clip === acoustic));
 });
 
 test('switches a playing loop to the acoustic bank at its current held-note offset', async t => {

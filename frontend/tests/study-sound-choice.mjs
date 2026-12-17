@@ -33,9 +33,12 @@ for (const browserType of [chromium, webkit]) {
       };
     });
     let rejectBank = true;
-    await page.route('**/instruments/ms-basic-grand-v1.flac', route => rejectBank
-      ? route.fulfill({ status: 503, body: '' })
-      : route.continue());
+    let bankGate;
+    await page.route('**/instruments/ms-basic-grand-v1.flac', async route => {
+      await bankGate;
+      if (rejectBank) await route.fulfill({ status: 503, body: '' });
+      else await route.continue();
+    });
     await page.goto(url);
     await page.getByRole('heading', { name: 'After Hours' }).waitFor();
     assert.equal(await sound.inputValue(), 'electric');
@@ -82,8 +85,22 @@ for (const browserType of [chromium, webkit]) {
     await sound.selectOption('acoustic');
     await waitForSound('acoustic');
     if (screenshots && browserType === chromium) await page.screenshot({ path: join(screenshots, 'study-acoustic-phone.png') });
+    await page.setViewportSize({ width: 1076, height: 1098 });
+    await button('Roll view').click();
+    const roll = page.locator('[data-study-part="roll"]');
+    const transport = page.getByRole('banner');
+    const rollTop = async () => (await roll.boundingBox()).y;
+    const rollReady = await rollTop();
+    let releaseBank;
+    bankGate = new Promise(resolve => { releaseBank = resolve; });
     await page.reload();
+    await transport.getByText('Loading piano sound…', { exact: true }).waitFor();
+    assert.equal(await rollTop(), rollReady, 'a slow bank cannot move the Roll');
+    assert.equal(await position(), 0);
+    assert.equal(await sound.inputValue(), 'loading');
+    releaseBank();
     await waitForSound('acoustic');
+    assert.equal(await rollTop(), rollReady);
     assert.equal(await position(), 0);
     assert.equal(await page.evaluate(() => window.studyContextCount), 0);
     await button('Play').click();

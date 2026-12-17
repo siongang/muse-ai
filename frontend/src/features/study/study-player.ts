@@ -5,6 +5,8 @@ import { createAudition, pianoBank, type PianoBank } from './piano-sound';
 import { decodeRecording, prepareStudySource } from './player-source';
 import type { Song } from './song';
 
+const acousticLoadTimeoutMs = 30_000;
+
 export type PianoSound = 'electric' | 'acoustic';
 
 export type StudyAudioSource = 'recording' | 'midi';
@@ -40,6 +42,7 @@ export class StudyPlayer {
   private readonly preparations = new Map<PianoSound, Promise<PreparedTransportSession>>();
   private readonly ready = new Map<PianoSound, PreparedTransportSession>();
   private acoustic: AcousticPianoBank | null = null;
+  private acousticPreparation: Promise<void> | null = null;
   private recording: Promise<AudioBuffer> | null = null;
   private installedSound: PianoSound = 'electric';
   private soundAttempt = 0;
@@ -120,17 +123,27 @@ export class StudyPlayer {
     return acoustic ? { get: (pitch, bright, held) => acoustic.get(pitch) ?? electric.get(pitch, bright, held) } : electric;
   }
 
+  private async prepareAcoustic(): Promise<void> {
+    if (this.acoustic) return;
+    if (!this.acousticPreparation) {
+      const context = this.context ?? new OfflineAudioContext(1, 1, 48_000);
+      const signal = AbortSignal.any([this.abort.signal, AbortSignal.timeout(acousticLoadTimeoutMs)]);
+      this.acousticPreparation = this.loadAcoustic(context, signal).then(acoustic => {
+        signal.throwIfAborted();
+        this.acoustic = acoustic;
+      }).finally(() => {
+        this.acousticPreparation = null;
+      });
+    }
+    await this.acousticPreparation;
+  }
+
   private prepare(sound: PianoSound, context: BaseAudioContext): Promise<PreparedTransportSession> {
     const pending = this.preparations.get(sound);
     if (pending) return pending;
     const signal = this.abort.signal;
     const preparation = Promise.resolve().then(async () => {
       signal.throwIfAborted();
-      if (sound === 'acoustic' && !this.acoustic) {
-        const acoustic = await this.loadAcoustic(context, signal);
-        signal.throwIfAborted();
-        this.acoustic = acoustic;
-      }
       const bank = this.bankForSound(sound, this.bank ?? pianoBank(context));
       const session = await prepareStudySource(this.song, context, bank, signal, () => {
         this.recording ??= decodeRecording(this.song, context, signal).catch(error => {
@@ -168,15 +181,16 @@ export class StudyPlayer {
     }
     this.update({ soundLoading: true, soundError: null });
     try {
-      // A remembered sound can be prepared before the first playback gesture.
-      const context = this.context ?? new OfflineAudioContext(1, 1, 48_000);
-      const prepared = await this.prepare(sound, context);
+      // Restoring a remembered sound only needs the bank until playback starts.
+      if (sound === 'acoustic') await this.prepareAcoustic();
+      if (attempt !== this.soundAttempt || this.abort.signal.aborted) return false;
+      const prepared = this.loaded ? await this.prepare(sound, this.context!) : null;
       if (attempt !== this.soundAttempt || this.abort.signal.aborted) return false;
       this.stopAudition();
       this.auditionOutput?.dispose();
       this.auditionOutput = null;
       this.update({ pianoSound: sound, soundLoading: false });
-      if (this.loaded && this.snapshot.source === 'midi') this.swapSound(prepared, sound);
+      if (prepared && this.snapshot.source === 'midi') this.swapSound(prepared, sound);
       return true;
     } catch {
       if (attempt === this.soundAttempt) {
@@ -208,13 +222,14 @@ export class StudyPlayer {
       if (!this.loaded) {
         await this.engine.init();
         if (attempt !== this.playAttempt) return;
-        const sound = this.snapshot.pianoSound;
-        const prepared = await this.prepare(sound, this.context!);
-        if (attempt !== this.playAttempt) return;
-        const current = this.snapshot.pianoSound;
-        const replacement = this.ready.get(current);
-        if (replacement) this.install(replacement, current);
-        else this.install(prepared, sound);
+        let sound: PianoSound;
+        let prepared: PreparedTransportSession;
+        do {
+          sound = this.snapshot.pianoSound;
+          prepared = await this.prepare(sound, this.context!);
+          if (attempt !== this.playAttempt) return;
+        } while (sound !== this.snapshot.pianoSound);
+        this.install(prepared, sound);
       }
       this.engine.seek(this.snapshot.position);
       if (this.snapshot.position < this.song.duration || this.snapshot.loop) await this.engine.play();

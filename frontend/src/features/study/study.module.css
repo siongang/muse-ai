@@ -87,7 +87,14 @@
   color-scheme: dark;
   font-size: 11px;
 }
-.soundStatus { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+.transportFeedback {
+  max-width: 1660px;
+  margin-inline: auto;
+  padding: 0 var(--gutter) 5px;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.transportFeedback [role="alert"] { color: #ffbaad; }
 .sourceActions { grid-area: file; justify-self: end; gap: 7px; }
 .timelineControl { grid-area: timeline; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
 .transportTime { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; font: 11px/1.2 var(--mono); font-variant-numeric: tabular-nums; }
@@ -206,7 +213,6 @@
   padding-top: 22px;
 }
 .main[data-variant="roll"] > [data-study-part="keyboard"] { grid-column: 1 / -1; }
-.playerError { grid-column: 1 / -1; color: #ffbaad; font-size: 13px; }
 .revisionNotice {
   display: flex;
   align-items: center;

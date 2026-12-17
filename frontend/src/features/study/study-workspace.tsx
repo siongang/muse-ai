@@ -117,15 +117,19 @@ function Transport({ song, player, identity, actions }: {
         </div>
       )}
       {song.notes.length > 0 && (
-        <select
-          className={styles.pianoSound}
-          aria-label="MIDI piano sound"
-          value={player.pianoSound}
-          onChange={event => void player.setPianoSound(event.currentTarget.value === "acoustic" ? "acoustic" : "electric")}
-        >
-          <option value="electric">Electric piano</option>
-          <option value="acoustic">Acoustic grand</option>
-        </select>
+        <>
+          <select
+            className={styles.pianoSound}
+            aria-label="MIDI piano sound"
+            value={player.soundLoading ? "loading" : player.pianoSound}
+            onChange={event => void player.setPianoSound(event.currentTarget.value === "acoustic" ? "acoustic" : "electric")}
+          >
+            <option value="electric">Electric piano</option>
+            <option value="acoustic">Acoustic grand</option>
+            {player.soundLoading && <option value="loading" disabled>Loading…</option>}
+          </select>
+          <span className="sr-only" role="status">{player.soundLoading ? "Loading piano sound…" : null}</span>
+        </>
       )}
         <button className={styles.loopButton} type="button" title="Loop whole song" aria-label="Loop" aria-pressed={player.loop} onClick={player.toggleLoop}><Icon name="loop" /></button>
         <div className={styles.volumeControl}>
@@ -418,7 +422,15 @@ export function StudyWorkspace({ initialFullKeyboard, initialVariant }: {
         if (button && document.activeElement === button) button.blur();
       }}
     >
-      <header className={styles.masthead}><Transport song={song} player={player} identity={identity} actions={actions} /></header>
+      <header className={styles.masthead}>
+        <Transport song={song} player={player} identity={identity} actions={actions} />
+        {(player.soundError || player.error) && (
+          <div className={styles.transportFeedback}>
+            {player.soundError && <p role="alert">{player.soundError}</p>}
+            {player.error && <p role="alert">{player.error}</p>}
+          </div>
+        )}
+      </header>
       {notice && (
         <div className={styles.revisionNotice}>
           <span role={notice.failed ? "alert" : "status"}>{notice.message}</span>
@@ -427,9 +439,6 @@ export function StudyWorkspace({ initialFullKeyboard, initialVariant }: {
         </div>
       )}
       <main className={styles.main} data-variant={variant} aria-label="Song study">
-        {player.soundLoading && <p className={styles.soundStatus} role="status">Loading piano sound…</p>}
-        {player.soundError && <p className={styles.playerError} role="alert">{player.soundError}</p>}
-        {player.error && <p className={styles.playerError} role="alert">{player.error}</p>}
         {variant === "roll" ? [roll, harmony, keyboard] : [harmony, keyboard, roll]}
       </main>
       <ImportDialog open={showImport} onClose={closeImport} onSong={(next, failure) => { setPreview([]); setSelection(undefined); setKeyboardReveal({}); openSong(next, failure); }} />
