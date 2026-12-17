@@ -1,5 +1,5 @@
 import { ApiClient } from "../../api-client/client";
-import { ApiError } from "../../api-client/types";
+import { ApiError, type SourceAudioUploadResponse } from "../../api-client/types";
 import { MAX_STUDY_DURATION } from "./midi-song";
 import { reopenStudyRevision, submitInitialStudyRevision, type StudyRevision } from "./study-reopen";
 import type { Song } from "./song";
@@ -9,6 +9,14 @@ export { decodeNoteEvents } from "./study-reopen";
 const api = new ApiClient("/api");
 // Allow the worker's one-hour execution budget plus time for upload and queueing.
 const TRANSCRIPTION_TIMEOUT = 75 * 60_000;
+const YOUTUBE_DOWNLOAD_TIMEOUT = 180_000;
+
+type RecordingInput = { file: File; audio: ArrayBuffer; title: string } | { videoId: string };
+export type ImportTranscriptionEvents = {
+  onDownloadingYouTube?: () => void;
+  onSubmitting?: () => void;
+  onRevision?: (revision: StudyRevision) => void;
+};
 
 export class UnconfirmedSubmissionError extends Error {
   constructor() {
@@ -35,25 +43,48 @@ function uploadError(error: ApiError) {
   }
 }
 
+function youtubeDownloadError(error: ApiError) {
+  if (error.status === 503) return "YouTube import isn’t available on this server.";
+  if (error.status === 413) return "The YouTube recording is too large. Try a shorter video.";
+  if (error.status === 408 || error.status === 504) return "The YouTube download timed out. Try a shorter video or try again later.";
+  if (error.status === 422 && /^Recording exceeds the \d+-minute limit\.$/i.test(error.message)) {
+    return "Choose a YouTube video up to 30 minutes long.";
+  }
+  if ([400, 403, 404, 422, 502].includes(error.status)) {
+    return "Couldn’t download audio from this YouTube video. Check that it’s public and available, or try another video.";
+  }
+  return "Couldn’t download the YouTube recording. Try again when the import service is available.";
+}
+
 export async function transcribeAudio(
-  file: File, audio: ArrayBuffer, title: string, signal: AbortSignal,
-  progress: (message: string) => void, onRevision?: (revision: StudyRevision) => void,
-  onSubmitting?: () => void,
+  source: RecordingInput, signal: AbortSignal, progress: (message: string) => void,
+  { onDownloadingYouTube, onSubmitting, onRevision }: ImportTranscriptionEvents = {},
 ): Promise<Song> {
   const deadline = AbortSignal.timeout(TRANSCRIPTION_TIMEOUT);
   const requestSignal = AbortSignal.any([signal, deadline]);
   const options = { signal: requestSignal };
-  let stage: "project" | "upload" | "submit" | "wait" = "project";
+  let stage: "project" | "source" | "submit" | "wait" = "project";
+  const fromYouTube = "videoId" in source;
   try {
-    progress("Uploading recording…");
+    const title = fromYouTube ? `YouTube · ${source.videoId}` : source.title;
+    progress(fromYouTube ? "Preparing YouTube import…" : "Uploading recording…");
     const project = await api.post<{ id: string }>("/projects", { name: title.slice(0, 255) }, options);
     requestSignal.throwIfAborted();
     const projectPath = `/projects/${encodeURIComponent(project.id)}`;
     const artifactsPath = `${projectPath}/artifacts`;
-    stage = "upload";
-    const upload = await api.uploadFile<{ artifact_id: string; duration?: number }>(
-      `${artifactsPath}/source-audio`, file, undefined, { ...options, timeout: 120_000 },
-    );
+    stage = "source";
+    let upload: SourceAudioUploadResponse;
+    if (fromYouTube) {
+      onDownloadingYouTube?.();
+      progress("Downloading YouTube audio…");
+      upload = await api.post<SourceAudioUploadResponse>(`${artifactsPath}/youtube-audio`, {
+        video_id: source.videoId,
+      }, { ...options, timeout: YOUTUBE_DOWNLOAD_TIMEOUT });
+    } else {
+      upload = await api.uploadFile<SourceAudioUploadResponse>(
+        `${artifactsPath}/source-audio`, source.file, undefined, { ...options, timeout: 120_000 },
+      );
+    }
     if (upload.duration && upload.duration > MAX_STUDY_DURATION) {
       throw new Error("Choose a recording up to 30 minutes long.");
     }
@@ -67,7 +98,8 @@ export async function transcribeAudio(
     stage = "wait";
     requestSignal.throwIfAborted();
     const song = await reopenStudyRevision(revision, requestSignal, { onProgress: progress });
-    return { ...song, title, audio };
+    if (fromYouTube) return song;
+    return { ...song, title: source.title, audio: source.audio };
   } catch (error) {
     if (stage !== "submit") signal.throwIfAborted();
     if (deadline.aborted && stage === "wait") {
@@ -78,7 +110,7 @@ export async function transcribeAudio(
       throw new Error("Transkun isn’t available on this server. Check the Transkun worker setup or open a MIDI file.");
     }
     if (error instanceof ApiError) {
-      const message = stage === "upload" ? uploadError(error) : undefined;
+      const message = stage === "source" ? (fromYouTube ? youtubeDownloadError(error) : uploadError(error)) : undefined;
       if (message) throw new Error(message);
       if (stage === "submit" && (error.status === 0 || error.status === 408 || error.status >= 500)) {
         throw new UnconfirmedSubmissionError();
