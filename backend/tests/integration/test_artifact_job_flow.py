@@ -134,6 +134,33 @@ def _fake_convert(storage_root):
     return fake_convert
 
 
+@pytest.mark.parametrize("value", ["", "0", "-1", "501", "1.5", "50MiB"])
+def test_invalid_upload_limit_fails_closed(monkeypatch, value):
+    from app.core import constants
+
+    monkeypatch.setenv("MUSICAI_MAX_UPLOAD_MIB", value)
+    with pytest.raises(ValueError, match="MUSICAI_MAX_UPLOAD_MIB"):
+        constants._upload_limit_mib()
+
+
+def test_upload_limit_excludes_multipart_framing(app_client, monkeypatch):
+    from app.api.endpoints import project_artifacts
+    from app.core import constants
+
+    client, storage_root = app_client
+    monkeypatch.delenv("MUSICAI_MAX_UPLOAD_MIB", raising=False)
+    assert constants._upload_limit_mib() == 500
+    monkeypatch.setenv("MUSICAI_MAX_UPLOAD_MIB", "1")
+    limit = constants._upload_limit_mib() * 1024 * 1024
+    monkeypatch.setattr(constants, "MAX_FILE_SIZE_BYTES", limit)
+    monkeypatch.setattr(project_artifacts.AudioConversionService, "convert_audio_file", _fake_convert(storage_root))
+    url = f"/api/projects/{_create_project(client)}/artifacts"
+    for size, status in [(1024**2, 201), (1024**2 + 1, 413)]:
+        response = client.post(f"{url}/source-audio", files={"file": ("test.wav", bytes(size))})
+        assert response.status_code == status
+    assert len(client.get(url).json()) == 1
+
+
 def test_upload_creates_source_artifact(app_client, dummy_audio_upload, monkeypatch):
     client, storage_root = app_client
 
