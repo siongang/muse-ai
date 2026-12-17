@@ -76,7 +76,9 @@ In Cloudflare Workers Builds, connect the existing `beta` Worker to `siongang/mu
 
 The build generates the ignored production config with the existing D1 binding and the public Worker address enabled. The deployed files come from `landing/public/`. If the shared Study icons change and their new artwork should ship with the landing, run `npm run build:controls` and commit the updated landing HTML.
 
-After the first automatic release, verify that the public page and piano demo load and that Study still returns 404. To restore tester-only access, first pause automatic production releases in Workers Builds, then use the private deploy command above.
+After a release, check that the Worker deployment points to the expected `main` commit. On the public landing address, check that `/` returns 200, a byte-range request to `/ballade.mp4` returns 206, and anonymous `/study` returns 404. These checks leave the invite database untouched.
+
+To restore tester-only access, first pause automatic production releases in Workers Builds, then use the private deploy command above.
 
 ## Playback icons
 
