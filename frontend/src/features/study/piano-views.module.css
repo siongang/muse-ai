@@ -357,3 +357,6 @@
   border-inline: 1px solid #7baec5a6;
   pointer-events: none;
 }
+
+/* Keep a compact seek and phrase surface when no musical ruler is available. */
+.timeline[data-bars="false"] { --ruler-height: 12px; }

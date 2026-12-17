@@ -95,6 +95,13 @@ try {
   assert.equal(await position(), 6.25);
 
   await chooseMidi('Missing meter', false);
+  assert.equal(await roll.getByText('SEC', { exact: true }).count(), 0);
+  assert.equal(await roll.locator('[class*="rulerTick"]').count(), 0);
+  await seekRoll.fill('3.5');
+  assert.equal(await seekRoll.getAttribute('aria-valuetext'), '00:03.50');
+  await seekRoll.focus();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await position(), 3.51);
   await seek.fill('3.5');
   await phrase.click();
   await button('Start at playhead').click();

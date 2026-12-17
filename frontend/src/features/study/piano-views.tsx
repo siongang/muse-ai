@@ -232,7 +232,7 @@ export function PianoRoll({
     : estimatedBars ?? [], [barStarts, duration, estimatedBars]);
   const rulerHasBars = useMemo(() => bars.some(bar => bar.start < windowEnd && bar.end > windowStart),
     [bars, windowEnd, windowStart]);
-  const rulerLabel = !rulerHasBars ? "Time in seconds" : estimated ? "Estimated bars from DuET"
+  const rulerLabel = !rulerHasBars ? "Seek through visible passage" : estimated ? "Estimated bars from DuET"
     : song.kind === "midi" ? "Bars from MIDI tempo and time signatures" : "Authored example bars";
   const rulerLabelId = useId();
   const rulerTicks = useMemo(() => {
@@ -257,12 +257,6 @@ export function PianoRoll({
           ticks.push({ time: end });
           lastTick = end;
         }
-      }
-    } else {
-      ticks.push({ time: windowStart, label: timeLabel(windowStart, span < 4) });
-      const firstTick = (Math.floor(windowStart / division) + 1) * division;
-      for (let time = firstTick; time < windowEnd; time += division) {
-        ticks.push({ time, label: timeLabel(time, span < 4) });
       }
     }
     return ticks;
@@ -355,9 +349,9 @@ export function PianoRoll({
         </div>
       </details>
       <div ref={horizScroll} className={styles.rollScroll}>
-        <div ref={timeline} className={styles.timeline} data-chords={variant === "roll"} data-keys={keyRegions.length > 0}>
+        <div ref={timeline} className={styles.timeline} data-bars={rulerHasBars} data-chords={variant === "roll"} data-keys={keyRegions.length > 0}>
           <div className={styles.pitchHead} title={rulerLabel}>
-            <span aria-hidden="true">{rulerHasBars ? (estimated ? "≈BAR" : "BAR") : "SEC"}</span>
+            <span aria-hidden="true">{rulerHasBars ? (estimated ? "≈BAR" : "BAR") : null}</span>
             <span className="sr-only" id={rulerLabelId}>{rulerLabel}</span>
           </div>
           <div className={styles.ruler} data-estimated={rulerHasBars && estimated || undefined}>
