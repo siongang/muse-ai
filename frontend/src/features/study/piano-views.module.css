@@ -335,3 +335,25 @@
   .inspector dl { padding-inline-start: 0; gap: 5px 11px; }
   .chordHead { font-size: 8px; }
 }
+
+.phrase {
+  margin-block: 0 8px;
+  color: #a3b1c1;
+  font-size: 12px;
+}
+.phrase summary { width: fit-content; cursor: pointer; }
+.phrase div { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; }
+.phrase button {
+  border: 1px solid #66768575;
+  border-radius: 4px;
+  padding: 4px 7px;
+  color: inherit;
+}
+.phrase button:disabled { opacity: .5; }
+.phraseBand {
+  position: absolute;
+  inset-block: 3px;
+  background: #7baec52b;
+  border-inline: 1px solid #7baec5a6;
+  pointer-events: none;
+}

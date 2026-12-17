@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Song } from './song';
+import type { PhraseRange, Song } from './song';
 import { initialPlayerSnapshot, initialStudySnapshot, StudyPlayer, type StudyAudioSource } from './study-player';
 
 export function usePlayer(song: Song) {
@@ -36,10 +36,12 @@ export function usePlayer(song: Song) {
   }, []);
   const setSource = useCallback((source: StudyAudioSource) => player.current?.setSource(source), []);
   const toggleLoop = useCallback(() => player.current?.toggleLoop(), []);
+  const setPhrase = useCallback((phrase: PhraseRange | null) => player.current?.setPhrase(phrase), []);
+  const auditionPhrase = useCallback(() => player.current?.auditionPhrase(), []);
   const audition = useCallback((pitches: number[]) => player.current?.audition(pitches), []);
 
   return {
     ...(view?.songToken === songToken ? view.snapshot : initialStudySnapshot(song)),
-    toggle, pause, seek, volume, setVolume, setSource, toggleLoop, audition,
+    toggle, pause, seek, volume, setVolume, setSource, toggleLoop, setPhrase, auditionPhrase, audition,
   };
 }

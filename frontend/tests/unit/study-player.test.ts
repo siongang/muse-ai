@@ -224,3 +224,22 @@ test('switches recording and transcribed piano on a single running loop', async 
   assert.equal(recordingVoice?.route?.gain.value, 1);
   assert.equal(pianoVoice?.route?.gain.value, 0);
 });
+
+test('auditions an exact selected phrase on the study clock', async t => {
+  const { player, fake, tick } = fixture(t, midi);
+  player.seek(.37);
+  player.setPhrase({ start: .63, end: 1.21 });
+  assert.equal(player.getSnapshot().position, .37);
+  assert.equal(player.getSnapshot().loop, false);
+  player.auditionPhrase();
+  await nextTurn();
+  assert.equal(player.getSnapshot().position, .63);
+  assert.equal(player.getSnapshot().playing, true);
+  fake.currentTime = .68;
+  tick();
+  assert.ok(Math.abs(player.getSnapshot().position - .73) < .001);
+  assert.equal(player.getSnapshot().loop, true);
+  player.pause();
+  player.setPhrase(null);
+  assert.equal(player.getSnapshot().phrase, null);
+});
