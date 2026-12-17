@@ -116,3 +116,62 @@ def test_companion_grid_leaves_sustained_fast_tempo_and_rubato_intact():
             {"beats": beats, "downbeats": [], "duration": 6}, companion=guide
         )
         assert result["recovered"]["beats"] == beats
+
+
+def test_consensus_removes_clustered_peaks_and_reviewed_duplicate_accent():
+    from backend.scripts.dev.recover_beat_grid import recover_timestamp_grid
+
+    pulse = [round(i * 0.4, 2) for i in range(22)]
+    extras = [3.22, 3.31, 3.57, 3.68, 3.77, 4.06]
+    accent_anchors = [2.4, 3.2, 4.8]
+    guide = {"beats": pulse, "downbeats": accent_anchors}
+    raw = {"duration": 9, "beats": sorted(pulse + extras), "downbeats": [2.4, 3.2, 3.57, 4.8]}
+    result = recover_timestamp_grid(raw, companion=guide, consensus=True)
+    assert result["raw"]["beats"] == raw["beats"]
+    assert result["raw"]["downbeats"] == raw["downbeats"]
+    assert result["recovered"] == guide
+    assert result["consensus"]["reviews"][0]["removed_downbeats"] == [3.57]
+    assert result["click_metrics"]["recovered"]["windows_with_five_or_more_clicks"] == 0
+    assert result["consensus"]["baseline_recovered"] == recover_timestamp_grid(
+        raw, companion=guide
+    )["recovered"]
+
+    no_accent_evidence = recover_timestamp_grid(raw, companion={"beats": pulse}, consensus=True)
+    assert 3.57 in no_accent_evidence["recovered"]["downbeats"]
+
+
+def test_consensus_abstains_on_fast_and_varied_subdivision_passages():
+    from backend.scripts.dev.recover_beat_grid import recover_timestamp_grid
+
+    pulse = [round(i * 0.4, 2) for i in range(23)]
+    for subdivisions in (
+        [i * 0.2 for i in range(13, 26, 2)],
+        [2.6, 2.8 + 0.4 / 3, 2.8 + 0.8 / 3, 3.4, 3.6 + 0.4 / 3, 3.6 + 0.8 / 3, 4.2],
+    ):
+        raw_beats = sorted(set(pulse + subdivisions))
+        result = recover_timestamp_grid(
+            {"duration": 10, "beats": raw_beats, "downbeats": []},
+            companion={"beats": pulse},
+            consensus=True,
+        )
+        assert result["recovered"]["beats"] == raw_beats
+
+
+def test_consensus_preserves_competing_peaks_and_cannot_fill_missing_pulse():
+    from backend.scripts.dev.recover_beat_grid import recover_timestamp_grid
+
+    pulse = [round(i * 0.4, 2) for i in range(22)]
+    raw_beats = sorted([beat for beat in pulse if not 3.19 < beat < 3.61]
+                       + [3.16, 3.24, 3.28, 3.38, 3.82])
+    result = recover_timestamp_grid(
+        {"duration": 9, "beats": raw_beats, "downbeats": []},
+        companion={"beats": pulse},
+        consensus=True,
+    )
+    recovered = result["recovered"]["beats"]
+    assert {3.16, 3.24, 3.38} <= set(recovered) <= set(raw_beats)
+    reasons = {
+        entry["reason"] for span in result["consensus"]["reviews"]
+        for entry in span["retained_uncertain"]
+    }
+    assert {"competing_peaks", "missing_pulse"} <= reasons
