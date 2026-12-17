@@ -40,6 +40,7 @@ class JobType:
     STEM_SEPARATION = "stem_separation"
     MIDI_TRANSCRIPTION = "midi_transcription"
     CHORD_ANALYSIS = "chord_analysis"
+    BAR_TIMING = "bar_timing"
 
     # Legacy aliases kept for backward compatibility while API clients migrate.
     MIDI_CONVERSION = "midi_conversion"

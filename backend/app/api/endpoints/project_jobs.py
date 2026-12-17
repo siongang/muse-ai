@@ -98,6 +98,7 @@ def list_project_jobs(
     project_id: UUID,
     status: Optional[str] = Query(None),
     job_type: Optional[str] = Query(None),
+    input_artifact_id: UUID | None = Query(None),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     job_service: JobService = Depends(get_job_service),
@@ -109,6 +110,7 @@ def list_project_jobs(
         project_id=project_id,
         status=status,
         job_type=job_type,
+        input_artifact_id=input_artifact_id,
         limit=limit,
         offset=offset,
     )

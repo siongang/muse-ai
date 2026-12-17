@@ -9,7 +9,7 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.artifacts.schemas import ArtifactType
-from app.artifacts.service import ArtifactService
+from app.artifacts.service import ArtifactService, is_generated_midi
 from app.capabilities.registry import CapabilityRegistry
 from app.models.job import Job
 from app.core.constants import DEFAULT_PROVIDERS, JobStatus, JobType
@@ -73,6 +73,9 @@ class JobService:
             )
         if job_type == JobType.STEM_SEPARATION and source.type != ArtifactType.AUDIO_FILE:
             raise JobSubmissionError("invalid_input", "Stem separation requires an audio_file artifact.")
+
+        if job_type == JobType.BAR_TIMING and not is_generated_midi(source):
+            raise JobSubmissionError("invalid_input", "Bar timing requires a generated midi_file artifact.")
 
         validated_params = dict(params or {})
         if definition.job_params_schema is not None:
@@ -255,6 +258,7 @@ class JobService:
         job_type: Optional[str] = None,
         limit: int = 50,
         offset: int = 0,
+        input_artifact_id: UUID | None = None,
     ) -> List[Job]:
         """List jobs for a project. Newest first. Optional status/type filter."""
         query = self.db.query(Job).filter(Job.project_id == project_id)
@@ -262,4 +266,6 @@ class JobService:
             query = query.filter(Job.status == status)
         if job_type:
             query = query.filter(Job.type == self.normalize_job_type(job_type))
+        if input_artifact_id is not None:
+            query = query.filter(Job.input["input_artifact_id"].as_string() == str(input_artifact_id))
         return query.order_by(Job.created_at.desc()).limit(limit).offset(offset).all()

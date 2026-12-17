@@ -1053,3 +1053,145 @@ def test_transkun_rejects_custom_threshold_before_enqueue(app_client, dummy_audi
     assert response.status_code == 422
     assert not enqueued
     assert client.get(f"{root}/jobs").json() == []
+
+
+def _submit_bar_job(client, root, midi_id):
+    return client.post(f"{root}/jobs", json={
+        "capability": "bar_timing",
+        "input": {"input_artifact_id": midi_id},
+        "params": {"provider_key": "duet"},
+    })
+
+
+def _transcribe_for_bars(app_client, dummy_audio_upload, monkeypatch, *, enabled, broker_fails=False):
+    from app.capabilities.provider_catalog import PROVIDERS
+    from app.jobs import dispatcher
+    from app.tasks import job_tasks
+
+    transkun = FakeMidiProvider()
+    transkun.provider_key = "transkun_v2"
+    client, root, source = _prepare_midi_source(app_client, dummy_audio_upload, monkeypatch, transkun)
+    monkeypatch.setattr(ProviderDescriptor, "is_available", property(
+        lambda self: enabled or self.provider_key != "duet",
+    ))
+    monkeypatch.setattr(dispatcher, "duet_available", lambda: enabled)
+    monkeypatch.setitem(dispatcher.DEFAULT_PROVIDERS, "midi_transcription", "transkun_v2")
+    assert PROVIDERS[("bar_timing", "duet")].is_available == enabled
+    job_id = _submit_midi_job(client, root, source)
+
+    enqueued = []
+
+    def enqueue_after_midi_commit(bar_job_id):
+        bar_job = client.get(f"{root}/jobs/{bar_job_id}").json()
+        assert client.get(f"{root}/jobs/{job_id}").json()["status"] == "succeeded"
+        assert client.get(f"{root}/artifacts/{bar_job['input']['input_artifact_id']}").status_code == 200
+        enqueued.append(bar_job_id)
+        if broker_fails:
+            raise RuntimeError("broker unavailable")
+
+    monkeypatch.setattr(job_tasks.process_audio_job, "delay", enqueue_after_midi_commit)
+    result = job_tasks.process_audio_job.run(job_id)
+    assert result["status"] == "succeeded"
+    midi_id = next(
+        row["id"] for row in client.get(f"{root}/artifacts", params={"artifact_type": "midi_file"}).json()
+    )
+    assert job_tasks.process_audio_job.run(job_id) == result
+    assert len(enqueued) == int(enabled)
+    return client, root, source, midi_id, enqueued
+
+
+@pytest.mark.parametrize("broker_fails", [False, True])
+def test_transkun_publication_enqueues_duet_once(
+    app_client, dummy_audio_upload, monkeypatch, broker_fails,
+):
+    client, root, _, midi_id, enqueued = _transcribe_for_bars(
+        app_client, dummy_audio_upload, monkeypatch, enabled=True, broker_fails=broker_fails,
+    )
+    params = {"job_type": "bar_timing", "input_artifact_id": midi_id}
+    jobs = client.get(f"{root}/jobs", params=params).json()
+    assert [job["job_id"] for job in jobs] == enqueued
+    assert jobs[0]["provider_key"] == "duet"
+    assert jobs[0]["status"] == ("failed" if broker_fails else "queued")
+    jobs = client.get(f"{root}/jobs", params={**params, "input_artifact_id": str(UUID(int=0))})
+    assert jobs.json() == []
+
+
+def test_bar_timing_checks_scope_and_opt_in(app_client, dummy_audio_upload, monkeypatch):
+    client, root, source, midi_id, _ = _transcribe_for_bars(
+        app_client, dummy_audio_upload, monkeypatch, enabled=False,
+    )
+    other_root = f"/api/projects/{_create_project(client)}"
+    providers = client.get("/api/capabilities/bar_timing/providers").json()
+    assert [(item["provider_key"], item["is_default"], item["is_available"]) for item in providers] == [
+        ("duet", False, False),
+    ]
+    assert _submit_bar_job(client, root, source).status_code == 422
+    assert _submit_bar_job(client, other_root, midi_id).status_code == 404
+    assert _submit_bar_job(client, root, midi_id).status_code == 503
+    assert client.get(f"{root}/jobs", params={"job_type": "bar_timing"}).json() == []
+
+
+@pytest.mark.parametrize("outcome", ["measures", "empty", "overlap", "outside_source", "unreadable_midi", "inference_failure"])
+def test_bar_timing_publishes_only_valid_derived_maps(app_client, dummy_audio_upload, monkeypatch, outcome):
+    from app.capabilities.bar_timing import BarMap, BarTimingOutput, Measure
+    from app.providers.registry import ProviderRegistry
+    from app.tasks import job_tasks
+
+    client, root, _, midi_id, enqueued = _transcribe_for_bars(
+        app_client, dummy_audio_upload, monkeypatch, enabled=True,
+    )
+    job_id = enqueued[0]
+    midi = client.get(f"{root}/artifacts/{midi_id}").json()
+    midi_download = midi["download_url"]
+    if outcome == "unreadable_midi":
+        _, storage = app_client
+        (storage / midi["storage_path"]).write_bytes(b"invalid MIDI")
+    original_bytes = client.get(midi_download).content
+    measures = [
+        Measure(number=0, start=0.05, end=0.2, meter="4/4"),
+        Measure(number=2, start=0.25, end=0.48, meter="6/8"),
+    ]
+
+    class FakeDuetProvider:
+        is_available = True
+
+        def run(self, input):
+            assert input.duration_seconds == 0.5
+            assert input.midi_path.read_bytes() == original_bytes
+            if outcome == "inference_failure":
+                raise RuntimeError("model failed")
+            if outcome == "overlap":
+                measures[1].start = 0.1
+            if outcome == "outside_source":
+                measures[1].end = 0.7
+            return BarTimingOutput(
+                confidence=None,
+                model_metadata=ModelMetadata(
+                    provider_key="duet", model_name="DuET", model_version="test",
+                    processing_time_seconds=0.01,
+                ),
+                bar_map=BarMap.model_construct(measures=[] if outcome == "empty" else measures),
+            )
+
+    monkeypatch.setattr(ProviderRegistry, "get", classmethod(lambda *_: FakeDuetProvider()))
+    outcome_result = job_tasks.process_audio_job.run(job_id)
+    job = client.get(f"{root}/jobs/{job_id}").json()
+    result_artifacts = client.get(f"{root}/artifacts", params={
+        "artifact_type": "bar_map", "parent_artifact_id": midi_id,
+    }).json()
+    if outcome in {"empty", "measures"}:
+        assert outcome_result["status"] == job["status"] == "succeeded"
+        [artifact] = result_artifacts
+        assert job["output"] == {"artifact_ids": [artifact["id"]]}
+        assert artifact["parent_artifact_id"] == midi_id
+        assert artifact["producing_job_id"] == job_id
+        assert artifact["metadata"]["model_provider_key"] == "duet"
+        assert artifact["metadata"]["confidence"] is None
+        assert client.get(artifact["download_url"]).json() == {
+            "schema_version": 1,
+            "measures": [item.model_dump() for item in measures] if outcome == "measures" else [],
+        }
+    else:
+        assert outcome_result["status"] == job["status"] == "failed"
+        assert result_artifacts == []
+    assert client.get(midi_download).content == original_bytes
