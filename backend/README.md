@@ -26,6 +26,44 @@ export MUSICAI_MIDI_TRANSCRIPTION_PROVIDER=transkun_v2
 
 New HTTP MIDI jobs save the provider selected at submission. Explicit [API requests](../docs/API.md#upload-and-results) override the deployment default. Without this setting, existing installations keep `basic_pitch_v2` as their default. To switch back, use an environment with Basic Pitch installed and unset the override. Finish queued Transkun jobs on a compatible worker first.
 
+### Rehearse backup, restart and restore locally
+
+From the repository root, use the piano environment above, PostgreSQL 17
+binaries, and `redis-server`, `ffmpeg` and `ffprobe` on PATH. Run from a clean
+checkout without `backend/.env`. Use a short, locally permitted solo-piano
+recording with audible notes. Select the PostgreSQL 17 bin directory for your
+system. On macOS with Homebrew, run:
+
+```bash
+python backend/scripts/dev/rehearse_piano_restore.py \
+  --pg-bin "$(brew --prefix postgresql@17)/bin" \
+  /absolute/path/to/local-piano-excerpt.mp3
+```
+
+The script creates private scratch space under `/tmp`. PostgreSQL uses a Unix
+socket inside that directory, and its TCP listener is disabled. The API and
+password-protected disposable Redis bind to loopback on ephemeral ports. The
+script starts its own API and Celery worker using explicit scratch-only settings.
+
+The rehearsal migrates a fresh database, submits a real Transkun job over HTTP,
+and reads back the project, job, canonical WAV, MIDI and versioned note events.
+After stopping the API and worker, it backs up PostgreSQL with `pg_dump` and
+copies the complete media directory. It restarts the original stack, then takes
+the old media path offline and restores into a fresh PostgreSQL cluster and a
+new media root. Both readbacks must match the original IDs, lineage, provenance
+and SHA-256 digests. Each phase also checks that a nonzero WAV offset returns
+HTTP 206, the correct Content-Range, and the expected bytes.
+
+Scratch data is removed after a successful run. Use `--timeout` for a longer CPU
+job wait (600 seconds by default) or `--keep-failed-run` for private diagnosis.
+Retained scratch includes the recording, generated media, database, and logs
+with local paths and IDs. Keep it local and delete it when diagnosis is complete.
+
+The local PostgreSQL 17.12 rehearsal completed with a real 18-second recording
+and read back 223 note events. The rehearsal covers backup of a quiescent
+completed job and HTTP byte-range serving. In-flight recovery, browser playback,
+hosted operations, and model accuracy need separate verification.
+
 ## Run locally
 
 You need a Python version supported by the model runtime, FFmpeg on your PATH, and a running Redis instance. The [requirements file](requirements.txt) describes the PyTorch and Demucs setup for the full backend.
