@@ -30,23 +30,32 @@ New HTTP MIDI jobs save the provider selected at submission. Explicit [API reque
 
 From the repository root, use the piano environment above, PostgreSQL 17
 binaries, and `redis-server`, `ffmpeg` and `ffprobe` on PATH. Run from a clean
-checkout without `backend/.env`. Use a short, locally permitted solo-piano
-recording with audible notes. Select the PostgreSQL 17 bin directory for your
-system. On macOS with Homebrew, run:
+checkout without `backend/.env`. Install `httpx` in the rehearsal Python
+environment. Use a short, locally permitted solo-piano recording with audible
+notes. Select the PostgreSQL 17 bin directory for your system. On macOS with
+Homebrew, pass the private deployment Caddyfile from MUS-86.
 
 ```bash
 python backend/scripts/dev/rehearse_piano_restore.py \
   --pg-bin "$(brew --prefix postgresql@17)/bin" \
+  --caddy "$(command -v caddy)" --caddyfile /absolute/path/to/private/Caddyfile \
   /absolute/path/to/local-piano-excerpt.mp3
 ```
+
+Use both Caddy flags to test the private deployment gateway with temporary tester
+credentials, including anonymous denial for Study, API and legacy media routes.
+Omit both flags for a direct API-only rehearsal.
 
 The script creates private scratch space under `/tmp`. PostgreSQL uses a Unix
 socket inside that directory, and its TCP listener is disabled. The API and
 password-protected disposable Redis bind to loopback on ephemeral ports. The
 script starts its own API and Celery worker using explicit scratch-only settings.
 
-The rehearsal migrates a fresh database, submits a real Transkun job over HTTP,
-and reads back the project, job, canonical WAV, MIDI and versioned note events.
+The rehearsal migrates a fresh database and submits a real Transkun job over HTTP
+with the worker stopped. It confirms the job survives a restart of Redis with AOF
+persistence, starts the worker, then reads back the project, job, canonical WAV,
+MIDI and versioned note events. It reports elapsed time from queue confirmation,
+sampled peak worker RSS and backup sizes.
 After stopping the API and worker, it backs up PostgreSQL with `pg_dump` and
 copies the complete media directory. It restarts the original stack, then takes
 the old media path offline and restores into a fresh PostgreSQL cluster and a
@@ -59,10 +68,26 @@ job wait (600 seconds by default) or `--keep-failed-run` for private diagnosis.
 Retained scratch includes the recording, generated media, database, and logs
 with local paths and IDs. Keep it local and delete it when diagnosis is complete.
 
-The local PostgreSQL 17.12 rehearsal completed with a real 18-second recording
-and read back 223 note events. The rehearsal covers backup of a quiescent
-completed job and HTTP byte-range serving. In-flight recovery, browser playback,
-hosted operations, and model accuracy need separate verification.
+For a planned backup or redeploy, stop accepting jobs, let active jobs finish,
+and stop the worker and API before copying the media and dumping PostgreSQL.
+Retain the dedicated Redis volume across deploys. Following a worker crash,
+check Redis and the worker before resubmitting. A redelivered job with an active
+claim retries while the lease remains active. If no delivery remains and the
+original worker is confirmed stopped, submit a separate job for the same source
+after inspecting the expired claim. Preserve the old job and any committed
+artifacts as evidence. A queued broker restart is covered here. Forced
+termination during inference needs a separate recovery drill.
+
+On the December 16 local rehearsal, PostgreSQL 17.12, Redis 8.12.1 and
+Caddy 2.10.2 served 50 notes with matching MIDI and note-event counts. The
+durable queue held one job before and after the broker restart. A separate run
+measured about 0.8 seconds from job creation to worker receipt and 7.4 seconds
+for task execution, including model setup and artifact publication. The
+automated runs sampled about 1.5 to 1.9 GiB peak worker RSS and wrote about
+13 KiB of database dump and 4,946,605 bytes of media. Artifact and range readbacks matched
+after the service restart and after restoration into a fresh database and media
+root. This run used the piano-only Transkun environment on loopback. Hosted
+staging and stem separation remain open.
 
 ## Run locally
 
