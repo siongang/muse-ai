@@ -173,6 +173,38 @@ def test_upload_creates_source_artifact(app_client, dummy_audio_upload, monkeypa
     assert artifact_download.content == b"wav"
 
 
+@pytest.mark.parametrize("filename", ["converted.wav", "Converted.WAV"])
+def test_upload_preserves_original_when_filename_matches_converted_output(app_client, monkeypatch, filename):
+    client, storage_root = app_client
+
+    from app.api.endpoints import project_artifacts
+
+    monkeypatch.setattr(project_artifacts.AudioConversionService, "convert_audio_file", _fake_convert(storage_root))
+    project_id = _create_project(client)
+    artifacts_url = f"/api/projects/{project_id}/artifacts"
+    original_bytes = b"original-wave-data"
+    upload = client.post(
+        f"{artifacts_url}/source-audio",
+        files={"file": (filename, original_bytes, "audio/wav")},
+    )
+    assert upload.status_code == 201
+    body = upload.json()
+    assert body["filename"] == filename
+
+    result = client.get(f"{artifacts_url}/{body['artifact_id']}")
+    assert result.status_code == 200
+    artifact = result.json()
+    original = artifact["metadata"]["extra"]
+    assert original["filename"] == filename
+    assert original["original_file_size_bytes"] == len(original_bytes)
+    original_path = storage_root / original["original_storage_path"]
+    converted_path = storage_root / artifact["storage_path"]
+    assert converted_path.name == "converted.wav"
+    assert original_path == converted_path.with_name("source.wav")
+    assert original_path.read_bytes() == original_bytes
+    assert converted_path.read_bytes() == b"wav"
+
+
 @pytest.fixture
 def make_webm(tmp_path):
     if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
