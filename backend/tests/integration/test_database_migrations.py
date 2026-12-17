@@ -13,7 +13,8 @@ import sqlalchemy as sa
 from sqlalchemy.orm import Session as DbSession
 
 from app.db.base import Base
-from app.models import AgentStep, Artifact, AudioSession, Job, Project, Session
+from app.models import AgentStep, Artifact, AudioSession, BetaRequest, Job, Project, Session
+from app.services.beta_requests import record_beta_request
 
 
 CONFIG_PATH = Path(__file__).resolve().parents[3] / "alembic.ini"
@@ -68,7 +69,8 @@ def test_fresh_database_reaches_head(database):
 @pytest.mark.parametrize("previous_revision", [None, "20260325_0004"])
 def test_existing_database_keeps_projects_jobs_sessions_and_artifacts(database, previous_revision):
     engine, config = database
-    Base.metadata.create_all(engine)
+    legacy_tables = [table for table in Base.metadata.sorted_tables if table is not BetaRequest.__table__]
+    Base.metadata.create_all(engine, tables=legacy_tables)
     # ORM startup before this change did not create the artifact indexes.
     with engine.begin() as connection:
         for index in Artifact.__table__.indexes:
@@ -178,3 +180,20 @@ def test_attempt_migration_upgrades_real_previous_schema(database):
         assert interrupted.lease_expires_at is None
         assert interrupted.attempt_count == 0
         assert session.get(Job, UUID(str(succeeded_id))).output == {"artifact_ids": [str(result_id)]}
+
+
+def test_beta_requests_migrate_and_preserve_first_submission(database):
+    engine, config = database
+    command.upgrade(config, "20261216_0006")
+    assert "beta_requests" not in sa.inspect(engine).get_table_names()
+    command.upgrade(config, "head")
+
+    email = "tester@example.com"
+    with DbSession(engine) as session:
+        record_beta_request(session, email)
+        created_at = session.get(BetaRequest, email).created_at
+    with DbSession(engine) as session:
+        record_beta_request(session, email)
+        request = session.scalars(sa.select(BetaRequest)).one()
+        assert request.email == email
+        assert request.created_at == created_at

@@ -85,3 +85,9 @@ Beat maps, manual corrections, phrases, grooves and takes are planned in COMPONE
 ## Access and operations
 
 Project scoping currently checks container identity, not per-user ownership. The legacy /api/audio/files/{relative_path} route remains and must be disabled or authorized for public use. Browser range requests, correct media type, durable storage and deletion must be validated on deployment. Restricted staging is the initial deployment target used for planning. Public signup is a separate release gate.
+
+### Private beta interest
+
+For a private preview, run `alembic upgrade head` and set `MUSICAI_BETA_REQUESTS=1` on the API process. `POST /api/beta-requests` accepts a JSON object with a single `email` field. Valid requests and duplicates return an empty `202`. Invalid requests return a generic `422`. With the flag unset, the endpoint returns `404`.
+
+The `beta_requests` table stores the normalized, lowercased address and first submission time. Collection is write-only over HTTP. A request grants no account or project access and sends no email.
