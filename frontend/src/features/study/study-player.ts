@@ -1,8 +1,11 @@
 import { AudioEngine, type PreparedTransportSession } from '../audio-engine/core';
 import { minimumLoopSeconds } from '../audio-engine/core/clock';
+import { loadAcousticPiano, type AcousticPianoBank } from '../audio-engine/adapters/acoustic-piano';
 import { createAudition, pianoBank, type PianoBank } from './piano-sound';
-import { prepareStudySource } from './player-source';
+import { decodeRecording, prepareStudySource } from './player-source';
 import type { Song } from './song';
+
+export type PianoSound = 'electric' | 'acoustic';
 
 export type StudyAudioSource = 'recording' | 'midi';
 
@@ -14,6 +17,9 @@ export const initialPlayerSnapshot = {
   volume: .8,
   loop: false,
   source: 'midi' as StudyAudioSource,
+  pianoSound: 'electric' as PianoSound,
+  soundLoading: false,
+  soundError: null as string | null,
 };
 
 export function initialStudySnapshot(song: Song): typeof initialPlayerSnapshot {
@@ -31,13 +37,22 @@ export class StudyPlayer {
   private auditionOutput: ReturnType<typeof createAudition> | null = null;
   private snapshot: PlayerSnapshot;
   private listeners = new Set<() => void>();
-  private preparation: Promise<PreparedTransportSession> | null = null;
+  private readonly preparations = new Map<PianoSound, Promise<PreparedTransportSession>>();
+  private readonly ready = new Map<PianoSound, PreparedTransportSession>();
+  private acoustic: AcousticPianoBank | null = null;
+  private recording: Promise<AudioBuffer> | null = null;
+  private installedSound: PianoSound = 'electric';
+  private soundAttempt = 0;
   private loaded = false;
   private playAttempt = 0;
   private auditionAttempt = 0;
   private frame: number | undefined;
 
-  constructor(private readonly song: Song, createContext = () => new AudioContext()) {
+  constructor(
+    private readonly song: Song,
+    createContext = () => new AudioContext(),
+    private readonly loadAcoustic = loadAcousticPiano,
+  ) {
     this.snapshot = initialStudySnapshot(song);
     this.engine = new AudioEngine(() => {
       this.context = createContext();
@@ -100,17 +115,86 @@ export class StudyPlayer {
     return Math.min(this.song.duration, Math.max(0, position));
   }
 
-  private prepare(): Promise<PreparedTransportSession> {
-    this.preparation ??= this.engine.init()
-      .then(() => {
-        this.abort.signal.throwIfAborted();
-        return prepareStudySource(this.song, this.context!, this.bank!, this.abort.signal);
-      })
-      .catch(error => {
-        this.preparation = null;
-        throw error;
+  private bankForSound(sound: PianoSound, electric: PianoBank): PianoBank {
+    const acoustic = sound === 'acoustic' ? this.acoustic : null;
+    return acoustic ? { get: (pitch, bright, held) => acoustic.get(pitch) ?? electric.get(pitch, bright, held) } : electric;
+  }
+
+  private prepare(sound: PianoSound, context: BaseAudioContext): Promise<PreparedTransportSession> {
+    const pending = this.preparations.get(sound);
+    if (pending) return pending;
+    const signal = this.abort.signal;
+    const preparation = Promise.resolve().then(async () => {
+      signal.throwIfAborted();
+      if (sound === 'acoustic' && !this.acoustic) {
+        const acoustic = await this.loadAcoustic(context, signal);
+        signal.throwIfAborted();
+        this.acoustic = acoustic;
+      }
+      const bank = this.bankForSound(sound, this.bank ?? pianoBank(context));
+      const session = await prepareStudySource(this.song, context, bank, signal, () => {
+        this.recording ??= decodeRecording(this.song, context, signal).catch(error => {
+          this.recording = null;
+          throw error;
+        });
+        return this.recording;
       });
-    return this.preparation;
+      signal.throwIfAborted();
+      this.ready.set(sound, session);
+      return session;
+    }).catch(error => {
+      this.preparations.delete(sound);
+      throw error;
+    });
+    this.preparations.set(sound, preparation);
+    return preparation;
+  }
+
+  private install(prepared: PreparedTransportSession, sound: PianoSound): void {
+    this.engine.loadPreparedSession(prepared);
+    this.loaded = true;
+    this.installedSound = sound;
+    this.engine.setMasterGain(this.snapshot.volume);
+    this.applySource();
+    this.applyLoop();
+  }
+
+  setPianoSound = async (sound: PianoSound): Promise<boolean> => {
+    if (this.abort.signal.aborted || !this.song.notes.length) return false;
+    const attempt = ++this.soundAttempt;
+    if (sound === this.snapshot.pianoSound) {
+      this.update({ soundLoading: false, soundError: null });
+      return true;
+    }
+    this.update({ soundLoading: true, soundError: null });
+    try {
+      // A remembered sound can be prepared before the first playback gesture.
+      const context = this.context ?? new OfflineAudioContext(1, 1, 48_000);
+      const prepared = await this.prepare(sound, context);
+      if (attempt !== this.soundAttempt || this.abort.signal.aborted) return false;
+      this.stopAudition();
+      this.auditionOutput?.dispose();
+      this.auditionOutput = null;
+      this.update({ pianoSound: sound, soundLoading: false });
+      if (this.loaded && this.snapshot.source === 'midi') this.swapSound(prepared, sound);
+      return true;
+    } catch {
+      if (attempt === this.soundAttempt) {
+        this.update({ soundLoading: false, soundError: 'Couldn’t load the piano sound. Try selecting it again.' });
+      }
+      return false;
+    }
+  };
+
+  private swapSound(prepared: PreparedTransportSession, sound: PianoSound): void {
+    const position = this.clampPosition(this.engine.getCurrentTime());
+    const resume = this.snapshot.playing || this.snapshot.starting;
+    this.playAttempt++;
+    this.install(prepared, sound);
+    this.engine.seek(position);
+    this.update({ position });
+    if (resume) void this.start();
+    else this.sync();
   }
 
   private async start(restartAtEnd = false): Promise<void> {
@@ -122,14 +206,15 @@ export class StudyPlayer {
     });
     try {
       if (!this.loaded) {
-        const prepared = await this.prepare();
+        await this.engine.init();
         if (attempt !== this.playAttempt) return;
-        this.engine.loadPreparedSession(prepared);
-        this.loaded = true;
-        this.preparation = null;
-        this.engine.setMasterGain(this.snapshot.volume);
-        this.applySource();
-        this.applyLoop();
+        const sound = this.snapshot.pianoSound;
+        const prepared = await this.prepare(sound, this.context!);
+        if (attempt !== this.playAttempt) return;
+        const current = this.snapshot.pianoSound;
+        const replacement = this.ready.get(current);
+        if (replacement) this.install(replacement, current);
+        else this.install(prepared, sound);
       }
       this.engine.seek(this.snapshot.position);
       if (this.snapshot.position < this.song.duration || this.snapshot.loop) await this.engine.play();
@@ -192,7 +277,11 @@ export class StudyPlayer {
     if (this.abort.signal.aborted || this.song.kind !== 'audio' || !this.song.notes.length ||
         source === this.snapshot.source) return;
     this.update({ source });
-    if (this.loaded) this.applySource();
+    if (!this.loaded) return;
+    const sound = this.snapshot.pianoSound;
+    const prepared = this.ready.get(sound);
+    if (source === 'midi' && sound !== this.installedSound && prepared) this.swapSound(prepared, sound);
+    else this.applySource();
   };
 
   private applyLoop(): void {
@@ -232,7 +321,7 @@ export class StudyPlayer {
       const context = this.context!;
       if (context.state !== 'running') await context.resume();
       if (attempt !== this.auditionAttempt) return;
-      this.auditionOutput ??= createAudition(context, this.bank!);
+      this.auditionOutput ??= createAudition(context, this.bankForSound(this.snapshot.pianoSound, this.bank!));
       this.auditionOutput.setVolume(this.snapshot.volume);
       this.auditionOutput.play(pitches);
     }).catch(() => {
@@ -250,7 +339,10 @@ export class StudyPlayer {
     this.auditionOutput?.dispose();
     this.auditionOutput = null;
     this.engine.dispose();
-    this.preparation = null;
+    this.preparations.clear();
+    this.ready.clear();
+    this.recording = null;
+    this.acoustic = null;
     this.context = null;
     this.bank = null;
   }

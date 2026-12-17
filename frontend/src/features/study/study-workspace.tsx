@@ -116,6 +116,17 @@ function Transport({ song, player, identity, actions }: {
           <button type="button" aria-pressed={player.source === "midi"} onClick={() => player.setSource("midi")}>MIDI</button>
         </div>
       )}
+      {song.notes.length > 0 && (
+        <select
+          className={styles.pianoSound}
+          aria-label="MIDI piano sound"
+          value={player.pianoSound}
+          onChange={event => void player.setPianoSound(event.currentTarget.value === "acoustic" ? "acoustic" : "electric")}
+        >
+          <option value="electric">Electric piano</option>
+          <option value="acoustic">Acoustic grand</option>
+        </select>
+      )}
         <button className={styles.loopButton} type="button" title="Loop whole song" aria-label="Loop" aria-pressed={player.loop} onClick={player.toggleLoop}><Icon name="loop" /></button>
         <div className={styles.volumeControl}>
           <button className={styles.iconButton} type="button" title={player.volume ? "Mute" : "Unmute"} aria-label={player.volume ? "Mute" : "Unmute"} onClick={() => {
@@ -416,6 +427,8 @@ export function StudyWorkspace({ initialFullKeyboard, initialVariant }: {
         </div>
       )}
       <main className={styles.main} data-variant={variant} aria-label="Song study">
+        {player.soundLoading && <p className={styles.soundStatus} role="status">Loading piano sound…</p>}
+        {player.soundError && <p className={styles.playerError} role="alert">{player.soundError}</p>}
         {player.error && <p className={styles.playerError} role="alert">{player.error}</p>}
         {variant === "roll" ? [roll, harmony, keyboard] : [harmony, keyboard, roll]}
       </main>
