@@ -85,12 +85,14 @@ def upload_source_audio(
     sanitized_filename = sanitize_filename(file.filename)
     if file_ext == ".webm" and Path(sanitized_filename).suffix.lower() != file_ext:
         sanitized_filename = "source.webm"
+    # The converter writes converted.wav alongside the uploaded file.
+    storage_filename = "source.wav" if sanitized_filename.lower() == "converted.wav" else sanitized_filename
     artifact_id = uuid4()
     try:
         original_path = storage.save_audio_file(
             audio_id=str(artifact_id),
             file=file.file,
-            filename=sanitized_filename,
+            filename=storage_filename,
         )
         original_file_size = original_path.stat().st_size
         if not validate_file_size(original_file_size):
@@ -103,7 +105,7 @@ def upload_source_audio(
                 detail="File too large",
             )
 
-        original_storage_path = str(Path("audio") / str(artifact_id) / sanitized_filename)
+        original_storage_path = str(original_path.relative_to(storage.root))
         try:
             conversion_result = conversion_service.convert_audio_file(
                 audio_id=artifact_id,
