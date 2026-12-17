@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from uuid import UUID
 from io import BytesIO
+import shutil
+import subprocess
+import wave
 
 from mido import MidiFile
 import pytest
@@ -168,6 +171,99 @@ def test_upload_creates_source_artifact(app_client, dummy_audio_upload, monkeypa
     artifact_download = client.get(f"/api/projects/{project_id}/artifacts/{body['artifact_id']}/download")
     assert artifact_download.status_code == 200
     assert artifact_download.content == b"wav"
+
+
+@pytest.fixture
+def make_webm(tmp_path):
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        pytest.skip("requires FFmpeg and FFprobe")
+
+    def encode(output_format="webm", *, video=False):
+        output = tmp_path / f"fixture.{output_format}"
+        cmd = ["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440"]
+        if video:
+            cmd += ["-f", "lavfi", "-i", "color=size=16x16:rate=10", "-c:v", "libvpx"]
+        cmd += ["-t", "0.2", "-c:a", "libopus", "-f", output_format, str(output)]
+        subprocess.run(cmd, check=True, capture_output=True, timeout=10)
+        return output.read_bytes()
+
+    return encode
+
+
+def test_upload_webm_creates_canonical_audio_artifact(app_client, make_webm):
+    client, storage_root = app_client
+    audio = make_webm()
+    artifacts_url = f"/api/projects/{_create_project(client)}/artifacts"
+    response = client.post(
+        f"{artifacts_url}/source-audio",
+        files={"file": ("Piano recording.WeBM", audio, "application/octet-stream")},
+    )
+    assert response.status_code == 201, response.text
+    upload = response.json()
+    assert upload["format"] == ".webm"
+    assert upload["filename"] == "Piano_recording.WeBM"
+    assert upload["duration"] == pytest.approx(0.2, abs=0.02)
+
+    artifact = client.get(f"{artifacts_url}/{upload['artifact_id']}").json()
+    assert artifact["type"] == "audio_file"
+    assert artifact["parent_artifact_id"] is None
+    assert artifact["storage_path"].endswith("/converted.wav")
+    original_path = storage_root / artifact["metadata"]["extra"]["original_storage_path"]
+    assert original_path.read_bytes() == audio
+    download = client.get(artifact["download_url"])
+    assert download.status_code == 200
+    with wave.open(BytesIO(download.content)) as wav:
+        assert (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) == (44100, 2, 2)
+        assert wav.getnframes() > 0
+
+
+@pytest.mark.parametrize("output_format, video", [("webm", True), ("matroska", False)])
+def test_upload_rejects_non_audio_webm(app_client, make_webm, output_format, video):
+    client, storage_root = app_client
+    artifacts_url = f"/api/projects/{_create_project(client)}/artifacts"
+    response = client.post(
+        f"{artifacts_url}/source-audio",
+        files={"file": ("recording.webm", make_webm(output_format, video=video), "audio/webm")},
+    )
+    assert response.status_code == 422, response.text
+    assert client.get(artifacts_url).json() == []
+    assert list(storage_root.glob("audio/*/*")) == []
+
+
+@pytest.mark.parametrize("filename", ["broken.webm", " .webm"])
+def test_upload_rejects_invalid_webm(app_client, filename):
+    client, storage_root = app_client
+    artifacts_url = f"/api/projects/{_create_project(client)}/artifacts"
+    response = client.post(
+        f"{artifacts_url}/source-audio",
+        files={"file": (filename, b"invalid data", "audio/webm")},
+    )
+    assert response.status_code == 422, response.text
+    assert "Expected a valid WebM audio file" in response.json()["detail"]
+    assert client.get(artifacts_url).json() == []
+    assert list(storage_root.glob("audio/*/*")) == []
+
+
+def test_upload_handles_webm_probe_timeout(app_client, monkeypatch):
+    from app.audio_engine.converter import audio_converter
+
+    def time_out(cmd, **kwargs):
+        assert cmd[0] == "ffprobe"
+        assert kwargs["timeout"] == 10
+        raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+
+    monkeypatch.setattr(audio_converter.subprocess, "run", time_out)
+    client, storage_root = app_client
+    artifacts_url = f"/api/projects/{_create_project(client)}/artifacts"
+    header_only = b"\x1a\x45\xdf\xa3\x87\x42\x82\x84webm"
+    response = client.post(
+        f"{artifacts_url}/source-audio",
+        files={"file": ("timeout.webm", header_only, "audio/webm")},
+    )
+    assert response.status_code == 422, response.text
+    assert "Could not read WebM audio streams" in response.json()["detail"]
+    assert client.get(artifacts_url).json() == []
+    assert list(storage_root.glob("audio/*/*")) == []
 
 
 def test_waveform_endpoint_returns_waveform_data(app_client, dummy_audio_upload, monkeypatch):

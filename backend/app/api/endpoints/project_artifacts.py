@@ -83,6 +83,8 @@ def upload_source_audio(
         )
 
     sanitized_filename = sanitize_filename(file.filename)
+    if file_ext == ".webm" and Path(sanitized_filename).suffix.lower() != file_ext:
+        sanitized_filename = "source.webm"
     artifact_id = uuid4()
     try:
         original_path = storage.save_audio_file(

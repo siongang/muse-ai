@@ -14,7 +14,8 @@ AUDIO_EXTENSIONS = {
     '.ogg',
     '.wma',
     '.aac',
-    '.aiff'
+    '.aiff',
+    '.webm',
 }
 
 # Default output format for separated stems
