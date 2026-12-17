@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Song } from './song';
 import { initialPlayerSnapshot, initialStudySnapshot, StudyPlayer, type StudyAudioSource } from './study-player';
 
@@ -8,19 +8,21 @@ export function usePlayer(song: Song) {
   const player = useRef<StudyPlayer | null>(null);
   const volumeRef = useRef(initialPlayerSnapshot.volume);
   const [volume, setPreferredVolume] = useState(initialPlayerSnapshot.volume);
-  const [view, setView] = useState<{ songId: string; snapshot: typeof initialPlayerSnapshot } | null>(null);
+  // A completed retry can create a new player for the same source ID.
+  const songToken = useMemo(() => Symbol(song.id), [song]);
+  const [view, setView] = useState<{ songToken: symbol; snapshot: typeof initialPlayerSnapshot } | null>(null);
 
   useEffect(() => {
     const session = new StudyPlayer(song);
     player.current = session;
     session.setVolume(volumeRef.current);
-    const unsubscribe = session.subscribe(() => setView({ songId: song.id, snapshot: session.getSnapshot() }));
+    const unsubscribe = session.subscribe(() => setView({ songToken, snapshot: session.getSnapshot() }));
     return () => {
       player.current = null;
       unsubscribe();
       session.dispose();
     };
-  }, [song]);
+  }, [song, songToken]);
 
   const toggle = useCallback(() => player.current?.toggle(), []);
   const pause = useCallback(() => player.current?.pause(), []);
@@ -37,7 +39,7 @@ export function usePlayer(song: Song) {
   const audition = useCallback((pitches: number[]) => player.current?.audition(pitches), []);
 
   return {
-    ...(view?.songId === song.id ? view.snapshot : initialStudySnapshot(song)),
+    ...(view?.songToken === songToken ? view.snapshot : initialStudySnapshot(song)),
     toggle, pause, seek, volume, setVolume, setSource, toggleLoop, audition,
   };
 }

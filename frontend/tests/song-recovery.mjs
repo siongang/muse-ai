@@ -226,6 +226,13 @@ try {
   assert.equal(recordingReads, 1, 'The same recording plays while notes are processed');
   await openNotes.click();
   await assertResult(retryId, 'C4');
+  assert.ok(await button('Play').isVisible(), 'Opening notes shows the new player paused');
+  assert.equal(Number(await seek.inputValue()), 0, 'The new player starts at the beginning');
+  await playOriginal(2);
+  await button('Pause').click();
+  assert.ok(await button('Play').isVisible(), 'The new player can pause');
+  await seek.fill('3');
+  assert.equal(Number(await seek.inputValue()), 3, 'The new player can seek while paused');
 
   const firstRevision = page.url();
   jobsRead.length = 0;
