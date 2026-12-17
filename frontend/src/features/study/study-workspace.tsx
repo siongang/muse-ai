@@ -208,29 +208,31 @@ function Harmony({ chords, active, song, position, pitches, variant, onChord, on
         </div>
       ) : (
         <div className={styles.gapReadout}>
-          <h2 className={styles.readoutLabel}>Notes at playhead</h2>
-          {pitches.length > 0 ? (
+          <h2 className={styles.readoutLabel}>{variant === "roll" ? "Chord estimate" : "Notes at playhead"}</h2>
+          {variant === "roll" ? <p className={styles.emptyChord}>No clear chord</p> : pitches.length > 0 ? (
             <p className={styles.soundingPitches} title={pitchSummary.join(", ")} aria-label={pitchSummary.join(", ")}>
               {shownPitches.map((pitch) => <span key={pitch}>{pitch}</span>)}
               {hiddenPitches > 0 && <small aria-hidden="true">+{hiddenPitches}</small>}
             </p>
           ) : <p className={styles.emptyChord}>No notes sounding</p>}
-          <p className={styles.gapContext}>{nearby ? <>{contextLabel}<strong>{nearby.symbol}</strong></> : "No clear chord"}</p>
+          <p className={styles.gapContext}>{nearby ? <>{contextLabel}<strong>{nearby.symbol}</strong></> : variant === "stage" ? "No clear chord" : null}</p>
         </div>
       )}
       {variant === "roll" ? (
         <>
           {navigation}
-          {current && pitches.length > 0 && (
-            <div className={styles.soundingDetail}>
-              <h3 className={styles.readoutLabel}>Notes at playhead</h3>
-              <ul>
-                {pitches.map(({ pitch, held }) => (
-                  <li key={pitch}><span>{chordSpelling(pitch, current)}</span>{held && <small>Pedal</small>}</li>
-                ))}
-              </ul>
+          <div className={styles.soundingDetail}>
+            <h3 id="study-sounding-notes" className={styles.readoutLabel}>Notes at playhead</h3>
+            <div className={styles.soundingScroll} role="region" aria-labelledby="study-sounding-notes" tabIndex={0}>
+              {pitches.length > 0 ? (
+                <ul>
+                  {pitches.map(({ pitch, held }) => (
+                    <li key={pitch}><span>{current ? chordSpelling(pitch, current) : pitchName(pitch)}</span>{held && <small>Pedal</small>}</li>
+                  ))}
+                </ul>
+              ) : <p>No notes sounding</p>}
             </div>
-          )}
+          </div>
         </>
       ) : cells.length > 0 && (
         <div className={styles.progression}>
