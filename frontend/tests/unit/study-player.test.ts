@@ -15,6 +15,22 @@ const recording: Song = {
 };
 const nextTurn = () => new Promise<void>(resolve => setImmediate(resolve));
 
+function waitForStart(player: StudyPlayer): Promise<void> {
+  if (!player.getSnapshot().starting) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      unsubscribe();
+      reject(new Error('Playback start did not settle'));
+    }, 2_000);
+    const unsubscribe = player.subscribe(() => {
+      if (player.getSnapshot().starting) return;
+      clearTimeout(timeout);
+      unsubscribe();
+      resolve();
+    });
+  });
+}
+
 function buffer(_channels: number, length: number, sampleRate: number): AudioBuffer {
   const samples = new Float32Array(length);
   return { sampleRate, length, duration: length / sampleRate, getChannelData: () => samples } as unknown as AudioBuffer;
@@ -88,7 +104,7 @@ test('seeks while starting, plays the original buffer, and completes at the sour
   assert.equal(player.getSnapshot().starting, true);
   player.seek(.9);
   resume();
-  await nextTurn();
+  await waitForStart(player);
   assert.equal(player.getSnapshot().playing, true);
   assert.equal(player.getSnapshot().position, .9);
   assert.equal(fake.decodeAudioData.mock.calls.length, 1);
@@ -100,7 +116,7 @@ test('seeks while starting, plays the original buffer, and completes at the sour
   assert.equal(player.getSnapshot().playing, false);
   assert.equal(player.getSnapshot().position, 2);
   player.toggle();
-  await nextTurn();
+  await waitForStart(player);
   assert.equal(player.getSnapshot().playing, true);
   assert.equal(player.getSnapshot().position, 0);
 });
@@ -124,11 +140,11 @@ test('cancels starting playback after pause and leaves paused audition at the se
 test('keeps the live position when arming a whole-song loop', async t => {
   const { player, fake, tick } = fixture(t, midi);
   player.toggle();
-  await nextTurn();
+  await waitForStart(player);
   fake.currentTime = 1;
   tick();
   player.toggleLoop();
-  await nextTurn();
+  await waitForStart(player);
   assert.equal(player.getSnapshot().position, 1);
   fake.currentTime = 2.3;
   tick();
@@ -174,7 +190,7 @@ test('falls back to the scoped canonical recording if original decoding fails', 
   fake.decodeAudioData.mock.mockImplementationOnce(async () => { throw new Error('Unsupported original format'); });
   const fetchAudio = t.mock.method(globalThis, 'fetch', async () => new Response(new ArrayBuffer(44)));
   player.toggle();
-  await nextTurn();
+  await waitForStart(player);
   assert.equal(player.getSnapshot().playing, true);
   assert.equal(fetchAudio.mock.calls[0].arguments[0], '/api/recording.wav');
   assert.equal(plays[0].clip, original);
@@ -185,7 +201,7 @@ test('switches recording and transcribed piano on a single running loop', async 
   const { player, fake, tick, plays, original } = fixture(t, recording);
   player.toggleLoop();
   player.toggle();
-  await nextTurn();
+  await waitForStart(player);
   fake.currentTime = .4;
   tick();
 
