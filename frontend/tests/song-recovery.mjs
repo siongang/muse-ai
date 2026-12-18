@@ -239,6 +239,8 @@ try {
   await playOriginal(5);
   assert.equal(recordingReads, 1, 'Failed revision plays the original audio artifact');
 
+  const recentKey = 'musicai:study:recent-revisions:v1';
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), recentKey), null, 'A shared link is not added to the library');
   const beforeRetry = Number(await seek.inputValue());
   await retry.click();
   await page.getByText('Waiting for transcription…', { exact: true }).waitFor();
@@ -464,6 +466,24 @@ try {
   await openNotes.waitFor();
   assert.equal(submissions.length, beforeFailedImport + 2, 'Only an explicit retry submits a new job for the same source');
   assert.deepEqual(submissions.at(-1), submissions.at(-2));
+
+  const openSongs = () => page.getByRole('link', { name: 'Songs', exact: true }).click();
+  const savedRow = jobId => page.locator('a[href*="jobId=' + jobId + '"]');
+  await openSongs();
+  await savedRow(retryId).waitFor();
+  await page.reload();
+  await savedRow(retryId).waitFor();
+  assert.match(await savedRow(failedId).innerText(), /failed/i);
+  assert.match(await savedRow(retryId).innerText(), /ready/i);
+  assert.equal(await savedRow(retryId).count(), 1, 'Repeated updates leave a single receipt for this revision');
+  await savedRow(retryId).click();
+  await assertResult(retryId, 'C4');
+  assert.equal(submissions.length, beforeFailedImport + 2, 'A library link reopens the exact revision without resubmitting');
+  await openSongs();
+  await page.getByRole('link', { name: 'New song' }).click();
+  await dialog.waitFor();
+  await closeImport();
+  assert.equal(new URL(page.url()).searchParams.has('import'), false);
 
   console.log('Passed revision recovery, import cancellation, explicit reopening, upload validation and local MIDI.');
 
