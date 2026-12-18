@@ -11,6 +11,7 @@ from app.services.project_service import ProjectService
 from app.services.waveform_service import WaveformService
 from app.schemas.waveform import WaveformResponse
 from app.core.constants import STORAGE_ROOT
+from app.storage.durable import get_durable_storage, materialized_file
 
 logger = logging.getLogger(__name__)
 
@@ -53,13 +54,7 @@ def get_artifact_waveform(
             status_code=http_status.HTTP_404_NOT_FOUND,
             detail=f"Source artifact {artifact_id} not found in project"
         )
-    audio_path = Path(STORAGE_ROOT) / artifact.storage_path
-    
-    if not audio_path.exists():
-        raise HTTPException(
-            status_code=http_status.HTTP_404_NOT_FOUND,
-            detail="Audio file not found on disk"
-        )
+    storage = get_durable_storage(Path(STORAGE_ROOT))
     
     # Normalize level to supported values
     supported_levels = [256, 512, 1024, 2048]
@@ -69,14 +64,15 @@ def get_artifact_waveform(
     
     try:
         # Get or generate waveform data
-        waveform_data = waveform_service.get_waveform_data(
-            artifact_id=artifact_id,
-            audio_path=audio_path,
-            level=level
-        )
+        with materialized_file(storage, artifact.storage_path) as audio_path:
+            waveform_data = waveform_service.get_waveform_data(
+                artifact_id=artifact_id, audio_path=audio_path, level=level
+            )
 
         return WaveformResponse(**waveform_data)
         
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Audio file not found") from exc
     except Exception as e:
         logger.error(f"Failed to generate waveform for {artifact_id}: {e}", exc_info=True)
         raise HTTPException(

@@ -5,8 +5,9 @@ This is the ONLY place in the codebase that imports demucs.
 Implements BaseProvider[StemSeparationInput, StemSeparationOutput].
 """
 import time
+import os
 import logging
-from pathlib import Path
+from importlib.metadata import version
 
 from app.providers.base import BaseProvider
 from app.capabilities.stems import (
@@ -21,7 +22,6 @@ logger = logging.getLogger(__name__)
 # Model imports are intentionally deferred to run() to allow the registry
 # to load even when demucs is not installed, and to avoid loading the model
 # until it's actually needed.
-_DEMUCS_VERSION = "4.0.1"
 
 
 class DemucsHtdemucsProvider(BaseProvider[StemSeparationInput, StemSeparationOutput]):
@@ -36,7 +36,7 @@ class DemucsHtdemucsProvider(BaseProvider[StemSeparationInput, StemSeparationOut
     _model_name = "htdemucs"
 
     def __init__(self, device: str | None = None, shifts: int = 1, overlap: float = 0.25):
-        self._device = device
+        self._device = device or ("cpu" if os.getenv("MUSICAI_ISOLATED_WORKERS") == "1" else None)
         self._shifts = shifts
         self._overlap = overlap
         self._separator = None  # lazy-loaded
@@ -60,6 +60,10 @@ class DemucsHtdemucsProvider(BaseProvider[StemSeparationInput, StemSeparationOut
             return True
         except ImportError:
             return False
+
+    def validate_runtime(self) -> None:
+        super().validate_runtime()
+        self._get_separator()
 
     def run(self, input: StemSeparationInput) -> StemSeparationOutput:
         # demucs.audio is also only imported inside this provider
@@ -104,7 +108,7 @@ class DemucsHtdemucsProvider(BaseProvider[StemSeparationInput, StemSeparationOut
             model_metadata=ModelMetadata(
                 provider_key=self.provider_key,
                 model_name=self._model_name,
-                model_version=_DEMUCS_VERSION,
+                model_version=version("demucs"),
                 params_used={
                     "shifts": self._shifts,
                     "overlap": self._overlap,

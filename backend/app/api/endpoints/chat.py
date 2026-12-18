@@ -17,6 +17,7 @@ from app.agent.session_service import SessionService
 from app.agent.llm_client import create_llm_client
 from app.agent.tools.registry import create_default_registry
 from app.storage.local_storage import LocalStorage
+from app.storage.durable import get_durable_storage
 from app.core.constants import STORAGE_ROOT
 from pathlib import Path
 
@@ -54,7 +55,7 @@ def get_artifact_service(db: Session = Depends(get_db)) -> ArtifactService:
 
 
 def get_storage() -> LocalStorage:
-    return LocalStorage(root=Path(STORAGE_ROOT))
+    return get_durable_storage(Path(STORAGE_ROOT))
 
 
 def get_conversion_service() -> AudioConversionService:

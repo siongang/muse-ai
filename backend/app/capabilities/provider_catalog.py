@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Callable
 
 from app.capabilities.duet_runtime import duet_available
+from app.capabilities.worker_runtime import isolated_workers, worker_available
 
 TRANSKUN_CONFIG = "2.0.conf"
 TRANSKUN_CHECKPOINT = "2.0.pt"
@@ -36,7 +37,7 @@ class ProviderDescriptor:
 
     @property
     def is_available(self) -> bool:
-        return self.probe()
+        return worker_available(self.provider_key) if isolated_workers() else self.probe()
 
 
 PROVIDERS = {

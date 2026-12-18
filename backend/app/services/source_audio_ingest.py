@@ -56,7 +56,7 @@ def ingest_source_audio(
     storage_filename = "source.wav" if sanitized_filename.lower() == "converted.wav" else sanitized_filename
     artifact_id = uuid4()
     upload_dir = None
-    committed = False
+    published = False
     try:
         upload_dir = storage.audio_path(str(artifact_id))
         original_path = storage.save_audio_file(str(artifact_id), file, storage_filename)
@@ -97,8 +97,11 @@ def ingest_source_audio(
             channels=metadata.get("channels"),
             format=file_ext,
         )
+        if storage.remote:
+            storage.publish_directory(upload_dir, upload_dir.relative_to(storage.root).as_posix())
+        # If commit acknowledgment is lost, preserve the published source files.
+        published = True
         artifact_service.db.commit()
-        committed = True
         return receipt
     except SourceAudioIngestError:
         raise
@@ -112,7 +115,7 @@ def ingest_source_audio(
             "Failed to upload source audio. Try again later.",
         ) from exc
     finally:
-        if upload_dir is not None and not committed:
+        if upload_dir is not None and (storage.remote or not published):
             shutil.rmtree(upload_dir, ignore_errors=True)
 
 

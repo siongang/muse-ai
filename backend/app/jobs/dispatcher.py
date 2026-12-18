@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.artifacts.schemas import ArtifactType
 from app.artifacts.service import ArtifactService, is_generated_midi
 from app.capabilities.duet_runtime import duet_available
+from app.capabilities.worker_runtime import isolated_workers, worker_available
 from app.capabilities.registry import CapabilityRegistry
 from app.core.constants import (
     DEFAULT_PROVIDERS, JOB_ATTEMPTS_DIR, JOB_RESULTS_DIR, JOBS_DIR, JobStatus, JobType, STORAGE_ROOT,
@@ -24,7 +25,7 @@ from app.jobs.outputs import OutputFile
 from app.models.job import Job
 from app.providers.registry import ProviderRegistry, initialize_provider_registry
 from app.services.job_service import JobService
-from app.storage.local_storage import LocalStorage
+from app.storage.durable import get_durable_storage
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ class JobDispatcher:
         self.db = db
         self.claims = JobClaims(db)
         self.artifacts = ArtifactService(db)
-        self.storage = LocalStorage(Path(STORAGE_ROOT))
+        self.storage = get_durable_storage(Path(STORAGE_ROOT))
 
     def dispatch(self, job_id: UUID) -> dict:
         attempt_id = self.claims.claim(job_id)
@@ -89,6 +90,9 @@ class JobDispatcher:
         if provider_key is None:
             raise ValueError(f"No provider configured for capability '{capability}'")
 
+        if isolated_workers() and os.environ.get("MUSICAI_WORKER_PROVIDER") != provider_key:
+            raise ValueError(f"Job provider {provider_key} does not match this worker")
+
         source = self.artifacts.get_required(UUID(job.input["input_artifact_id"]))
         source_id, project_id = source.id, job.project_id
         if source.project_id != project_id:
@@ -103,11 +107,13 @@ class JobDispatcher:
             raise ValueError(f"{capability} requires an audio artifact")
 
         source_duration = (source.artifact_metadata or {}).get("duration_seconds") or 0.0
-        input_path = self.storage.root / source.storage_path
+        source_key = source.storage_path
         # Release the read transaction before running a potentially long inference.
         self.db.rollback()
-        if not input_path.is_file():
-            raise FileNotFoundError(f"Input artifact file not found for id {source_id}")
+        try:
+            input_path = self.storage.materialize(source_key, work.parent / "input" / Path(source_key).name)
+        except FileNotFoundError as exc:
+            raise FileNotFoundError(f"Input artifact file not found for id {source_id}") from exc
         initialize_provider_registry()
         provider = ProviderRegistry.get(capability, provider_key)
         if not provider.is_available:
@@ -183,12 +189,15 @@ class JobDispatcher:
         job.output = {"artifact_ids": output_ids}
         self.db.flush()
 
-        destination.parent.mkdir(exist_ok=True)
-        staged.rename(destination)
-        _sync_directory(destination.parent)
-        _sync_directory(destination.parent.parent)
-        _sync_directory(destination.parent.parent.parent)
-        _sync_directory(self.storage.root)
+        if self.storage.remote:
+            self.storage.publish_directory(staged, destination.relative_to(self.storage.root).as_posix())
+        else:
+            destination.parent.mkdir(exist_ok=True)
+            staged.rename(destination)
+            _sync_directory(destination.parent)
+            _sync_directory(destination.parent.parent)
+            _sync_directory(destination.parent.parent.parent)
+            _sync_directory(self.storage.root)
         # Keep promoted files if commit raises. The server may already have committed.
         self.db.commit()
         if transkun_midi_id is not None:
@@ -199,7 +208,8 @@ class JobDispatcher:
         # Only the winning publisher submits a follow-up, after committing the MIDI.
         # An enqueue failure is recorded on the bar job by the submission service.
         try:
-            if duet_available():
+            available = worker_available("duet") if isolated_workers() else duet_available()
+            if available:
                 JobService(self.db).submit_job(project_id, JobType.BAR_TIMING, midi_id, {"provider_key": "duet"})
         except Exception:
             logger.exception("Could not submit DuET follow-up for artifact %s", midi_id)
