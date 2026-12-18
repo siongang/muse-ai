@@ -25,7 +25,7 @@
 .workspace button, .workspace a { -webkit-tap-highlight-color: transparent; }
 .workspace button:not(:disabled) { cursor: pointer; }
 .workspace button:disabled { opacity: .36; cursor: default; }
-.workspace :is(button, a, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.workspace :is(button, a, input, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 .masthead { background: var(--panel); border-bottom: 1px solid #1d242e; }
 
@@ -75,7 +75,35 @@
 .songHeading p span { color: #646f80; }
 
 .playbackButtons { grid-area: play; gap: 2px; }
-.transportOptions { grid-area: controls; gap: 3px; }
+.transportOptions { grid-area: controls; gap: 5px; }
+.pianoSound {
+  appearance: none;
+  height: 30px;
+  min-width: 0;
+  width: 118px;
+  padding-inline: 9px 22px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background-color: var(--recess);
+  background-repeat: no-repeat;
+  background-image: linear-gradient(45deg, transparent 50%, var(--secondary) 50%), linear-gradient(135deg, var(--secondary) 50%, transparent 50%);
+  background-position: right 11px center, right 7px center;
+  background-size: 4px 4px;
+  color: var(--text);
+  color-scheme: dark;
+  font-size: 11px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.pianoSound:hover { border-color: var(--secondary); }
+.transportFeedback {
+  max-width: 1660px;
+  margin-inline: auto;
+  padding: 0 var(--gutter) 5px;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.transportFeedback [role="alert"] { color: #ffbaad; }
 .sourceActions { grid-area: file; justify-self: end; gap: 7px; }
 .timelineControl { grid-area: timeline; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
 .transportTime { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; font: 11px/1.2 var(--mono); font-variant-numeric: tabular-nums; }
@@ -122,15 +150,15 @@
 
 .sourceSwitch {
   display: flex;
-  min-height: 25px;
-  align-items: center;
-  margin-right: 5px;
+  height: 30px;
+  align-items: stretch;
+  margin-right: 0;
   gap: 1px;
   padding: 2px;
   border-radius: 4px;
   background: var(--recess);
 }
-.sourceSwitch button { padding: 3px 6px; border-radius: 3px; color: var(--muted); font-size: 11px; }
+.sourceSwitch button { display: flex; align-items: center; justify-content: center; padding-inline: 7px; border-radius: 3px; color: var(--muted); font-size: 11px; line-height: 1.2; }
 .sourceSwitch button:hover { color: var(--text); }
 .sourceSwitch button[aria-pressed="true"] { color: var(--text); background: var(--control); }
 
@@ -194,7 +222,6 @@
   padding-top: 22px;
 }
 .main[data-variant="roll"] > [data-study-part="keyboard"] { grid-column: 1 / -1; }
-.playerError { grid-column: 1 / -1; color: #ffbaad; font-size: 13px; }
 .revisionNotice {
   display: flex;
   align-items: center;
@@ -416,7 +443,7 @@
   .workspace { --gutter: 14px; --ribbon-height: 106px; }
   .ribbon {
     grid-template-rows: auto auto 13px;
-    grid-template-areas: "song song file" "play time controls" "seek seek seek";
+    grid-template-areas: "song song file" "play controls controls" "time seek seek";
     padding-block: 6px 5px;
   }
   .timelineControl { display: contents; }
@@ -426,6 +453,8 @@
   .songHeading { padding-left: 7px; }
   .brand span, .importLong { display: none; }
   .sourceActions, .transportOptions { gap: 1px; }
+  .transportOptions { justify-self: end; }
+  .pianoSound { width: 100px; font-size: 10px; padding-inline: 5px 16px; background-position: right 9px center, right 5px center; }
   .viewSwitch { padding-right: 4px; margin-right: 2px; }
   .viewSwitch .iconButton { width: 27px; height: 28px; }
   .volumeRange { width: 20px; }
