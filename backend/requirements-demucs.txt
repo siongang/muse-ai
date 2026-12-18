@@ -1,0 +1,6 @@
+# Optional Linux amd64 CPU worker. The legacy API adapter uses the upstream
+# Separator API available at this reviewed commit.
+-c requirements-runtime-constraints.txt
+demucs @ git+https://github.com/facebookresearch/demucs.git@e976d93ecc3865e5757426930257e200846a520a
+torch==2.0.1
+torchaudio==2.0.2

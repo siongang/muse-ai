@@ -1,7 +1,7 @@
 # Standalone API/worker environment for solo piano on Python 3.11.
 # Install FFmpeg and ffprobe on PATH alongside these Python dependencies.
 # Keep this environment separate from the legacy Demucs dependencies.
--c requirements-test.txt
+-c requirements-runtime-constraints.txt
 fastapi
 uvicorn[standard]
 sqlalchemy
