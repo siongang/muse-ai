@@ -9,6 +9,7 @@ x-backend: &backend
     - media:/media
 x-worker: &worker
   <<: *backend
+  restart: unless-stopped
   stop_grace_period: 1h
   depends_on:
     migrate:

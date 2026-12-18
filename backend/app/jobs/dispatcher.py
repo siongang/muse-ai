@@ -22,6 +22,7 @@ from app.jobs.handlers.bar_timing import handle_bar_timing
 from app.jobs.handlers.midi_transcription import handle_midi_transcription
 from app.jobs.handlers.stem_separation import handle_stem_separation
 from app.jobs.outputs import OutputFile
+from app.jobs.recovery import renew_while_running
 from app.models.job import Job
 from app.providers.registry import ProviderRegistry, initialize_provider_registry
 from app.services.job_service import JobService
@@ -44,6 +45,10 @@ class JobDispatcher:
         if attempt_id is None:
             return self._current_result(job_id)
 
+        with renew_while_running(job_id, attempt_id):
+            return self._execute(job_id, attempt_id)
+
+    def _execute(self, job_id: UUID, attempt_id: UUID) -> dict:
         scratch = self.storage.root / JOBS_DIR / str(job_id) / JOB_ATTEMPTS_DIR / str(attempt_id)
         job = self.db.get(Job, job_id, populate_existing=True)
         if job is None:

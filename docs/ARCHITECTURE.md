@@ -109,6 +109,13 @@ and job submission without installing model libraries. The existing single-proce
 developer runtime still uses local discovery and the default queue when isolation is unset.
 Drain that old queue before starting an isolated release.
 
+A worker's Redis readiness signal is separate from its PostgreSQL job lease.
+During execution a dedicated thread renews the matching unexpired attempt
+every 15 seconds. Each isolated worker checks for lost deliveries on its
+own provider queue every 10 seconds. A missing message is replaced using
+the original job ID. Only the dispatcher can claim an attempt or commit
+its artifacts. See [job recovery](dev-journal/2026-12-17-job-recovery.md).
+
 Artifact storage paths are root-relative durable keys. Filesystem deployments mount media
 at the same location in both services. Object deployments select S3-compatible storage and
 treat each service's storage root as private scratch. Workers materialize inputs inside their

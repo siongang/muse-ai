@@ -62,7 +62,7 @@ MIDI jobs in the current working tree publish a MIDI file and versioned JSON not
 
 ## Worker path
 
-Celery invokes `process_audio_job`, which atomically claims an eligible job and runs its capability handler. A database lease lasts for the configured hard task limit plus two minutes. A duplicate delivery checks back while a claim is active. An expired claim can be replaced on redelivery, including a legacy running row with no lease. A succeeded job returns its existing artifact IDs before resolving a provider.
+Celery invokes `process_audio_job`, which atomically claims an eligible job and runs its capability handler. An isolated worker renews its 60-second database lease every 15 seconds. If the process dies, the next matching worker can recover the original job after expiry. An isolated worker also checks for missing deliveries on its provider queue. A terminal failure still requires explicit resubmission. Non-isolated development workers retain the configured hard task limit plus two minutes. A duplicate delivery checks back while a claim is active. An expired claim can be replaced on redelivery, including a legacy running row with no lease. A succeeded job returns its existing artifact IDs before resolving a provider.
 
 Each job can start up to four attempts. Connection and timeout errors, database operational errors, and the soft worker time limit allow another delivery. Invalid inputs, unavailable providers, and other deterministic errors fail the job. Retries use the same job identity and pinned provider.
 
