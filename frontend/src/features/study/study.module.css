@@ -254,6 +254,8 @@
   text-align: right;
   word-spacing: .18em;
 }
+.chordTones dd[title] { overflow-x: auto; scrollbar-width: none; }
+.chordTones dd[title]:is(:hover, :focus) { text-overflow: clip; }
 .chordTones .rootTone { color: var(--accent); }
 
 .stageHarmonyDetail { min-width: 0; padding-left: 22px; border-left: 1px solid #202832; }

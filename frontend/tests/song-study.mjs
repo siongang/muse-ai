@@ -144,6 +144,11 @@ try {
     await seek.fill('2.1');
     const longSymbol = panel.getByLabel('D♭add9/F', { exact: true });
     await longSymbol.waitFor();
+    for (const label of ['Notes', 'Intervals']) {
+      const detail = panel.locator('dl > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd');
+      assert.equal(await detail.getAttribute('title'), await detail.textContent(), label + ' exposes its full value');
+      assert.equal(await detail.evaluate(element => getComputedStyle(element).overflowX), 'auto');
+    }
     assert.ok(await longSymbol.evaluate(element =>
       element.getBoundingClientRect().right <= element.parentElement.getBoundingClientRect().right
     ), `${view} fits the entire inversion symbol inside its slot`);

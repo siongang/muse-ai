@@ -160,6 +160,8 @@ function Harmony({ chords, active, song, position, pitches, variant, onChord, on
   const progression = useRef<HTMLDivElement>(null);
   const symbolText = useRef<HTMLParagraphElement>(null);
   const symbol = current?.symbol;
+  const tones = current?.tones.join(" ");
+  const intervals = current?.intervals.join(" ");
   const next = active >= 0 ? active + 1 : chords.findIndex((chord) => chord.start > position);
   const previous = active >= 0 ? active - 1 : (next < 0 ? chords.length : next) - 1;
   const context = active >= 0 ? active : Math.max(0, previous, next - 1);
@@ -232,8 +234,8 @@ function Harmony({ chords, active, song, position, pitches, variant, onChord, on
         <dl className={styles.chordTones}>
           <div><dt>Position</dt><dd>{current ? positionLabel(current) : "—"}</dd></div>
           <div><dt>Root</dt><dd className={current ? styles.rootTone : undefined}>{current?.root ?? "—"}</dd></div>
-          <div><dt>Notes</dt><dd>{current?.tones.join(" ") ?? "—"}</dd></div>
-          <div><dt>Intervals</dt><dd>{current?.intervals.join(" ") ?? "—"}</dd></div>
+          <div><dt>Notes</dt><dd title={tones}>{tones ?? "—"}</dd></div>
+          <div><dt>Intervals</dt><dd title={intervals}>{intervals ?? "—"}</dd></div>
         </dl>
       </div>
       {variant === "roll" ? (
