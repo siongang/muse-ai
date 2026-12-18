@@ -50,7 +50,9 @@ docker compose config --quiet
 docker compose build
 docker image inspect -f '{{.Os}}/{{.Architecture}}' musicai-web:local musicai-api:local musicai-worker:local | tee "$scratch/platforms"
 test "$(grep -Fxc "$MUSICAI_PLATFORM" "$scratch/platforms")" = 3
-docker run --rm musicai-api:local python -c 'import importlib.util as u; assert all(u.find_spec(name) is None for name in ("torch", "torchaudio", "transkun", "demucs", "basic_pitch"))'
+docker run --rm musicai-api:local python -c 'import importlib.util as u; assert all(u.find_spec(name) is None for name in ("torch", "torchaudio", "transkun", "demucs", "basic_pitch")); assert u.find_spec("yt_dlp") and u.find_spec("yt_dlp_ejs")'
+docker run --rm musicai-api:local node --version
+docker run --rm musicai-api:local python -m yt_dlp --version
 # The repository's existing piano study demo supplies a short real piano fixture.
 docker create --name "$demo_container" --entrypoint ffmpeg \
     -v "$PWD/frontend/public/study/ballade-68-99.mp4:/demo.mp4:ro" \

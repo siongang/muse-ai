@@ -38,6 +38,9 @@ Dependencies and model versions come from the Python 3.11 Linux amd64
 `frontend/package-lock.json`. The Transkun and Demucs workers use the CPU
 PyTorch index.
 Its startup loads and validates the packaged checkpoint through the provider.
+The API image packages the pinned optional YouTube downloader, EJS scripts
+and Node 22. Enable the existing `MUSICAI_YOUTUBE_IMPORT=1` flag for authorized
+private testing; the model workers do not need the downloader.
 The API image contains FFmpeg for upload conversion, shared database/artifact
 contracts and broker clients. It can discover and submit to the isolated
 worker without model imports. Review the model and checkpoint distribution
@@ -203,6 +206,7 @@ Neither service needs a rebuilt image for new service DNS names or credentials.
 | `MUSICAI_MIDI_TRANSCRIPTION_PROVIDER=transkun_v2` | Initial piano model selection |
 | `MUSICAI_WORKER_PROVIDER=transkun_v2` | Worker-only provider selection; one worker profile per process |
 | `MUSICAI_MAX_UPLOAD_MIB=50` | Compressed upload byte limit |
+| `MUSICAI_YOUTUBE_IMPORT=1` | Enable optional authorized YouTube import in the API. Default disabled. |
 | `MUSICAI_STORAGE_BACKEND=local` | Shared persistent filesystem, with absolute `STORAGE_ROOT` (container default `/media`) |
 | `MUSICAI_STORAGE_BACKEND=s3` | S3-compatible durable media, with process-local writable `STORAGE_ROOT` for scratch |
 | `MUSICAI_S3_BUCKET`, `MUSICAI_S3_ENDPOINT` | Existing bucket and optional custom S3 endpoint URL; custom endpoints use path addressing |
