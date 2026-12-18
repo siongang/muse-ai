@@ -532,6 +532,32 @@ try {
   await assertResult(newerId, 'E4');
   assert.equal(submissions.length, initialJobSubmissions + 1, 'Reopening the imported video reads the existing result');
   assert.deepEqual(youtubeRequests, [], 'The browser does not fetch YouTube directly');
+
+  const longTitle = 'Piano practice recording · A long evening session with four versions of the same prelude and extended pedal notes';
+  const longDuration = 715;
+  const youtubeNotes = downloadPath(results.get(newerId).noteEventsId);
+  fixtures.set(youtubeNotes, { ...fixtures.get(youtubeNotes), duration_seconds: longDuration });
+  fixtures.set(artifactPath(sourceId), {
+    ...artifact(sourceId, 'audio_file'),
+    metadata: { duration_seconds: longDuration, extra: { youtube_title: longTitle } },
+  });
+  await page.reload();
+  await page.getByRole('heading', { name: longTitle, exact: true }).waitFor();
+  await seek.fill('714.9');
+  const banner = page.getByRole('banner');
+  const widths = [320, 349, 350, 351, 375, 520, 521, 820, 821, 940, 1000, 1050, 1051, 1100, 1101, 1110, 1140, 1199, 1200, 1201, 1440];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 844 });
+    assert.equal(await banner.evaluate(element => {
+      const viewport = document.documentElement.clientWidth;
+      return document.documentElement.scrollWidth <= viewport + 1 &&
+        [...element.querySelectorAll('a, button, select, input')].every(control => {
+          const bounds = control.getBoundingClientRect();
+          return bounds.left >= 0 && bounds.right <= viewport + 1;
+        });
+    }), true, `The long recording header fits at ${width}px`);
+  }
+
   assert.deepEqual(unexpected, [], 'All API traffic was handled by fixtures');
   assert.deepEqual(browserErrors, [], 'Study has no uncaught browser errors');
 

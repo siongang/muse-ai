@@ -393,7 +393,7 @@
   .songHeading { padding-left: 9px; }
 }
 
-@media (min-width: 821px) and (max-width: 1050px) {
+@media (min-width: 821px) and (max-width: 1200px) {
   .ribbon[data-compare="true"] {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: "song song file" "play timeline controls";
