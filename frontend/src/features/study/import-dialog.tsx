@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { importSong } from "./import-song";
+import { updateStudyReceipt } from "./study-library";
 import type { Song } from "./song";
 import { Icon } from "./study-icons";
 import {
-  FailedTranscriptionError, parseStudyRevision, reopenStudyRevision, studyRevisionHref, type StudyRevision,
+  FailedTranscriptionError, MissingStudyRevisionError, parseStudyRevision, reopenStudyRevision, studyRevisionHref, type StudyRevision,
 } from "./study-reopen";
 import { UnconfirmedSubmissionError } from "./transcribe-audio";
 import styles from "./study.module.css";
@@ -115,6 +116,7 @@ export function ImportDialog({ open, onClose, onSong }: {
     setError("");
     setNotice("");
     setRecovered(undefined);
+    let confirmed = revision;
     try {
       if (typeof source === "string" || source instanceof File) {
         setLastSource(source);
@@ -130,6 +132,7 @@ export function ImportDialog({ open, onClose, onSong }: {
             onProgress("Submitting transcription…");
           },
           onRevision(saved) {
+            confirmed = saved;
             attempt.submitting = false;
             setSubmissionPending(false);
             rememberSubmission(saved);
@@ -146,6 +149,7 @@ export function ImportDialog({ open, onClose, onSong }: {
           if (deadline.aborted) throw new Error("The transcription is still taking time. Check the submitted recording again later.");
           throw failure;
         });
+        if (song.artifacts) updateStudyReceipt(song.artifacts, "ready");
         if (!controller.signal.aborted) setRecovered({ song });
       }
     } catch (failure) {
@@ -160,7 +164,9 @@ export function ImportDialog({ open, onClose, onSong }: {
         return;
       }
       if (controller.signal.aborted) return;
+      if (confirmed && failure instanceof MissingStudyRevisionError) updateStudyReceipt(confirmed, "unavailable");
       if (failure instanceof FailedTranscriptionError) {
+        updateStudyReceipt(failure.revision, "failed");
         setRecovered({ song: failure.recording, failure });
         setError("Transcription failed. You can still play the original recording.");
       } else {
