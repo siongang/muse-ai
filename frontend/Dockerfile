@@ -2,7 +2,10 @@ FROM node:22-bookworm-slim AS build
 WORKDIR /app
 COPY frontend/package*.json ./
 RUN npm ci
-COPY frontend/ ./
+COPY frontend/app ./app
+COPY frontend/src ./src
+COPY frontend/public ./public
+COPY frontend/next.config.ts frontend/postcss.config.mjs frontend/tsconfig.json ./
 ENV NEXT_PUBLIC_API_BASE_URL=/api NEXT_TELEMETRY_DISABLED=1
 RUN npm run build && npm prune --omit=dev
 
