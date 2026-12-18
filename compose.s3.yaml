@@ -16,6 +16,7 @@ services:
     volumes:
       - object-data:/data
   bucket:
+    platform: linux/amd64
     image: musicai-api:local
     environment: *object-storage
     depends_on:

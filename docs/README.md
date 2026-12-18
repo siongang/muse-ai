@@ -16,6 +16,7 @@ Music Assistant helps musicians learn recordings by listening, isolating parts, 
 | [Development process](DEV_PROCESS.md) | Tickets, branches, review, checks and definition of done |
 | [API guide](API.md) | Upload/job/artifact flow and remaining client migration |
 | [Private staging](PRIVATE_STAGING.md) | Loopback gateway, launch, preflight and recovery |
+| [Portable deployment](PORTABLE_DEPLOYMENT.md) | Container release, Compose, storage and operator handoff |
 | [Capabilities](CAPABILITIES.md) | Implemented operations, providers and output semantics |
 | [Known debt](TECH_DEBT.md) | Open reliability gaps linked to execution tickets |
 | [Current change review](CHANGE_REVIEW.md) | Disposition of the pre-existing working tree and baseline checks; [preserved split](planning/current-change-split.md) |
