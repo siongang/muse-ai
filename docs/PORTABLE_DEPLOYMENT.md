@@ -11,9 +11,10 @@ under [MUS-12](https://linear.app/music-ai-platform/issue/MUS-12).
 ## Images and release
 
 Each release comes from one reviewed repository commit. Build at the repository
-root using Docker Engine and Compose v2. The initial image architecture is Linux
-amd64. An Apple Silicon development machine may need emulation; native amd64
-startup and inference require their own recorded result.
+root using Docker Engine and Compose v2. The release architecture is Linux amd64. The web, API and Transkun worker
+also have native arm64 dependency inputs for local Apple Silicon rehearsal.
+Set `MUSICAI_PLATFORM=linux/arm64` when starting Compose on that architecture.
+The optional Demucs and Basic Pitch worker images remain amd64-only.
 
 | Image | Default command | Container port | Readiness |
 |---|---|---|---|
@@ -121,7 +122,7 @@ restart and redeploy operations.
 
 The [object-storage override](../compose.s3.yaml) replaces the shared media
 mounts on the API and worker with independent container-local writable scratch.
-A dedicated MinIO container and one-time bucket initialization service supply
+A dedicated MinIO container (public Chainguard image, pinned by digest) and one-time bucket initialization service supply
 a local S3-compatible endpoint. The underlying durable bucket has its own
 Compose volume. The CI smoke also exercises this topology with the same images. Its filesystem stage recreates containers and restores a matched backup into a fresh project using the original artifact hashes.
 

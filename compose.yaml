@@ -1,6 +1,6 @@
 name: musicai-private
 x-backend: &backend
-  platform: linux/amd64
+  platform: ${MUSICAI_PLATFORM:-linux/amd64}
   env_file: ${MUSICAI_BACKEND_ENV:?Set MUSICAI_BACKEND_ENV to private backend env file}
   environment:
     STORAGE_ROOT: /media
@@ -66,7 +66,7 @@ services:
       redis:
         condition: service_healthy
   web:
-    platform: linux/amd64
+    platform: ${MUSICAI_PLATFORM:-linux/amd64}
     image: musicai-web:local
     build:
       context: .

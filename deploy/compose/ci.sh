@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Build and exercise a disposable, protected Linux-amd64 Compose stack.
+# Build and exercise a disposable, protected Linux Compose stack.
 set -euo pipefail
 
 scratch=$(mktemp -d)
+export MUSICAI_PLATFORM="${MUSICAI_PLATFORM:-linux/amd64}"
 export COMPOSE_PROJECT_NAME="musicai-ci-$(basename "$scratch" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')"
 export MUSICAI_BACKEND_ENV="$scratch/backend.env"
 export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
@@ -41,7 +42,7 @@ ENV
 docker compose config --quiet
 docker compose build
 docker image inspect -f '{{.Os}}/{{.Architecture}}' musicai-web:local musicai-api:local musicai-worker:local | tee "$scratch/platforms"
-test "$(grep -c '^linux/amd64$' "$scratch/platforms")" = 3
+test "$(grep -Fxc "$MUSICAI_PLATFORM" "$scratch/platforms")" = 3
 docker run --rm musicai-api:local python -c 'import importlib.util as u; assert all(u.find_spec(name) is None for name in ("torch", "torchaudio", "transkun", "demucs", "basic_pitch"))'
 # The repository's existing piano study demo supplies a short real piano fixture.
 docker run --rm --entrypoint ffmpeg --user "$(id -u):$(id -g)" \

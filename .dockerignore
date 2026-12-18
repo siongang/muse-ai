@@ -3,6 +3,7 @@
 !backend/app/
 !backend/app/**
 !backend/requirements-*-linux-amd64.lock
+!backend/requirements-*-linux-arm64.lock
 !backend/requirements-api.txt
 !backend/requirements-test.txt
 !backend/requirements-runtime-constraints.txt
