@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, status as http_status
 from app.capabilities.registry import CapabilityRegistry
 from app.core.constants import DEFAULT_PROVIDERS
 from app.capabilities.provider_catalog import ProviderDescriptor, providers_for
+from app.capabilities.worker_runtime import isolated_workers
 from app.schemas.capability import CapabilityResponse, JobParamResponse, ProviderResponse
 
 router = APIRouter(prefix="/capabilities", tags=["capabilities"])
@@ -40,11 +41,17 @@ def _job_params_to_response(capability_name: str) -> list[JobParamResponse]:
 
 
 def _provider_to_response(provider: ProviderDescriptor) -> ProviderResponse:
+    available = provider.is_available
+    reason = None
+    if not available:
+        reason = ("No ready worker lease. Check the provider worker and broker."
+                  if isolated_workers() else "Provider dependencies or model files are unavailable.")
     return ProviderResponse(
         provider_key=provider.provider_key,
         capability=provider.capability,
         is_default=DEFAULT_PROVIDERS.get(provider.capability) == provider.provider_key,
-        is_available=provider.is_available,
+        is_available=available,
+        unavailable_reason=reason,
         description=provider.description,
     )
 

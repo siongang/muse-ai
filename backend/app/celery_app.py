@@ -7,6 +7,7 @@ Celery uses Redis as the message broker and result backend.
 from celery import Celery
 import os
 import logging
+from urllib.parse import quote
 
 # Configure logging for Celery tasks
 logging.basicConfig(
@@ -22,10 +23,10 @@ REDIS_DB = os.getenv("REDIS_DB", "0")
 REDIS_PASSWORD = os.getenv("REDIS_PASSWORD", None)
 
 # Build Redis URL
-if REDIS_PASSWORD:
-    REDIS_URL = f"redis://:{REDIS_PASSWORD}@{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}"
-else:
-    REDIS_URL = f"redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}"
+REDIS_URL = os.getenv("REDIS_URL")
+if not REDIS_URL:
+    auth = f":{quote(REDIS_PASSWORD, safe='')}@" if REDIS_PASSWORD else ""
+    REDIS_URL = f"redis://{auth}{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}"
 
 # Create Celery app
 celery_app = Celery(
