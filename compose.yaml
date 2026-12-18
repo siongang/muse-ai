@@ -1,0 +1,119 @@
+name: musicai-private
+x-backend: &backend
+  platform: ${MUSICAI_PLATFORM:-linux/amd64}
+  env_file: ${MUSICAI_BACKEND_ENV:?Set MUSICAI_BACKEND_ENV to private backend env file}
+  environment: &backend-env
+    STORAGE_ROOT: /media
+    MUSICAI_ISOLATED_WORKERS: "1"
+  volumes:
+    - media:/media
+x-worker: &worker
+  <<: *backend
+  stop_grace_period: 1h
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+services:
+  postgres:
+    image: postgres:17.7-bookworm
+    environment:
+      POSTGRES_DB: musicai
+      POSTGRES_USER: musicai
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set private PostgreSQL password}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U musicai -d musicai"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  redis:
+    image: redis:7.4-bookworm
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  migrate:
+    <<: *backend
+    image: musicai-api:local
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: api
+    command: ["alembic", "upgrade", "head"]
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+  api:
+    <<: *backend
+    image: musicai-api:local
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+  worker:
+    <<: *worker
+    environment:
+      <<: *backend-env
+      MUSICAI_WORKER_PROVIDER: transkun_v2
+    image: musicai-worker:local
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: worker
+  worker-demucs:
+    <<: *worker
+    environment:
+      <<: *backend-env
+      MUSICAI_WORKER_PROVIDER: demucs_htdemucs
+    profiles: [all-models]
+    platform: linux/amd64
+    image: musicai-demucs:local
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: worker-demucs
+  worker-basic-pitch:
+    <<: *worker
+    environment:
+      <<: *backend-env
+      MUSICAI_WORKER_PROVIDER: basic_pitch_v2
+    profiles: [all-models]
+    platform: linux/amd64
+    image: musicai-basic-pitch:local
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: worker-basic-pitch
+  web:
+    platform: ${MUSICAI_PLATFORM:-linux/amd64}
+    image: musicai-web:local
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+  gateway:
+    image: caddy:2.10-alpine
+    ports:
+      - "127.0.0.1:18080:8080"
+    environment:
+      MUSICAI_TESTER_HASH: ${MUSICAI_TESTER_HASH:?Set bcrypt tester password hash}
+    volumes:
+      - ./deploy/compose/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+volumes:
+  media:
+  postgres:
+  redis:
