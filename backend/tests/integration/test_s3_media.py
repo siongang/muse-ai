@@ -69,6 +69,47 @@ def test_separate_scratch_and_ranges(object_store, tmp_path):
             media_key(invalid)
 
 
+def test_waveform_downloads_only_on_cache_miss(app_client, object_store, monkeypatch):
+    from app.api.endpoints import project_artifacts
+    from app.audio_engine.waveform import WaveformGenerator
+
+    client, root = app_client
+    monkeypatch.setattr(project_artifacts.AudioConversionService, "convert_audio_file", _fake_convert(root))
+    project = client.post("/api/projects", json={"name": "Waveform"}).json()["id"]
+    other = client.post("/api/projects", json={"name": "Other"}).json()["id"]
+    source = client.post(f"/api/projects/{project}/artifacts/source-audio",
+                         files={"file": ("input.wav", b"original", "audio/wav")})
+    assert source.status_code == 201
+    artifact = source.json()["artifact_id"]
+    url = f"/api/projects/{project}/artifacts/{artifact}/waveform"
+    transfers = []
+    original = S3Storage.materialize
+
+    def count_download(storage, key, target):
+        transfers.append((key, target))
+        return original(storage, key, target)
+
+    def generate(path, level):
+        assert path.read_bytes() == b"wav"
+        return {"level": level, "channels": 1, "duration": 1, "peaks": [{"min": -0.2, "max": 0.5}]}
+
+    monkeypatch.setattr(S3Storage, "materialize", count_download)
+    monkeypatch.setattr(WaveformGenerator, "generate_peaks", staticmethod(generate))
+    first = client.get(url)
+    assert first.status_code == 200
+    assert client.get(url + "?level=510").json() == first.json()
+    assert client.get(url.replace(project, other)).status_code == 404
+    assert len(transfers) == 1
+    assert client.get(url + "?level=1024").json()["level"] == 1024
+    assert len(transfers) == 2
+    (root / "waveforms" / artifact / "peaks_512.json").write_text("{")
+    assert client.get(url).json() == first.json()
+    assert len(transfers) == 3
+    assert all(not path.exists() for _, path in transfers)
+    object_store.client.delete_object(Bucket=object_store.bucket, Key=transfers[0][0])
+    assert client.get(url).status_code == 404
+
+
 def test_round_trip_preserves_registered_identity(app_client, object_store, tmp_path, monkeypatch):
     from app.api.endpoints import project_artifacts
     from app.db.session import SessionLocal
