@@ -10,6 +10,7 @@ from uuid import UUID
 
 from app.audio_engine.waveform import WaveformGenerator
 from app.core.constants import STORAGE_ROOT
+from app.storage.durable import get_durable_storage, materialized_file
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,34 @@ class WaveformService:
         waveform_dir = self.storage_root / "waveforms" / str(artifact_id)
         return waveform_dir / f"peaks_{level}.json"
     
+    def get_artifact_waveform(self, artifact_id: UUID, storage_key: str, level: int) -> Dict[str, Any]:
+        """Resolve the recording only when the requested peaks need generating."""
+        storage = get_durable_storage(self.storage_root)
+        if storage.remote:
+            cached = self._cached_peaks(artifact_id, level)
+            if cached is not None:
+                # Preserve the missing-source 404 with a metadata-only HEAD request.
+                storage.stat(storage_key)
+                return cached
+            with materialized_file(storage, storage_key) as path:
+                return self._generate_peaks(artifact_id, path, level)
+        with materialized_file(storage, storage_key) as path:
+            return self.get_waveform_data(artifact_id, path, level)
+
+    def _cached_peaks(self, artifact_id: UUID, level: int) -> Optional[Dict[str, Any]]:
+        # Check if cached version exists
+        cache_path = self.get_waveform_cache_path(artifact_id, level)
+
+        if cache_path.exists():
+            try:
+                logger.info(f"Loading cached waveform data: {cache_path}")
+                peaks_data = self.generator.load_peaks_from_file(cache_path)
+                peaks_data["artifact_id"] = str(artifact_id)
+                return peaks_data
+            except Exception as e:
+                logger.warning(f"Failed to load cached waveform: {e}, regenerating...")
+        return None
+
     def get_waveform_data(
         self,
         artifact_id: UUID,
@@ -58,18 +87,13 @@ class WaveformService:
         Returns:
             Dict with artifact_id, level, duration, channels, peaks
         """
-        # Check if cached version exists
+        cached = self._cached_peaks(artifact_id, level)
+        if cached is not None:
+            return cached
+        return self._generate_peaks(artifact_id, audio_path, level)
+
+    def _generate_peaks(self, artifact_id: UUID, audio_path: Path, level: int) -> Dict[str, Any]:
         cache_path = self.get_waveform_cache_path(artifact_id, level)
-        
-        if cache_path.exists():
-            try:
-                logger.info(f"Loading cached waveform data: {cache_path}")
-                peaks_data = self.generator.load_peaks_from_file(cache_path)
-                peaks_data["artifact_id"] = str(artifact_id)
-                return peaks_data
-            except Exception as e:
-                logger.warning(f"Failed to load cached waveform: {e}, regenerating...")
-        
         # Generate waveform peaks
         logger.info(f"Generating waveform peaks for {artifact_id} at level {level}")
         

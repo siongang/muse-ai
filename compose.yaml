@@ -2,7 +2,7 @@ name: musicai-private
 x-backend: &backend
   platform: ${MUSICAI_PLATFORM:-linux/amd64}
   env_file: ${MUSICAI_BACKEND_ENV:?Set MUSICAI_BACKEND_ENV to private backend env file}
-  environment:
+  environment: &backend-env
     STORAGE_ROOT: /media
     MUSICAI_ISOLATED_WORKERS: "1"
   volumes:
@@ -62,6 +62,9 @@ services:
         condition: service_healthy
   worker:
     <<: *worker
+    environment:
+      <<: *backend-env
+      MUSICAI_WORKER_PROVIDER: transkun_v2
     image: musicai-worker:local
     build:
       context: .
@@ -69,6 +72,9 @@ services:
       target: worker
   worker-demucs:
     <<: *worker
+    environment:
+      <<: *backend-env
+      MUSICAI_WORKER_PROVIDER: demucs_htdemucs
     profiles: [all-models]
     platform: linux/amd64
     image: musicai-demucs:local
@@ -78,6 +84,9 @@ services:
       target: worker-demucs
   worker-basic-pitch:
     <<: *worker
+    environment:
+      <<: *backend-env
+      MUSICAI_WORKER_PROVIDER: basic_pitch_v2
     profiles: [all-models]
     platform: linux/amd64
     image: musicai-basic-pitch:local
