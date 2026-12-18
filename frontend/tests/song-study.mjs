@@ -23,6 +23,16 @@ function makeMidi() {
     0x87, 0x40, 0x80, 60, 0,
     0, 0x80, 64, 0,
     0, 0x80, 67, 0,
+    0, 0x90, 72, 83,
+    0x83, 0x60, 0x80, 72, 0,
+    0x83, 0x60, 0x90, 53, 87,
+    0, 0x90, 61, 86,
+    0, 0x90, 68, 85,
+    0, 0x90, 75, 85,
+    0x87, 0x40, 0x80, 53, 0,
+    0, 0x80, 61, 0,
+    0, 0x80, 68, 0,
+    0, 0x80, 75, 0,
     0, 0xff, 0x2f, 0,
   ]);
   const header = Buffer.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 1, 224]);
@@ -96,6 +106,54 @@ try {
     await button('Import song').click();
     await dialog.getByRole('textbox', { name: 'YouTube or direct file link' }).fill(link);
     await dialog.getByRole('button', { name: 'Import from link' }).click();
+  }
+
+  async function checkChordLayout(view) {
+    await switchView(view);
+    const panel = page.getByRole('region', { name: 'Harmony' });
+    const notes = panel.getByRole('list', { name: 'Notes at playhead' });
+    const listen = panel.getByRole('button', { name: 'Listen' });
+    const landmarks = [
+      panel,
+      panel.getByRole('heading', { name: 'Chord estimate' }),
+      panel.getByText('Position', { exact: true }),
+      panel.getByText('Root', { exact: true }),
+      panel.getByText('Notes', { exact: true }),
+      panel.getByText('Intervals', { exact: true }),
+      panel.getByRole('group', { name: 'Navigate chords' }),
+      panel.getByRole('heading', { name: 'Notes at playhead' }),
+      notes,
+    ];
+    const measure = () => Promise.all(landmarks.map(landmark => landmark.evaluate(element => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return [x + window.scrollX, y + window.scrollY, width, height];
+    })));
+    await seek.fill('0.1');
+    await listen.waitFor();
+    const chord = await measure();
+
+    for (const [time, status, note] of [['1.25', 'No clear chord', 'C5'], ['1.75', 'Silence', 'No notes sounding']]) {
+      await seek.fill(time);
+      await panel.getByText(status, { exact: true }).waitFor();
+      assert.deepEqual(await notes.getByRole('listitem').allTextContents(), [note]);
+      assert.equal(await listen.count(), 0, 'Audition is available only for a displayed chord');
+      assert.equal(await panel.getByText('—', { exact: true }).count(), 4);
+      const gap = await measure();
+      assert.deepEqual(gap, chord, `${view} at ${time}s keeps the panel, fields, navigation and notes in place`);
+    }
+    await seek.fill('2.1');
+    const longSymbol = panel.getByLabel('D♭add9/F', { exact: true });
+    await longSymbol.waitFor();
+    for (const label of ['Notes', 'Intervals']) {
+      const detail = panel.locator('dl > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd');
+      assert.equal(await detail.getAttribute('title'), await detail.textContent(), label + ' exposes its full value');
+      assert.equal(await detail.evaluate(element => getComputedStyle(element).overflowX), 'auto');
+    }
+    assert.ok(await longSymbol.evaluate(element =>
+      element.getBoundingClientRect().right <= element.parentElement.getBoundingClientRect().right
+    ), `${view} fits the entire inversion symbol inside its slot`);
+    assert.deepEqual(await measure(), chord, `${view} keeps its geometry when a new chord begins`);
+    await seek.fill('0.1');
   }
 
   await page.goto(url);
@@ -180,6 +238,7 @@ try {
   await seek.fill('0.1');
   assert.equal(await button('Play E4').getAttribute('data-activity'), 'pressed');
   assert.deepEqual(apiRequests, [], 'MIDI import and the example stay in the browser');
+  for (const view of ['Stage view', 'Roll view']) await checkChordLayout(view);
 
   await openLink(invalidLink);
   await dialog.getByRole('alert').waitFor();
@@ -187,6 +246,10 @@ try {
   await dialog.getByRole('button', { name: 'Close import' }).click();
   await songHeading('From Link').waitFor();
 
+  for (const width of [320, 823]) {
+    await page.setViewportSize({ width, height: 910 });
+    for (const view of ['Stage view', 'Roll view']) await checkChordLayout(view);
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await button('88 keys').click();
   for (const view of ['Stage view', 'Roll view']) {
@@ -199,11 +262,12 @@ try {
     assert.ok(size.document <= size.viewport + 1, `${view} stays within the narrow page`);
     await songHeading('From Link').waitFor();
     assert.equal(Number(await seek.inputValue()), 0.1, 'Switching narrow layouts keeps the imported song position');
+    await checkChordLayout(view);
   }
   await button('Import song').click();
   await dialog.waitFor();
   await dialog.getByRole('button', { name: 'Close import' }).click();
-  console.log('Passed Stage and Roll controls, playback continuity, local and direct MIDI, import recovery, and both narrow layouts.');
+  console.log('Passed Stage and Roll controls, chord panel geometry, playback continuity, local and direct MIDI, import recovery, and both narrow layouts.');
 
   if (audioPath) {
     await page.setViewportSize({ width: 1440, height: 1000 });
