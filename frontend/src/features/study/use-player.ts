@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PhraseRange, Song } from './song';
-import { initialPlayerSnapshot, initialStudySnapshot, StudyPlayer, type StudyAudioSource } from './study-player';
+import { initialPlayerSnapshot, initialStudySnapshot, StudyPlayer, type PianoSound, type StudyAudioSource } from './study-player';
+
+const SOUND_PREFERENCE = 'musicai.study.pianoSound';
 
 export function usePlayer(song: Song) {
   const player = useRef<StudyPlayer | null>(null);
@@ -17,6 +19,11 @@ export function usePlayer(song: Song) {
     player.current = session;
     session.setVolume(volumeRef.current);
     const unsubscribe = session.subscribe(() => setView({ songToken, snapshot: session.getSnapshot() }));
+    try {
+      if (localStorage.getItem(SOUND_PREFERENCE) === 'acoustic') void session.setPianoSound('acoustic');
+    } catch {
+      // Playback remains available if browser storage is disabled.
+    }
     return () => {
       player.current = null;
       unsubscribe();
@@ -35,6 +42,15 @@ export function usePlayer(song: Song) {
     player.current?.setVolume(next);
   }, []);
   const setSource = useCallback((source: StudyAudioSource) => player.current?.setSource(source), []);
+  const setPianoSound = useCallback(async (sound: PianoSound) => {
+    const session = player.current;
+    if (!session || !await session.setPianoSound(sound) || player.current !== session) return;
+    try {
+      localStorage.setItem(SOUND_PREFERENCE, sound);
+    } catch {
+      // The sound still applies to the current player.
+    }
+  }, []);
   const toggleLoop = useCallback(() => player.current?.toggleLoop(), []);
   const setPhrase = useCallback((phrase: PhraseRange | null) => player.current?.setPhrase(phrase), []);
   const auditionPhrase = useCallback(() => player.current?.auditionPhrase(), []);
@@ -42,6 +58,6 @@ export function usePlayer(song: Song) {
 
   return {
     ...(view?.songToken === songToken ? view.snapshot : initialStudySnapshot(song)),
-    toggle, pause, seek, volume, setVolume, setSource, toggleLoop, setPhrase, auditionPhrase, audition,
+    toggle, pause, seek, volume, setVolume, setSource, setPianoSound, toggleLoop, setPhrase, auditionPhrase, audition,
   };
 }
