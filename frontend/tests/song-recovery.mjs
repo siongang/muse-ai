@@ -545,7 +545,7 @@ try {
   await page.getByRole('heading', { name: longTitle, exact: true }).waitFor();
   await seek.fill('714.9');
   const banner = page.getByRole('banner');
-  const widths = [320, 349, 350, 351, 375, 520, 521, 820, 821, 940, 1000, 1050, 1051, 1100, 1101, 1110, 1140, 1440];
+  const widths = [320, 349, 350, 351, 375, 520, 521, 820, 821, 940, 1000, 1050, 1051, 1100, 1101, 1110, 1140, 1199, 1200, 1201, 1440];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 844 });
     assert.equal(await banner.evaluate(element => {
