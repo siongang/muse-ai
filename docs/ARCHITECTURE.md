@@ -99,6 +99,25 @@ See [component contracts](COMPONENTS.md), [build plan](PLAN.md), [design](DESIGN
   shared filesystem when splitting them across hosts. Run Alembic before starting the API
   and workers, using the same database URL for all three processes.
 
+### Isolated CPU runtime and durable media
+
+Portable deployments set `MUSICAI_ISOLATED_WORKERS=1`. The API resolves and persists the
+provider key in the shared submission service and sends the job ID to
+`provider.<provider_key>`. A worker validates its selected model before subscribing and
+publishes an expiring readiness lease through Redis. The API uses that lease for discovery
+and job submission without installing model libraries. The existing single-process
+developer runtime still uses local discovery and the default queue when isolation is unset.
+Drain that old queue before starting an isolated release.
+
+Artifact storage paths are root-relative durable keys. Filesystem deployments mount media
+at the same location in both services. Object deployments select S3-compatible storage and
+treat each service's storage root as private scratch. Workers materialize inputs inside their
+attempt directory, validate outputs and publish unique attempt keys under the existing
+database fence. Only the committed artifact rows expose successful results. The API proxies
+media with byte-range reads in both modes. Database artifact IDs, source metadata and
+provenance are independent of the storage location. See the portable deployment runbook for
+configuration and migration procedures.
+
 ## Core Concepts
 
 ### Capabilities

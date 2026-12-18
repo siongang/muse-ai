@@ -1,0 +1,18 @@
+# Python 3.11 API and shared job runtime. Versions constrained by the shared runtime lock.
+-c requirements-runtime-constraints.txt
+fastapi
+uvicorn==0.55.0
+sqlalchemy
+alembic
+psycopg2-binary
+pydantic
+email-validator
+python-multipart
+python-dotenv
+celery
+redis
+numpy
+jsonschema
+mido
+httpx
+boto3==1.42.0

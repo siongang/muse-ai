@@ -3,8 +3,7 @@ import os
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status as http_status
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status as http_status
 from sqlalchemy.orm import Session
 
 from app.artifacts.service import ArtifactService
@@ -24,6 +23,8 @@ from app.services.source_audio_ingest import (
     ingest_youtube_audio,
 )
 from app.storage.local_storage import LocalStorage
+from app.storage.durable import get_durable_storage
+from app.storage.media_response import media_response
 
 router = APIRouter(tags=["project-artifacts"])
 
@@ -37,7 +38,7 @@ def get_project_service(db: Session = Depends(get_db)) -> ProjectService:
 
 
 def get_storage() -> LocalStorage:
-    return LocalStorage(root=Path(STORAGE_ROOT))
+    return get_durable_storage(Path(STORAGE_ROOT))
 
 
 def get_conversion_service() -> AudioConversionService:
@@ -158,20 +159,12 @@ def get_project_artifact(
 def download_project_artifact(
     project_id: UUID,
     artifact_id: UUID,
+    request: Request,
     artifact_service: ArtifactService = Depends(get_artifact_service),
     project_service: ProjectService = Depends(get_project_service),
 ):
     _ensure_project(project_service, project_id)
     artifact = artifact_service.get(artifact_id)
     if artifact is None or artifact.project_id != project_id:
-        raise HTTPException(
-            status_code=http_status.HTTP_404_NOT_FOUND,
-            detail=f"Artifact {artifact_id} not found in project",
-        )
-    full_path = Path(STORAGE_ROOT) / artifact.storage_path
-    if not full_path.exists() or not full_path.is_file():
-        raise HTTPException(
-            status_code=http_status.HTTP_404_NOT_FOUND,
-            detail="Artifact file not found on disk",
-        )
-    return FileResponse(path=str(full_path), filename=full_path.name)
+        raise HTTPException(status_code=404, detail="Artifact not found in project")
+    return media_response(get_storage(), artifact.storage_path, request)

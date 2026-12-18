@@ -53,13 +53,6 @@ def get_artifact_waveform(
             status_code=http_status.HTTP_404_NOT_FOUND,
             detail=f"Source artifact {artifact_id} not found in project"
         )
-    audio_path = Path(STORAGE_ROOT) / artifact.storage_path
-    
-    if not audio_path.exists():
-        raise HTTPException(
-            status_code=http_status.HTTP_404_NOT_FOUND,
-            detail="Audio file not found on disk"
-        )
     
     # Normalize level to supported values
     supported_levels = [256, 512, 1024, 2048]
@@ -68,15 +61,11 @@ def get_artifact_waveform(
         level = min(supported_levels, key=lambda x: abs(x - level))
     
     try:
-        # Get or generate waveform data
-        waveform_data = waveform_service.get_waveform_data(
-            artifact_id=artifact_id,
-            audio_path=audio_path,
-            level=level
-        )
-
+        waveform_data = waveform_service.get_artifact_waveform(artifact_id, artifact.storage_path, level)
         return WaveformResponse(**waveform_data)
         
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Audio file not found") from exc
     except Exception as e:
         logger.error(f"Failed to generate waveform for {artifact_id}: {e}", exc_info=True)
         raise HTTPException(

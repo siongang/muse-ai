@@ -36,6 +36,12 @@ class BasicPitchProvider(BaseProvider[MidiTranscriptionInput, MidiTranscriptionO
         except ImportError:
             return False
 
+    def validate_runtime(self) -> None:
+        super().validate_runtime()
+        from basic_pitch import ICASSP_2022_MODEL_PATH
+        from basic_pitch.inference import Model
+        Model(ICASSP_2022_MODEL_PATH)
+
     def run(self, input: MidiTranscriptionInput) -> MidiTranscriptionOutput:
         from basic_pitch import ICASSP_2022_MODEL_PATH
         from basic_pitch.inference import predict

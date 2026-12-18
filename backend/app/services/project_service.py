@@ -110,13 +110,18 @@ class ProjectService:
         project = self.get_project(project_id)
         if not project:
             return False
+        from app.storage.durable import get_durable_storage
         root = Path(STORAGE_ROOT)
+        storage = get_durable_storage(root)
         # Delete storage for all source audio artifacts owned by this project
         for artifact in self.db.query(Artifact).filter(
             Artifact.project_id == project_id,
             Artifact.type == ArtifactType.AUDIO_FILE.value,
         ).all():
-            audio_dir = root / AUDIO_DIR / str(artifact.id)
+            audio_prefix = str(Path(artifact.storage_path).parent)
+            if storage.remote:
+                storage.delete_prefix(audio_prefix)
+            audio_dir = root / audio_prefix
             if audio_dir.exists():
                 try:
                     shutil.rmtree(audio_dir)
@@ -125,6 +130,8 @@ class ProjectService:
                     logger.warning(f"Could not delete audio dir {audio_dir}: {e}")
         # Delete storage for all jobs owned by this project
         for job in self.db.query(Job).filter(Job.project_id == project_id).all():
+            if storage.remote:
+                storage.delete_prefix(f"{JOBS_DIR}/{job.id}")
             job_dir = root / JOBS_DIR / str(job.id)
             if job_dir.exists():
                 try:

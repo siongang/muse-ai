@@ -14,6 +14,7 @@ from app.capabilities.registry import CapabilityRegistry
 from app.models.job import Job
 from app.core.constants import DEFAULT_PROVIDERS, JobStatus, JobType
 from app.capabilities.provider_catalog import PROVIDERS, TRANSKUN_THRESHOLDS
+from app.capabilities.worker_runtime import isolated_workers, provider_queue
 from app.services.project_service import ProjectService
 
 logger = logging.getLogger(__name__)
@@ -93,7 +94,7 @@ class JobService:
             )
         if not provider.is_available:
             raise JobSubmissionError(
-                "unavailable", f"Provider {provider_key} is not available in this environment",
+                "unavailable", f"Provider {provider_key} is unavailable; verify its worker is ready",
             )
         if provider_key == "transkun_v2":
             onset, frame = TRANSKUN_THRESHOLDS
@@ -113,7 +114,10 @@ class JobService:
         )
         job_id = job.id
         try:
-            process_audio_job.delay(str(job_id))
+            if isolated_workers():
+                process_audio_job.apply_async(args=[str(job_id)], queue=provider_queue(provider_key))
+            else:
+                process_audio_job.delay(str(job_id))
         except Exception:
             logger.exception("Failed to enqueue job %s", job_id)
             job = self.record_enqueue_failure(job_id) or job
