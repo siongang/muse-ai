@@ -144,8 +144,8 @@ python deploy/compose/smoke_workers.py --password "$TESTER_PASSWORD" \
 
 The test submits explicitly pinned jobs, checks lineage, notes, MIDI and
 four readable audio stems, and reports real model metadata and wall time.
-The native amd64 CI multi-model test submits all three before waiting.
-The default local smoke runs them sequentially to avoid competing for
+The native amd64 CI multi-model test submits all three before waiting
+and repeats the test with MinIO. The default local smoke runs them sequentially to avoid competing for
 limited CPU and memory. Each worker independently permits one job; a
 global CPU/GPU concurrency policy is future work under MUS-100.
 
@@ -159,6 +159,8 @@ docker compose --profile all-models stop worker-demucs worker-basic-pitch
 To stop the entire multi-worker stack, use
 `docker compose --profile all-models stop`. The DuET provider is a
 separate noncommercial evaluation runtime described in the backend README.
+See the [multi-model rehearsal journal](dev-journal/2026-12-17-multi-model-worker-validation.md)
+for measured results.
 
 ### Disposable MinIO test
 

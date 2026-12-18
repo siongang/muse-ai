@@ -6,6 +6,8 @@ scratch=$(mktemp -d)
 export MUSICAI_PLATFORM="${MUSICAI_PLATFORM:-linux/amd64}"
 if [[ "${MUSICAI_TEST_ALL_MODELS:-0}" == 1 ]]; then
     export COMPOSE_PROFILES=all-models
+else
+    export COMPOSE_PROFILES=""
 fi
 export COMPOSE_PROJECT_NAME="musicai-ci-$(basename "$scratch" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')"
 export MUSICAI_BACKEND_ENV="$scratch/backend.env"
@@ -57,7 +59,7 @@ docker create --name "$demo_container" --entrypoint ffmpeg \
 docker start -a "$demo_container"
 docker cp "$demo_container:/tmp/demo.wav" "$scratch/demo.wav"
 docker rm "$demo_container" >/dev/null
-docker compose up --detach --wait --wait-timeout 300 --no-build
+docker compose up --detach --wait --wait-timeout "${MUSICAI_COMPOSE_WAIT_TIMEOUT:-600}" --no-build
 
 gateway=http://127.0.0.1:18080
 test "$(curl -s -o /dev/null -w '%{http_code}' "$gateway/api/health")" = 401
@@ -65,15 +67,32 @@ curl --fail --silent --show-error -u "tester:$tester_password" "$gateway/" >/dev
 curl --fail --silent --show-error -u "tester:$tester_password" "$gateway/api/health"
 
 if [[ "${MUSICAI_TEST_ALL_MODELS:-0}" == 1 ]]; then
-    smoke_args=()
     if [[ "$MUSICAI_PLATFORM" == linux/amd64 ]]; then
-        smoke_args+=(--parallel)
+        python deploy/compose/smoke_workers.py --password "$tester_password" --source "$scratch/demo.wav" --parallel
+    else
+        python deploy/compose/smoke_workers.py --password "$tester_password" --source "$scratch/demo.wav"
     fi
-    python deploy/compose/smoke_workers.py --password "$tester_password" --source "$scratch/demo.wav" "${smoke_args[@]}"
     for service in worker worker-demucs worker-basic-pitch; do
         echo "$service:"
         docker compose exec -T "$service" python -c 'from pathlib import Path; p=Path("/sys/fs/cgroup/memory.peak"); print("Worker cgroup peak bytes:", p.read_text().strip() if p.is_file() else "unavailable")'
     done
+
+    docker compose down --volumes
+    export COMPOSE_PROJECT_NAME="$object_project"
+    compose_files=(-f compose.yaml -f compose.s3.yaml)
+    docker compose "${compose_files[@]}" config --quiet
+    docker compose "${compose_files[@]}" up --detach --wait --wait-timeout 600 --no-build
+    for service in api worker worker-demucs worker-basic-pitch; do
+        container=$(docker compose "${compose_files[@]}" ps -q "$service")
+        test "$(docker inspect --format '{{len .Mounts}}' "$container")" = 0
+    done
+    export COMPOSE_FILE=compose.yaml:compose.s3.yaml
+    if [[ "$MUSICAI_PLATFORM" == linux/amd64 ]]; then
+        python deploy/compose/smoke_workers.py --password "$tester_password" --source "$scratch/demo.wav" --parallel
+    else
+        python deploy/compose/smoke_workers.py --password "$tester_password" --source "$scratch/demo.wav"
+    fi
+    unset COMPOSE_FILE
     exit 0
 fi
 
