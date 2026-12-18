@@ -4,6 +4,9 @@ set -euo pipefail
 
 scratch=$(mktemp -d)
 export MUSICAI_PLATFORM="${MUSICAI_PLATFORM:-linux/amd64}"
+if [[ "${MUSICAI_TEST_ALL_MODELS:-0}" == 1 ]]; then
+    export COMPOSE_PROFILES=all-models
+fi
 export COMPOSE_PROJECT_NAME="musicai-ci-$(basename "$scratch" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9')"
 export MUSICAI_BACKEND_ENV="$scratch/backend.env"
 export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
@@ -60,6 +63,19 @@ gateway=http://127.0.0.1:18080
 test "$(curl -s -o /dev/null -w '%{http_code}' "$gateway/api/health")" = 401
 curl --fail --silent --show-error -u "tester:$tester_password" "$gateway/" >/dev/null
 curl --fail --silent --show-error -u "tester:$tester_password" "$gateway/api/health"
+
+if [[ "${MUSICAI_TEST_ALL_MODELS:-0}" == 1 ]]; then
+    smoke_args=()
+    if [[ "$MUSICAI_PLATFORM" == linux/amd64 ]]; then
+        smoke_args+=(--parallel)
+    fi
+    python deploy/compose/smoke_workers.py --password "$tester_password" --source "$scratch/demo.wav" "${smoke_args[@]}"
+    for service in worker worker-demucs worker-basic-pitch; do
+        echo "$service:"
+        docker compose exec -T "$service" python -c 'from pathlib import Path; p=Path("/sys/fs/cgroup/memory.peak"); print("Worker cgroup peak bytes:", p.read_text().strip() if p.is_file() else "unavailable")'
+    done
+    exit 0
+fi
 
 python deploy/compose/smoke.py --password "$tester_password" --source "$scratch/demo.wav" --require-notes | tee "$scratch/local-report.json"
 docker compose exec -T worker python -c 'from pathlib import Path; p=Path("/sys/fs/cgroup/memory.peak"); print("Worker cgroup peak bytes:", p.read_text().strip() if p.is_file() else "unavailable")'

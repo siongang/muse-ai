@@ -58,5 +58,17 @@ services:
     depends_on:
       bucket:
         condition: service_completed_successfully
+  worker-demucs:
+    environment: *object-storage
+    volumes: !reset []
+    depends_on:
+      bucket:
+        condition: service_completed_successfully
+  worker-basic-pitch:
+    environment: *object-storage
+    volumes: !reset []
+    depends_on:
+      bucket:
+        condition: service_completed_successfully
 volumes:
   object-data:

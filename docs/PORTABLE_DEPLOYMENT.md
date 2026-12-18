@@ -49,8 +49,8 @@ The first worker profile is `transkun_v2`. Two optional CPU-only build targets,
 `worker-demucs` and `worker-basic-pitch`, isolate their model dependencies.
 Build either explicitly, for example
 `docker build --platform linux/amd64 -f backend/Dockerfile --target worker-demucs -t musicai-demucs:local .`.
-Their image builds and real inference still require validation before releasing
-or enabling them. Capabilities without ready workers
+The optional `all-models` Compose profile enables both additional workers.
+Capabilities without ready workers
 remain explicitly unavailable. The isolated launch validates the selected model
 before reporting readiness, and the API routes submissions to that provider's
 queue (for example, `provider.transkun_v2`). The provider is recorded with the
@@ -117,6 +117,48 @@ detected notes in both the filesystem and MinIO smoke. Open
 `http://127.0.0.1:18080/` in a browser with the tester credentials for the
 playback/reopen check. Keep Compose volume removal out of normal shutdown,
 restart and redeploy operations.
+
+### Run all three model workers
+
+The base stack starts one Transkun worker. When you want all three CPU
+worker profiles running, use a single Compose command:
+
+```sh
+docker compose --profile all-models up -d --build --wait --wait-timeout 600
+```
+
+The Transkun worker follows `MUSICAI_PLATFORM`. Demucs and Basic Pitch
+use Linux amd64, including in an Apple Silicon local rehearsal (Rosetta
+emulation in Colima). Each worker has its own dependencies and provider
+queue in the same Redis broker. The first Demucs startup may download
+its model checkpoint. The API advertises a provider when its worker
+has validated the model and published a readiness lease.
+
+Run the multi-model smoke with a short permitted piano recording.
+Optionally supply mixed audio to Demucs with `--mixed-source`.
+
+```sh
+python deploy/compose/smoke_workers.py --password "$TESTER_PASSWORD" \
+  --source /path/to/piano.wav --mixed-source /path/to/mix.wav
+```
+
+The test submits explicitly pinned jobs, checks lineage, notes, MIDI and
+four readable audio stems, and reports real model metadata and wall time.
+The native amd64 CI multi-model test submits all three before waiting.
+The default local smoke runs them sequentially to avoid competing for
+limited CPU and memory. Each worker independently permits one job; a
+global CPU/GPU concurrency policy is future work under MUS-100.
+
+Stop the optional workers explicitly when returning to the single-worker
+mode, after queued and running jobs are complete:
+
+```sh
+docker compose --profile all-models stop worker-demucs worker-basic-pitch
+```
+
+To stop the entire multi-worker stack, use
+`docker compose --profile all-models stop`. The DuET provider is a
+separate noncommercial evaluation runtime described in the backend README.
 
 ### Disposable MinIO test
 
