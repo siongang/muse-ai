@@ -22,7 +22,7 @@ COPY backend/requirements-transkun-linux-amd64.lock /app/backend/
 RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements-transkun-linux-amd64.lock && pip check
 USER musicai
 ENV MUSICAI_WORKER_PROVIDER=transkun_v2
-HEALTHCHECK --interval=15s --timeout=5s --start-period=120s CMD ["python", "-c", "import os; from app.capabilities.worker_runtime import worker_available; raise SystemExit(0 if worker_available(os.environ['MUSICAI_WORKER_PROVIDER']) else 1)"]
+HEALTHCHECK --interval=15s --timeout=5s --start-period=120s CMD ["python", "-c", "import os; from app.capabilities.worker_runtime import worker_instance_available; raise SystemExit(0 if worker_instance_available(os.environ['MUSICAI_WORKER_PROVIDER']) else 1)"]
 CMD ["python", "-m", "app.worker"]
 
 FROM api AS worker-demucs
@@ -33,7 +33,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends git build-essen
     && apt-get purge -y --auto-remove git build-essential && rm -rf /var/lib/apt/lists/*
 USER musicai
 ENV MUSICAI_WORKER_PROVIDER=demucs_htdemucs
-HEALTHCHECK --interval=15s --timeout=5s --start-period=120s CMD ["python", "-c", "import os; from app.capabilities.worker_runtime import worker_available; raise SystemExit(0 if worker_available(os.environ['MUSICAI_WORKER_PROVIDER']) else 1)"]
+HEALTHCHECK --interval=15s --timeout=5s --start-period=120s CMD ["python", "-c", "import os; from app.capabilities.worker_runtime import worker_instance_available; raise SystemExit(0 if worker_instance_available(os.environ['MUSICAI_WORKER_PROVIDER']) else 1)"]
 CMD ["python", "-m", "app.worker"]
 
 FROM api AS worker-basic-pitch
@@ -42,5 +42,5 @@ COPY backend/requirements-basic-pitch-linux-amd64.lock /app/backend/
 RUN pip install --no-cache-dir -r backend/requirements-basic-pitch-linux-amd64.lock && pip check
 USER musicai
 ENV MUSICAI_WORKER_PROVIDER=basic_pitch_v2 CUDA_VISIBLE_DEVICES=-1
-HEALTHCHECK --interval=15s --timeout=5s --start-period=120s CMD ["python", "-c", "import os; from app.capabilities.worker_runtime import worker_available; raise SystemExit(0 if worker_available(os.environ['MUSICAI_WORKER_PROVIDER']) else 1)"]
+HEALTHCHECK --interval=15s --timeout=5s --start-period=120s CMD ["python", "-c", "import os; from app.capabilities.worker_runtime import worker_instance_available; raise SystemExit(0 if worker_instance_available(os.environ['MUSICAI_WORKER_PROVIDER']) else 1)"]
 CMD ["python", "-m", "app.worker"]

@@ -7,7 +7,7 @@ from celery.signals import worker_ready, worker_shutdown
 from redis.exceptions import RedisError
 
 from app.capabilities.provider_catalog import PROVIDERS
-from app.capabilities.worker_runtime import HEARTBEAT_INTERVAL, WorkerReadiness, provider_queue
+from app.capabilities.worker_runtime import HEARTBEAT_INTERVAL, WorkerReadiness, provider_queue, readiness_owner_file
 from app.celery_app import celery_app
 from app.providers.registry import ProviderRegistry, initialize_provider_registry
 
@@ -21,11 +21,14 @@ def main() -> None:
     descriptor = next((item for item in PROVIDERS.values() if item.provider_key == key), None)
     if descriptor is None:
         raise SystemExit(f"Unknown worker provider: {key}")
+    owner_file = readiness_owner_file(key)
+    owner_file.unlink(missing_ok=True)
     initialize_provider_registry()
     provider = ProviderRegistry.get(descriptor.capability, key)
     provider.validate_runtime()
     stop = Event()
     readiness = WorkerReadiness(key)
+    owner_file.write_text(readiness.owner)
 
     def heartbeat() -> None:
         while not stop.is_set():
@@ -48,6 +51,7 @@ def main() -> None:
             readiness.close()
         except RedisError:
             logger.warning("Unable to revoke worker readiness for %s; the lease will expire", key)
+        owner_file.unlink(missing_ok=True)
         # The lease also expires automatically after an abrupt worker exit.
 
     worker_ready.connect(ready, weak=False)

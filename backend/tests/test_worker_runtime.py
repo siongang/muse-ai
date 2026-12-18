@@ -26,6 +26,9 @@ class FakeReadinessClient:
         record = self.values.get(key)
         return bool(record and record[1] > self.now)
 
+    def get(self, key):
+        return self.values[key][0].encode() if self.exists(key) else None
+
     def eval(self, script, numkeys, key, owner):
         assert numkeys == 1  # Revoke only the selected lease.
         if self.exists(key) and self.values[key][0] == owner:
@@ -75,3 +78,18 @@ def test_renew_and_revoke_worker_lease(monkeypatch):
 def test_broker_unavailable_fails_closed(monkeypatch):
     monkeypatch.setattr(worker_runtime, "readiness_client", MagicMock(side_effect=ConnectionError))
     assert not worker_runtime.worker_available("transkun_v2")
+
+
+def test_container_health_requires_own_validated_worker(monkeypatch, tmp_path):
+    broker = FakeReadinessClient()
+    monkeypatch.setattr(worker_runtime, "readiness_client", lambda: broker)
+    owner_file = tmp_path / "readiness"
+    monkeypatch.setattr(worker_runtime, "readiness_owner_file", lambda key: owner_file)
+    previous = worker_runtime.WorkerReadiness("transkun_v2")
+    current = worker_runtime.WorkerReadiness("transkun_v2")
+    previous.refresh()
+    assert not worker_runtime.worker_instance_available("transkun_v2")
+    owner_file.write_text(current.owner)
+    assert not worker_runtime.worker_instance_available("transkun_v2")
+    current.refresh()
+    assert worker_runtime.worker_instance_available("transkun_v2")
