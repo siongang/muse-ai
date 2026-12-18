@@ -535,7 +535,7 @@ try {
 
   const longTitle = 'Piano practice recording · A long evening session with four versions of the same prelude and extended pedal notes';
   const longDuration = 715;
-  const youtubeNotes = downloadPath(results.get(youtubeJobId).noteEventsId);
+  const youtubeNotes = downloadPath(results.get(newerId).noteEventsId);
   fixtures.set(youtubeNotes, { ...fixtures.get(youtubeNotes), duration_seconds: longDuration });
   fixtures.set(artifactPath(sourceId), {
     ...artifact(sourceId, 'audio_file'),
