@@ -131,7 +131,7 @@ function Transport({ song, player, identity, actions }: {
           <span className="sr-only" role="status">{player.soundLoading ? "Loading piano sound…" : null}</span>
         </>
       )}
-        <button className={styles.loopButton} type="button" title="Loop whole song" aria-label="Loop" aria-pressed={player.loop} onClick={player.toggleLoop}><Icon name="loop" /></button>
+        <button className={styles.loopButton} type="button" title={player.phrase ? "Loop selected phrase" : "Loop whole song"} aria-label="Loop" aria-pressed={player.loop} onClick={player.toggleLoop}><Icon name="loop" /></button>
         <div className={styles.volumeControl}>
           <button className={styles.iconButton} type="button" title={player.volume ? "Mute" : "Unmute"} aria-label={player.volume ? "Mute" : "Unmute"} onClick={() => {
             if (player.volume > 0) {
@@ -410,6 +410,9 @@ export function StudyWorkspace({ initialFullKeyboard, initialVariant }: {
         if (!player.playing) audition([note.pitch]);
       }}
       onSeek={player.seek}
+      phrase={player.phrase}
+      onPhrase={player.setPhrase}
+      onAuditionPhrase={player.auditionPhrase}
     />
   );
 

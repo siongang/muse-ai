@@ -53,6 +53,7 @@ class MidiReader {
 }
 
 type TempoChange = { tick: number; tempo: number };
+type MeterChange = { tick: number; numerator: number; exponent: number };
 type PressedNote = Omit<Note, "end" | "soundEnd">;
 type TrackNote = Omit<Note, "soundEnd">;
 type Channel = { notes: TrackNote[]; pedal: Pedal[] };
@@ -60,8 +61,8 @@ type Channel = { notes: TrackNote[]; pedal: Pedal[] };
 type MidiTimeline = {
   channels: Map<number, Channel>;
   tempos: TempoChange[];
-  commonTime: boolean;
-  hasInitialMeter: boolean;
+  meters: MeterChange[];
+  meterValid: boolean;
   events: number;
   noteOns: number;
 };
@@ -96,8 +97,13 @@ function readTrack(track: MidiReader, timeline: MidiTimeline) {
       if (kind === 0x58) {
         const numerator = payload.byte();
         const exponent = payload.byte();
-        timeline.commonTime &&= numerator === 4 && exponent === 2;
-        timeline.hasInitialMeter ||= tick === 0;
+        if (payload.done) timeline.meterValid = false;
+        else {
+          payload.byte(); // MIDI clocks per metronome click
+          const thirtySecondsPerQuarter = payload.done ? 0 : payload.byte();
+          timeline.meterValid &&= payload.done && numerator > 0 && exponent <= 7 && thirtySecondsPerQuarter === 8;
+        }
+        timeline.meters.push({ tick, numerator, exponent });
       }
       if (kind === 0x21) {
         port = payload.byte();
@@ -181,6 +187,30 @@ function midiClock(division: number, tempos: TempoChange[]) {
   };
 }
 
+function midiBars(division: number, timeline: MidiTimeline, end: number, seconds: (tick: number) => number) {
+  if ((division & 0x8000) || !timeline.meterValid || timeline.tempos[0]?.tick !== 0) return;
+  if (timeline.tempos.some(({ tick, tempo }, i, all) => all[i - 1]?.tick === tick && all[i - 1].tempo !== tempo)) return;
+
+  const meters = timeline.meters.sort((a, b) => a.tick - b.tick);
+  if (meters[0]?.tick !== 0) return;
+  const unique = meters.filter((meter, i) => {
+    const prior = meters[i - 1];
+    return !prior || prior.numerator !== meter.numerator || prior.exponent !== meter.exponent;
+  });
+  const starts: number[] = [];
+  for (const [i, { tick, numerator, exponent }] of unique.entries()) {
+    const ticksPerBar = division * 4 * numerator / 2 ** exponent;
+    const next = unique[i + 1]?.tick;
+    // A mid-bar change could be a pickup or an edit. MIDI supplies no bar phase here.
+    if (ticksPerBar < 1 || (next !== undefined && (next === tick || (next - tick) % ticksPerBar !== 0))) return;
+    for (let marker = tick; marker < Math.min(end, next ?? end); marker += ticksPerBar) {
+      if (starts.length >= 4096) return;
+      starts.push(seconds(marker));
+    }
+  }
+  return starts.length ? starts : undefined;
+}
+
 export function hasMidiHeader(bytes: ArrayBuffer) {
   return bytes.byteLength >= 4 && new DataView(bytes).getUint32(0) === 0x4d546864;
 }
@@ -196,7 +226,7 @@ export function parseMidiSong(bytes: ArrayBuffer, title: string, id: string): So
   if (format > 1 || trackCount < 1 || (format === 0 && trackCount !== 1)) throw new Error(INVALID_MIDI);
 
   const timeline: MidiTimeline = {
-    channels: new Map(), tempos: [], commonTime: true, hasInitialMeter: false, events: 0, noteOns: 0,
+    channels: new Map(), tempos: [], meters: [], meterValid: true, events: 0, noteOns: 0,
   };
   let durationTicks = 0;
   for (let index = 0; index < trackCount; index++) {
@@ -215,7 +245,8 @@ export function parseMidiSong(bytes: ArrayBuffer, title: string, id: string): So
   });
   if (notes.length === 0) throw new Error("No pitched notes were found in this MIDI file.");
   return {
-    id, title, kind: "midi", duration, bpm: timeline.commonTime && timeline.hasInitialMeter ? bpm : undefined,
+    id, title, kind: "midi", duration, bpm: timeline.meters.some(m => m.tick === 0) && timeline.meters.every(m => m.numerator === 4 && m.exponent === 2) ? bpm : undefined,
+    barStarts: midiBars(division, timeline, durationTicks, seconds),
     notes: notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch),
     tempoMap: authoredTempos.length ? authoredTempos.map(({ tick, tempo }) => ({
       time: seconds(tick),

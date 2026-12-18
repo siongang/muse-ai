@@ -492,3 +492,31 @@ test("audio import does not accept a job using a different transcriber", async t
   await assert.rejects(importSong(new File(["RIFFxxxxWAVE"], "Song.wav"), freshSignal(), noProgress), /did not confirm Transkun/);
   assert.equal(fetch.mock.callCount(), 3);
 });
+
+test("bar markers follow authored tempo and meter without moving note events", () => {
+  const meter34 = [0, 0xff, 0x58, 4, 3, 2, 24, 8];
+  const slower = [0x87, 0x40, 0xff, 0x51, 3, 0x0f, 0x42, 0x40];
+  const changeTo34 = [0x87, 0x40, ...meter34.slice(1)];
+  const result = parseMidiSong(midi([
+    ...tempo120, ...commonTime, ...note,
+    // note ends at tick 480. Elapse another quarter before the tempo change.
+    ...[0x83, 0x60, ...slower.slice(2)], ...changeTo34,
+    0x8b, 0x20, 0xff, 0x2f, 0, // first 3/4 bar then additional notes on track 2
+  ], [
+    0x9a, 0x54, 0x90, 62, 80, // attack at tick 3412, between grid positions
+    0x83, 0x60, 0x80, 62, 0, ...endOfTrack,
+  ]), "Changing meter", "bars");
+  assert.deepEqual(result.barStarts, [0, 3, 6]);
+  assert.equal(result.notes[0].end, 0.5);
+  assert.equal(result.notes[1].start, 1 + (3412 - 960) / 480);
+});
+
+test("ambiguous meter change and missing initial tempo leave a seconds ruler", () => {
+  const midMeasureChange = [0, 0xff, 0x58, 4, 3, 2, 24, 8];
+  assert.equal(parseMidiSong(midi([
+    ...tempo120, ...commonTime, ...note, ...midMeasureChange, ...endOfTrack,
+  ]), "Pickup", "ambiguous").barStarts, undefined);
+  assert.equal(parseMidiSong(midi([
+    ...commonTime, ...note, ...endOfTrack,
+  ]), "Untimed", "untimed").barStarts, undefined);
+});

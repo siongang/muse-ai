@@ -3,7 +3,7 @@ import { minimumLoopSeconds } from '../audio-engine/core/clock';
 import { loadAcousticPiano, type AcousticPianoBank } from '../audio-engine/adapters/acoustic-piano';
 import { createAudition, pianoBank, type PianoBank } from './piano-sound';
 import { decodeRecording, prepareStudySource } from './player-source';
-import type { Song } from './song';
+import type { PhraseRange, Song } from './song';
 
 const acousticLoadTimeoutMs = 30_000;
 
@@ -18,6 +18,7 @@ export const initialPlayerSnapshot = {
   error: null as string | null,
   volume: .8,
   loop: false,
+  phrase: null as PhraseRange | null,
   source: 'midi' as StudyAudioSource,
   pianoSound: 'electric' as PianoSound,
   soundLoading: false,
@@ -301,27 +302,50 @@ export class StudyPlayer {
 
   private applyLoop(): void {
     const end = Math.min(this.song.duration, this.engine.getSnapshot().duration);
-    if (this.snapshot.loop && end >= minimumLoopSeconds(this.context!.sampleRate)) {
-      this.engine.setLoop({ start: 0, end });
+    const range = this.snapshot.phrase;
+    const start = range?.start ?? 0;
+    const finish = Math.min(end, range?.end ?? end);
+    if (this.snapshot.loop && finish - start >= minimumLoopSeconds(this.context!.sampleRate)) {
+      this.engine.setLoop({ start, end: finish });
     } else {
       this.engine.setLoop(null);
       this.update({ loop: false });
     }
   }
 
+  setPhrase = (phrase: PhraseRange | null): void => {
+    if (this.abort.signal.aborted) return;
+    if (phrase && (!Number.isFinite(phrase.start) || !Number.isFinite(phrase.end) ||
+        phrase.start < 0 || phrase.end > this.song.duration || phrase.end - phrase.start < 0.05)) return;
+    this.update({ phrase });
+    if (this.loaded && this.snapshot.loop) this.refreshLoop();
+  };
+
+  auditionPhrase = (): void => {
+    const phrase = this.snapshot.phrase;
+    if (!phrase || this.abort.signal.aborted) return;
+    this.pause();
+    this.update({ loop: true });
+    if (this.loaded) this.applyLoop();
+    this.seek(phrase.start);
+    void this.start();
+  };
+
   toggleLoop = (): void => {
     if (this.abort.signal.aborted) return;
     const loop = !this.snapshot.loop;
     this.update({ loop });
-    if (!this.loaded) return;
+    if (this.loaded) this.refreshLoop();
+  };
 
+  private refreshLoop(): void {
     const resume = this.snapshot.playing || this.snapshot.starting;
     const position = this.clampPosition(this.engine.getCurrentTime());
     if (resume) this.pause();
     this.applyLoop();
     this.seek(position);
     if (resume) void this.start();
-  };
+  }
 
   private stopAudition(): void {
     this.auditionAttempt++;

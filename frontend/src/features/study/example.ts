@@ -87,5 +87,6 @@ export function exampleSong(): Song {
     duration: bars.length * 4 * secondsPerBeat,
     notes: notes.sort((a, b) => a.start - b.start),
     bpm,
+    barStarts: bars.map((_, index) => index * 4 * secondsPerBeat),
   };
 }
