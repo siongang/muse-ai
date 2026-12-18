@@ -58,6 +58,14 @@ class ArtifactService:
     def has_storage_path(self, storage_path: str) -> bool:
         return self.db.query(Artifact.id).filter(Artifact.storage_path == storage_path).first() is not None
 
+    def has_source_storage_path(self, storage_path: str) -> bool:
+        if self.has_storage_path(storage_path):
+            return True
+        return self.db.query(Artifact.id).filter(
+            Artifact.type == ArtifactType.AUDIO_FILE.value,
+            Artifact.artifact_metadata["extra"]["original_storage_path"].as_string() == storage_path,
+        ).first() is not None
+
     def get(self, artifact_id: UUID) -> Artifact | None:
         return self.db.query(Artifact).filter(Artifact.id == artifact_id).first()
 

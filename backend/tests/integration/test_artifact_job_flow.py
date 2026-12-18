@@ -985,8 +985,9 @@ def test_handler_rejects_source_from_another_project(app_client, dummy_audio_upl
 
 @pytest.mark.parametrize("capability", ["stem_separation", "midi_transcription"])
 @pytest.mark.parametrize("outcome", ["queued", "unavailable", "broker_failure"])
+@pytest.mark.parametrize("isolated", [False, True])
 def test_http_and_agent_share_submission_policy(
-    app_client, dummy_audio_upload, monkeypatch, capability, outcome,
+    app_client, dummy_audio_upload, monkeypatch, capability, outcome, isolated,
 ):
     from app.agent.tools.convert_to_midi_tool import ConvertToMidiTool
     from app.agent.tools.separate_stems_tool import SeparateStemsTool
@@ -996,9 +997,21 @@ def test_http_and_agent_share_submission_policy(
     from app.services.job_service import JobService
     from app.tasks import job_tasks
 
+    catalog_availability = ProviderDescriptor.is_available
     client, root, source = _prepare_midi_source(app_client, dummy_audio_upload, monkeypatch, FakeMidiProvider())
-    monkeypatch.setattr(ProviderDescriptor, "is_available", property(lambda _: outcome != "unavailable"))
     provider_key = "transkun_v2" if capability == "midi_transcription" else "demucs_htdemucs"
+    if isolated:
+        from app.capabilities import provider_catalog
+
+        monkeypatch.setenv("MUSICAI_ISOLATED_WORKERS", "1")
+        monkeypatch.setattr(provider_catalog, "worker_available", lambda key: (
+            key == provider_key and outcome != "unavailable"
+        ))
+        # _prepare_midi_source patches is_available; restore the real catalog
+        # property so this variant exercises worker-derived availability.
+        monkeypatch.setattr(ProviderDescriptor, "is_available", catalog_availability)
+    else:
+        monkeypatch.setattr(ProviderDescriptor, "is_available", property(lambda _: outcome != "unavailable"))
     monkeypatch.setitem(DEFAULT_PROVIDERS, capability, provider_key)
     enqueued = []
 
@@ -1007,7 +1020,16 @@ def test_http_and_agent_share_submission_policy(
         if outcome == "broker_failure":
             raise ConnectionError("simulated Redis failure")
 
-    monkeypatch.setattr(job_tasks.process_audio_job, "delay", enqueue)
+    if isolated:
+        from app.capabilities.worker_runtime import provider_queue
+
+        def apply_async(*, args, queue):
+            assert queue == provider_queue(provider_key)
+            enqueue(args[0])
+
+        monkeypatch.setattr(job_tasks.process_audio_job, "apply_async", apply_async)
+    else:
+        monkeypatch.setattr(job_tasks.process_audio_job, "delay", enqueue)
     response = client.post(f"{root}/jobs", json={
         "capability": capability, "input": {"input_artifact_id": source},
     })

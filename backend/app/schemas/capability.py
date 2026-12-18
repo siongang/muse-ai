@@ -27,4 +27,5 @@ class ProviderResponse(BaseModel):
     capability: str
     is_default: bool
     is_available: bool
+    unavailable_reason: Optional[str] = None
     description: Optional[str] = None

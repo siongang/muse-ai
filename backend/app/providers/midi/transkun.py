@@ -36,6 +36,14 @@ class TranskunProvider(BaseProvider[MidiTranscriptionInput, MidiTranscriptionOut
     def is_available(self) -> bool:
         return transkun_available()
 
+    def validate_runtime(self) -> None:
+        super().validate_runtime()
+        # Resolve imports and load the checkpoint before advertising readiness.
+        import soxr
+        from transkun.Data import writeMidi
+        from transkun.transcribe import readAudio
+        _ = self.model
+
     @cached_property
     def model(self):
         import moduleconf

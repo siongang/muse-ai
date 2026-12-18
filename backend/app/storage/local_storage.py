@@ -24,6 +24,8 @@ class LocalStorage(Storage):
     {root}/jobs/{job_id}/stems/            - Separated stem files
     """
     
+    remote = False
+
     def __init__(self, root: Path):
         """
         Initialize local storage.
@@ -33,6 +35,16 @@ class LocalStorage(Storage):
         """
         self.root = Path(root)
         logger.debug(f"Initialized LocalStorage with root: {self.root}")
+
+    def materialize(self, key: str, target: Path) -> Path:
+        from app.storage.durable import media_key
+
+        source = (self.root / media_key(key)).resolve()
+        if not source.is_relative_to(self.root.resolve()):
+            raise ValueError("Invalid media path")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        return target
 
     def job_path(self, job_id: str) -> Path:
         """
