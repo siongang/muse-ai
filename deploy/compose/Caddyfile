@@ -1,0 +1,37 @@
+{
+	admin off
+	persist_config off
+	auto_https off
+}
+
+http://:8080 {
+
+	route {
+		basic_auth {
+			tester {$MUSICAI_TESTER_HASH}
+		}
+
+		@unexpectedHost not host 127.0.0.1
+		respond @unexpectedHost 421
+
+		request_body {
+			max_size 54525952
+		}
+
+		@api path /api /api/*
+		handle @api {
+			reverse_proxy api:8000 {
+				header_up -Authorization
+				transport http {
+					response_header_timeout 190s
+				}
+			}
+		}
+
+		handle {
+			reverse_proxy web:3000 {
+				header_up -Authorization
+			}
+		}
+	}
+}

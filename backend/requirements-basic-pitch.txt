@@ -1,0 +1,6 @@
+# Optional Linux amd64 CPU worker, isolated from both Torch profiles.
+-c requirements-runtime-constraints.txt
+basic-pitch==0.4.0
+tensorflow==2.15.0
+# resampy uses pkg_resources, which was removed by setuptools 82.
+setuptools==80.9.0

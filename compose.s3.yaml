@@ -1,0 +1,74 @@
+# Optional disposable MinIO topology. No application container shares a media volume.
+x-object-storage: &object-storage
+  MUSICAI_STORAGE_BACKEND: s3
+  MUSICAI_S3_ENDPOINT: http://minio:9000
+  MUSICAI_S3_BUCKET: musicai
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:?Set disposable MinIO access key}
+  AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?Set disposable MinIO secret key}
+services:
+  minio:
+    # Public, multi-platform MinIO distribution pinned by image index digest.
+    image: cgr.dev/chainguard/minio@sha256:2ef0154c31a4a98c80a338a39776e8797c13068bcfd9313fa77b8de95584fae5
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set disposable MinIO access key}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set disposable MinIO secret key}
+    volumes:
+      - object-data:/data
+  bucket:
+    platform: ${MUSICAI_PLATFORM:-linux/amd64}
+    image: musicai-api:local
+    environment: *object-storage
+    depends_on:
+      minio:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      disable: true
+    command:
+      - python
+      - -c
+      - |
+        import os, time, boto3
+        from botocore.exceptions import BotoCoreError, ClientError
+        client = boto3.client("s3", endpoint_url=os.environ["MUSICAI_S3_ENDPOINT"])
+        bucket = os.environ["MUSICAI_S3_BUCKET"]
+        for attempt in range(30):
+            try:
+                if bucket not in {item["Name"] for item in client.list_buckets()["Buckets"]}:
+                    client.create_bucket(Bucket=bucket)
+                break
+            except (BotoCoreError, ClientError):
+                if attempt == 29:
+                    raise
+                time.sleep(2)
+  migrate:
+    volumes: !reset []
+  api:
+    environment: *object-storage
+    volumes: !reset []
+    depends_on:
+      bucket:
+        condition: service_completed_successfully
+  worker:
+    environment: *object-storage
+    volumes: !reset []
+    depends_on:
+      bucket:
+        condition: service_completed_successfully
+  worker-demucs:
+    environment: *object-storage
+    volumes: !reset []
+    depends_on:
+      bucket:
+        condition: service_completed_successfully
+  worker-basic-pitch:
+    environment: *object-storage
+    volumes: !reset []
+    depends_on:
+      bucket:
+        condition: service_completed_successfully
+volumes:
+  object-data:
