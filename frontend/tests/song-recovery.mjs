@@ -527,15 +527,25 @@ try {
 
   youtubeDownloadError = undefined;
   submittedJobId = newerId;
-  jobStatuses.set(newerId, 'succeeded');
+  jobStatuses.set(newerId, 'queued');
   fixtures.set(artifactPath(sourceId), {
     ...artifact(sourceId, 'audio_file'),
     metadata: { duration_seconds: duration, extra: { filename: 'Evening_Prelude.wav', youtube_title: 'Evening Prelude' } },
   });
   await importLink(`https://www.youtube.com/shorts/${videoId}`);
+  await dialog.getByText('Waiting for transcription…', { exact: true }).waitFor();
+  const videoReceipt = () => page.evaluate(({ key, job }) => {
+    const receipts = JSON.parse(localStorage.getItem(key) || '[]');
+    return receipts.find(entry => new URL(entry.href, location.origin).searchParams.get('jobId') === job);
+  }, { key: recentKey, job: newerId });
+  assert.equal((await videoReceipt()).title, 'Evening Prelude', 'Show the video title during transcription');
+  assert.equal((await videoReceipt()).status, 'processing');
+  jobStatuses.set(newerId, 'succeeded');
   const youtubeHeading = page.getByRole('heading', { name: 'Evening Prelude', level: 1, exact: true });
   await youtubeHeading.waitFor();
   await assertResult(newerId, 'E4');
+  assert.equal((await videoReceipt()).title, 'Evening Prelude');
+  assert.equal((await videoReceipt()).status, 'ready');
   assert.equal(projectCreations, initialProjectCreations + 3, 'Each requested attempt creates one project');
   assert.equal(recordingUploads, initialRecordingUploads, 'YouTube imports never upload a local file');
   assert.deepEqual(youtubeDownloads, Array.from({ length: 3 }, () => ({ video_id: videoId })));

@@ -74,13 +74,13 @@ export function rememberStudySubmission(revision: StudyRevision, title: string) 
 }
 
 /** A shared link never adds an entry to this browser's history. */
-export function updateStudyReceipt(revision: StudyRevision, status: ReceiptStatus) {
+export function updateStudyReceipt(revision: StudyRevision, status: ReceiptStatus, title?: string) {
   const key = keyFor(revision);
   const entries = readEntries();
   const existing = entries.find(entry => entry.key === key)?.receipt;
   if (!existing || (status === "ready" && (!revision.midiId || !revision.noteEventsId))) return;
   const href = status === "ready" ? studyRevisionHref(revision) : existing.href;
-  save({ ...existing, href, status }, key, entries);
+  save({ ...existing, href, status, title: title?.slice(0, 255).trim() || existing.title }, key, entries);
 }
 
 export function rememberStudyRetry(previous: StudyRevision, next: StudyRevision) {

@@ -65,8 +65,8 @@ export async function transcribeAudio(
   const requestSignal = AbortSignal.any([signal, deadline]);
   const options = { signal: requestSignal };
   let stage: "project" | "source" | "submit" | "wait" = "project";
-  let received: StudyRevision | undefined;
   const fromYouTube = "videoId" in source;
+  let received: StudyRevision | undefined;
   try {
     const title = fromYouTube ? `YouTube · ${source.videoId}` : source.title;
     progress(fromYouTube ? "Preparing YouTube import…" : "Uploading recording…");
@@ -97,11 +97,16 @@ export async function transcribeAudio(
     // cannot discard the IDs of a job the server has already accepted.
     const revision = await submitInitialStudyRevision(project.id, upload.artifact_id, deadline);
     received = revision;
-    rememberStudySubmission(revision, title);
+    const videoTitle = fromYouTube && typeof upload.filename === "string"
+      ? upload.filename.replace(/\.[^.]+$/, "").replaceAll("_", " ").trim() : "";
+    rememberStudySubmission(revision, videoTitle || title);
     onRevision?.(revision);
     stage = "wait";
     requestSignal.throwIfAborted();
-    const song = await reopenStudyRevision(revision, requestSignal, { onProgress: progress });
+    const song = await reopenStudyRevision(revision, requestSignal, {
+      onProgress: progress,
+      onSource: fromYouTube ? original => updateStudyReceipt(revision, "processing", original.title) : undefined,
+    });
     if (song.artifacts) updateStudyReceipt(song.artifacts, "ready");
     if (fromYouTube) return song;
     return { ...song, title: source.title, audio: source.audio };

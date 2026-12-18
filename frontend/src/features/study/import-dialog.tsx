@@ -105,7 +105,6 @@ export function ImportDialog({ open, onClose, onSong }: {
     if (request.current) return;
 
     const revision = typeof source === "string" || source instanceof File ? undefined : source;
-    let confirmed = revision;
     const controller = new AbortController();
     const attempt = { controller, submitting: false };
     request.current = attempt;
@@ -117,6 +116,7 @@ export function ImportDialog({ open, onClose, onSong }: {
     setError("");
     setNotice("");
     setRecovered(undefined);
+    let confirmed = revision;
     try {
       if (typeof source === "string" || source instanceof File) {
         setLastSource(source);
@@ -166,7 +166,7 @@ export function ImportDialog({ open, onClose, onSong }: {
       if (controller.signal.aborted) return;
       if (confirmed && failure instanceof MissingStudyRevisionError) updateStudyReceipt(confirmed, "unavailable");
       if (failure instanceof FailedTranscriptionError) {
-        if (confirmed) updateStudyReceipt(confirmed, "failed");
+        updateStudyReceipt(failure.revision, "failed");
         setRecovered({ song: failure.recording, failure });
         setError("Transcription failed. You can still play the original recording.");
       } else {
