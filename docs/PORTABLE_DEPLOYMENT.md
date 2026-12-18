@@ -284,16 +284,30 @@ Losing a browser connection does not cancel a submitted job. Reopen the
 saved revision when connectivity returns. If the upload or submission was
 interrupted before confirmation, check for the existing job before retrying.
 
-A killed worker can restart the inference from the beginning after broker
-redelivery and expiry of the previous database claim (62 minutes from claim).
-The fence prevents the old attempt from publishing over its replacement.
-A database row alone does not cause another delivery. A crash between
-database commit and enqueue, or lost Redis data, can leave a queued or
-expired running job stranded. Monitor these rows, inspect the broker and
-worker logs, and reconcile them before submitting replacement work.
-There is no automatic lost-message reconciliation. Compose requires an
-explicit restart after a host reboot. Confirm the operator's restart,
-persistent volume and backup policies separately for k3s.
+Isolated workers renew their PostgreSQL job lease every 15 seconds.
+After 60 seconds without renewal another attempt can start from the
+beginning. An old attempt cannot renew an expired claim or publish over
+a replacement. An isolated worker checks its provider every 10 seconds
+and replaces one missing delivery when the provider queue is empty.
+A queued job must have been idle for 45 seconds. The same cooldown
+limits repeat sends if the broker fails during recovery. Terminal
+failures still require explicit resubmission.
+
+Allow up to two minutes for recovery to **start** with an idle matching
+worker, a healthy broker, PostgreSQL and accessible media. This is a test
+target for a single lost job. Backlogs, infrastructure recovery, model
+loading and inference duration can add time. A hung process can still
+renew its claim. Monitor old jobs and replace stalled workers. Drain old
+workers before upgrading because their existing claims retain the older
+expiry. Do not run two independent deployments against the same job database.
+
+Compose configures worker restart after an unexpected exit. An intentional
+stop or a full host reboot may require bringing the stack back up. Confirm
+the operator's restart, persistent volume and backup policies separately
+for k3s. The disposable CI rehearsal in `deploy/compose/job_recovery.py`
+removes a queued delivery and kills a busy worker in separate trials.
+It starts a replacement container and times recovery without manual job
+submission or clock changes. Never run this against a live stack.
 
 ## Backup and recovery with Compose
 

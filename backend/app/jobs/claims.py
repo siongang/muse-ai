@@ -5,11 +5,13 @@ from uuid import UUID, uuid4
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session
 
+from app.capabilities.worker_runtime import isolated_workers
 from app.celery_app import celery_app
 from app.core.constants import JobStatus
 from app.models.job import Job
 
 MAX_ATTEMPTS = 4
+LEASE_SECONDS = 60
 
 
 class JobClaims:
@@ -18,10 +20,9 @@ class JobClaims:
 
     def claim(self, job_id: UUID) -> UUID | None:
         attempt_id = uuid4()
-        # Use the database clock, with a margin after Celery kills an over-limit worker.
-        deadline = self.db.scalar(select(func.now())) + timedelta(
-            seconds=celery_app.conf.task_time_limit + 120,
-        )
+        # Only isolated workers run the renewal and recovery loops.
+        seconds = LEASE_SECONDS if isolated_workers() else celery_app.conf.task_time_limit + 120
+        deadline = self.db.scalar(select(func.now())) + timedelta(seconds=seconds)
         eligible = or_(
             Job.status == JobStatus.QUEUED,
             and_(
@@ -50,6 +51,11 @@ class JobClaims:
             )
         self.db.commit()
         return attempt_id if claimed else None
+
+    def renew(self, job_id: UUID, token: UUID) -> bool:
+        """A late heartbeat cannot revive an expired or superseded attempt."""
+        deadline = self.db.scalar(select(func.now())) + timedelta(seconds=LEASE_SECONDS)
+        return self.fence(job_id, token, lease_expires_at=deadline)
 
     def fence(self, job_id: UUID, token: UUID, **values) -> bool:
         """Compare and set while holding the row lock until commit or rollback."""

@@ -107,6 +107,7 @@ fi
 python deploy/compose/smoke.py --password "$tester_password" --source "$scratch/demo.wav" --require-notes | tee "$scratch/local-report.json"
 docker compose exec -T worker python -c 'from pathlib import Path; p=Path("/sys/fs/cgroup/memory.peak"); print("Worker cgroup peak bytes:", p.read_text().strip() if p.is_file() else "unavailable")'
 python deploy/compose/queue_recovery.py "$scratch/local-report.json" --project "$local_project" --password "$tester_password"
+python deploy/compose/job_recovery.py "$scratch/local-report.json" --project "$local_project" --password "$tester_password"
 
 # Recreate the application containers while retaining all durable data volumes.
 docker compose up --detach --wait --wait-timeout 300 --no-build --force-recreate
