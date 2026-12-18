@@ -9,6 +9,7 @@ from redis.exceptions import RedisError
 from app.capabilities.provider_catalog import PROVIDERS
 from app.capabilities.worker_runtime import HEARTBEAT_INTERVAL, WorkerReadiness, provider_queue, readiness_owner_file
 from app.celery_app import celery_app
+from app.jobs.recovery import recovery_loop
 from app.providers.registry import ProviderRegistry, initialize_provider_registry
 
 logger = logging.getLogger(__name__)
@@ -39,12 +40,17 @@ def main() -> None:
             stop.wait(HEARTBEAT_INTERVAL)
 
     thread = Thread(target=heartbeat, daemon=True)
+    # A slow broker or database scan must not prevent readiness refreshes.
+    recovery = Thread(target=recovery_loop, args=(stop, descriptor), daemon=True)
 
     def ready(**kwargs) -> None:
         thread.start()
+        recovery.start()
 
     def shutdown(**kwargs) -> None:
         stop.set()
+        if recovery.is_alive():
+            recovery.join(timeout=2)
         if thread.is_alive():
             thread.join(timeout=5)
         try:
