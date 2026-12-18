@@ -297,11 +297,15 @@ operator-owned.
 
 ## Acceptance evidence and limits
 
-The release workflow and Compose commands are prepared for Linux amd64.
-Docker Engine is unavailable in the implementation Mac environment,
-so the local Docker build, protected Compose smoke, container restart and
-volume restore still require a successful execution in a Docker-capable
-environment. GHCR publication, the exact digests and the installed platform's
-cold start, HTTPS, object-store credentials, resource usage and restore remain
-deployment evidence to collect. The [architecture journal](dev-journal/2026-12-17-portable-deployment.md)
-records the completed native API/model smoke and remaining container validation.
+The full protected Compose rehearsal passed on a native Linux arm64 Colima VM,
+including filesystem and actual MinIO, container recreation and fresh
+database/media restore. A separate disposable test interrupted an idle worker,
+queued a job during its expiring readiness lease, restarted persistent Redis and
+restarted the worker. The same queued job succeeded. A native Linux amd64 GitHub runner also built the images and passed both storage
+modes, container recreation and restore. See the [architecture journal](dev-journal/2026-12-17-portable-deployment.md)
+for measured results and verification details.
+
+GHCR publication, host-specific image references, ingress/HTTPS, configured
+credentials, representative resource usage, browser saved-study reopen and
+host recovery remain deployment evidence to collect. The initial worker processes
+one CPU job and has the solo-pool timeout limitation noted above.

@@ -49,7 +49,44 @@ The restored job, artifact IDs, source and derived hashes, and HTTP byte range m
 the original. This was a completed-job recovery test; abrupt in-flight worker recovery
 and broker delivery after interruption need the container rehearsal.
 
-Docker is absent on this Mac, so Linux amd64 image building, Compose orchestration,
-MinIO integration, home-lab resources and private gateway verification remain to be run.
-The native S3 test used Moto rather than the MinIO binary. Native timings cannot establish
-the target host's inference capacity. No remote infrastructure was contacted or deployed.
+## Container rehearsal
+
+With the user's approval, Homebrew installed Colima 0.10.3 and Docker CLI 29.10.2,
+Compose 5.8.1 and buildx 0.39.1. A dedicated Colima arm64 Linux VM used six virtual
+CPUs, 10 GiB RAM and an 80 GiB data disk. The QEMU amd64 Node build encountered a
+segmentation fault; the ARM build and native GitHub amd64 runner provided separate
+architecture evidence. Rosetta was not installed. ARM dependencies are separately
+locked, and the ARM ncls source build needed a temporary compiler toolchain.
+
+`MUSICAI_PLATFORM=linux/arm64 deploy/compose/ci.sh` completed successfully with all
+three arm64 images. Protected gateway denied anonymous health access and served the
+web/API to the tester. PostgreSQL migrated from empty, Redis and the worker started,
+and the demo excerpt produced readable MIDI and 20 notes. Recreating the containers
+with existing volumes and restoring a matched backup into a fresh Compose project
+preserved source/job/artifact IDs, provenance, hashes and range response. The same
+image bytes then processed the fixture on actual MinIO with independent writable
+scratch (no mounts on the API or worker). MinIO reported RELEASE.2026-12-14T00-10-59Z
+from the pinned public Chainguard image index.
+
+| Docker runtime | End-to-end job seconds | Notes |
+| --- | ---: | ---: |
+| Linux arm64 Colima, filesystem | 11.22 | 20 |
+| Linux arm64 Colima, MinIO | 12.34 | 20 |
+| Native Linux amd64 GitHub runner, filesystem | 15.19 | 20 |
+| Native Linux amd64 GitHub runner, MinIO | 17.23 | 20 |
+
+The two ARM container runs produced identical SHA-256 values for original and
+canonical audio, MIDI and note JSON. The local worker cgroup peak sampled during
+inference was 3,271,168,000 bytes (about 3.05 GiB including container memory/cache).
+The native amd64 build and filesystem restore passed in GitHub run 50212798131;
+that run failed only on an unavailable MinIO registry reference. GitHub run
+50213446842 subsequently passed the complete amd64 filesystem, recreation, restore
+and MinIO rehearsal using the new image. The checks workflow also passed.
+A separate disposable ARM Compose project killed the idle worker, submitted a job
+while the old lease was still live, and confirmed it remained queued through a
+Redis restart. Starting the worker consumed the persisted message and published
+two new artifacts with the same source lineage. This exercises queued recovery
+across worker and broker interruption. The cgroup peak after the recovered job
+was 3,242,696,704 bytes. Target-host capacity, multi-worker operation, abrupt
+in-flight recovery and browser saved-study reopen remain separate verification.
+No actual home-lab infrastructure was contacted or deployed.

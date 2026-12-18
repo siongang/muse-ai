@@ -14,6 +14,7 @@ export MINIO_ROOT_PASSWORD="$(openssl rand -hex 24)"
 local_project="$COMPOSE_PROJECT_NAME"
 object_project="$COMPOSE_PROJECT_NAME-s3"
 restore_project="$COMPOSE_PROJECT_NAME-restore"
+demo_container="$COMPOSE_PROJECT_NAME-demo"
 compose_files=(-f compose.yaml)
 
 cleanup() {
@@ -22,6 +23,7 @@ cleanup() {
         docker compose "${compose_files[@]}" ps --all || true
         docker compose "${compose_files[@]}" logs --tail 100 || true
     fi
+    docker rm -f "$demo_container" >/dev/null 2>&1 || true
     docker compose -p "$local_project" down --volumes --remove-orphans || true
     docker compose -p "$restore_project" down --volumes --remove-orphans || true
     docker compose -p "$object_project" -f compose.yaml -f compose.s3.yaml down --volumes --remove-orphans || true
@@ -45,11 +47,13 @@ docker image inspect -f '{{.Os}}/{{.Architecture}}' musicai-web:local musicai-ap
 test "$(grep -Fxc "$MUSICAI_PLATFORM" "$scratch/platforms")" = 3
 docker run --rm musicai-api:local python -c 'import importlib.util as u; assert all(u.find_spec(name) is None for name in ("torch", "torchaudio", "transkun", "demucs", "basic_pitch"))'
 # The repository's existing piano study demo supplies a short real piano fixture.
-docker run --rm --entrypoint ffmpeg --user "$(id -u):$(id -g)" \
+docker create --name "$demo_container" --entrypoint ffmpeg \
     -v "$PWD/frontend/public/study/ballade-68-99.mp4:/demo.mp4:ro" \
-    -v "$scratch:/artifacts" \
     musicai-api:local -hide_banner -loglevel error -ss 5 -i /demo.mp4 \
-    -t 5 -vn -ac 1 -ar 22050 -c:a pcm_s16le /artifacts/demo.wav
+    -t 5 -vn -ac 1 -ar 22050 -c:a pcm_s16le /tmp/demo.wav >/dev/null
+docker start -a "$demo_container"
+docker cp "$demo_container:/tmp/demo.wav" "$scratch/demo.wav"
+docker rm "$demo_container" >/dev/null
 docker compose up --detach --wait --wait-timeout 300 --no-build
 
 gateway=http://127.0.0.1:18080
@@ -58,6 +62,8 @@ curl --fail --silent --show-error -u "tester:$tester_password" "$gateway/" >/dev
 curl --fail --silent --show-error -u "tester:$tester_password" "$gateway/api/health"
 
 python deploy/compose/smoke.py --password "$tester_password" --source "$scratch/demo.wav" --require-notes | tee "$scratch/local-report.json"
+docker compose exec -T worker python -c 'from pathlib import Path; p=Path("/sys/fs/cgroup/memory.peak"); print("Worker cgroup peak bytes:", p.read_text().strip() if p.is_file() else "unavailable")'
+python deploy/compose/queue_recovery.py "$scratch/local-report.json" --project "$local_project" --password "$tester_password"
 
 # Recreate the application containers while retaining all durable data volumes.
 docker compose up --detach --wait --wait-timeout 300 --no-build --force-recreate
