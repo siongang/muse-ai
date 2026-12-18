@@ -34,10 +34,10 @@ package (for a private registry, provision an appropriate read-only credential
 and an image pull secret on the deployment platform).
 
 Dependencies and model versions come from the Python 3.11 Linux amd64
-`requirements-{api,transkun,demucs,basic-pitch}-linux-amd64.lock` files and
+`requirements-{api,youtube,transkun,demucs,basic-pitch}-linux-amd64.lock` files and
 `frontend/package-lock.json`. The Transkun and Demucs workers use the CPU
 PyTorch index.
-Its startup loads and validates the packaged checkpoint through the provider.
+Transkun validates its packaged checkpoint before advertising readiness.
 The API image packages the pinned optional YouTube downloader, EJS scripts
 and Node 22. Enable the existing `MUSICAI_YOUTUBE_IMPORT=1` flag for authorized
 private testing; the model workers do not need the downloader.
@@ -53,6 +53,8 @@ The first worker profile is `transkun_v2`. Two optional CPU-only build targets,
 Build either explicitly, for example
 `docker build --platform linux/amd64 -f backend/Dockerfile --target worker-demucs -t musicai-demucs:local .`.
 The optional `all-models` Compose profile enables both additional workers.
+The release job publishes only web, API and Transkun. Build and distribute
+the optional images separately before enabling those workers outside Compose.
 Capabilities without ready workers
 remain explicitly unavailable. The isolated launch validates the selected model
 before reporting readiness, and the API routes submissions to that provider's
@@ -110,15 +112,20 @@ lineage, and prints artifact IDs and SHA-256 digests. Its Python dependencies ar
 ```sh
 curl -i http://127.0.0.1:18080/api/health
 curl -fsS -u "tester:$TESTER_PASSWORD" http://127.0.0.1:18080/api/health
-python deploy/compose/smoke.py --password "$TESTER_PASSWORD"
+umask 077
+backup_dir=$(mktemp -d "$HOME/musicai-backup.XXXXXXXX")
+python deploy/compose/smoke.py --password "$TESTER_PASSWORD" > "$backup_dir/smoke.json"
+echo "$backup_dir"
 ```
 
 The first request should return 401. The second should return HTTP 200. Save the
 smoke output privately as recovery evidence. CI uses FFmpeg in the API image to
 extract five seconds of the repository's existing piano study demo and requires
 detected notes in both the filesystem and MinIO smoke. Open
-`http://127.0.0.1:18080/` in a browser with the tester credentials for the
-playback/reopen check. Keep Compose volume removal out of normal shutdown,
+`http://127.0.0.1:18080/study` in a browser with the tester credentials for the
+playback/reopen check. The root path serves the beta landing page. Leave
+`MUSICAI_BETA_REQUESTS` unset unless collecting beta requests is intended.
+Keep Compose volume removal out of normal shutdown,
 restart and redeploy operations.
 
 ### Run all three model workers
@@ -133,8 +140,8 @@ docker compose --profile all-models up -d --build --wait --wait-timeout 600
 The Transkun worker follows `MUSICAI_PLATFORM`. Demucs and Basic Pitch
 use Linux amd64, including in an Apple Silicon local rehearsal (Rosetta
 emulation in Colima). Each worker has its own dependencies and provider
-queue in the same Redis broker. The first Demucs startup may download
-its model checkpoint. The API advertises a provider when its worker
+queue in the same Redis broker. A fresh Demucs container needs access to
+`dl.fbaipublicfiles.com` for its checkpoint or a preloaded Torch cache. The API advertises a provider when its worker
 has validated the model and published a readiness lease.
 
 Run the multi-model smoke with a short permitted piano recording.
@@ -201,10 +208,10 @@ Neither service needs a rebuilt image for new service DNS names or credentials.
 | Variable | Purpose |
 |---|---|
 | `DATABASE_URL` | Runtime SQLAlchemy URL, initial PostgreSQL scheme `postgresql+psycopg2://` |
-| `REDIS_URL` or `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB`, `REDIS_PASSWORD` | Private broker and result store, database defaults to 0; a URL may also specify a TLS connection |
+| `REDIS_URL` or `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB`, `REDIS_PASSWORD` | Private broker and result store, database defaults to 0; for TLS use `rediss://host:6379/0?ssl_cert_reqs=required` with the CA trusted by the API and worker |
 | `MUSICAI_ISOLATED_WORKERS=1` | Enable broker-backed provider availability and provider-pinned queues; initially enabled by container images |
 | `MUSICAI_MIDI_TRANSCRIPTION_PROVIDER=transkun_v2` | Initial piano model selection |
-| `MUSICAI_WORKER_PROVIDER=transkun_v2` | Worker-only provider selection; one worker profile per process |
+| `MUSICAI_WORKER_PROVIDER=transkun_v2` | Worker-only selection. Compose pins it per worker. Omit it from shared environment files |
 | `MUSICAI_MAX_UPLOAD_MIB=50` | Compressed upload byte limit |
 | `MUSICAI_YOUTUBE_IMPORT=1` | Enable optional authorized YouTube import in the API. Default disabled. |
 | `MUSICAI_STORAGE_BACKEND=local` | Shared persistent filesystem, with absolute `STORAGE_ROOT` (container default `/media`) |
@@ -265,6 +272,29 @@ audio, outputs, processing scratch, image layers and model checkpoints.
 Keep the deployment to one trusted tester while stronger upload duration,
 processing and ownership constraints await their separate acceptance.
 
+## What happens after an outage
+
+PostgreSQL owns the job and artifact records. Durable media must survive
+alongside the database. Redis holds queued and unacknowledged deliveries.
+Use a dedicated persistent Redis with AOF and no eviction. AOF with the
+default every-second sync can lose recent writes after power loss.
+Keep a matched backup and verify restore before relying on any host.
+
+Losing a browser connection does not cancel a submitted job. Reopen the
+saved revision when connectivity returns. If the upload or submission was
+interrupted before confirmation, check for the existing job before retrying.
+
+A killed worker can restart the inference from the beginning after broker
+redelivery and expiry of the previous database claim (62 minutes from claim).
+The fence prevents the old attempt from publishing over its replacement.
+A database row alone does not cause another delivery. A crash between
+database commit and enqueue, or lost Redis data, can leave a queued or
+expired running job stranded. Monitor these rows, inspect the broker and
+worker logs, and reconcile them before submitting replacement work.
+There is no automatic lost-message reconciliation. Compose requires an
+explicit restart after a host reboot. Confirm the operator's restart,
+persistent volume and backup policies separately for k3s.
+
 ## Backup and recovery with Compose
 
 The following commands apply to the shared volume mode. Close the gateway,
@@ -278,10 +308,10 @@ docker compose exec -T postgres psql -U musicai -d musicai \
 # Continue once the worker has drained and completed its pending jobs.
 docker compose stop worker
 umask 077
-mkdir -p backup
-docker compose exec -T postgres pg_dump -U musicai -d musicai -Fc > backup/database.dump
-docker compose run --rm --no-deps -T --entrypoint tar api -C /media -cf - . > backup/media.tar
-sha256sum backup/database.dump backup/media.tar > backup/SHA256SUMS
+: "${backup_dir:?Set the private backup directory from the smoke check}"
+docker compose exec -T postgres pg_dump -U musicai -d musicai -Fc > "$backup_dir/database.dump"
+docker compose run --rm --no-deps -T --entrypoint tar api -C /media -cf - . > "$backup_dir/media.tar"
+(cd "$backup_dir" && sha256sum database.dump media.tar smoke.json > SHA256SUMS)
 ```
 
 Save the image digests and the secret/configuration references with the private
@@ -295,12 +325,12 @@ stopped so the rehearsal does not compete for its port. Ensure the restore
 project has newly allocated volumes.
 
 ```sh
-sha256sum -c backup/SHA256SUMS
+(cd "${backup_dir:?Set the private backup directory}" && sha256sum -c SHA256SUMS) || exit 1
 docker compose -p musicai-restore up -d --wait postgres redis
 docker compose -p musicai-restore exec -T postgres pg_restore \
-  -U musicai -d musicai --exit-on-error < backup/database.dump
+  -U musicai -d musicai --exit-on-error < "$backup_dir/database.dump"
 docker compose -p musicai-restore run --rm --no-deps -T --entrypoint tar api \
-  -C /media -xf - < backup/media.tar
+  -C /media -xf - < "$backup_dir/media.tar"
 docker compose -p musicai-restore up -d --wait --wait-timeout 300 --no-build
 ```
 
@@ -309,7 +339,7 @@ JSON output from the smoke to fetch the restored project and artifacts and
 compare SHA-256 values.
 
 ```sh
-python deploy/compose/verify_media.py backup/smoke.json --password "$TESTER_PASSWORD"
+python deploy/compose/verify_media.py "$backup_dir/smoke.json" --password "$TESTER_PASSWORD"
 ```
 
 Exercise byte-range seeking and the saved

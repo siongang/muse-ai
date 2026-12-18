@@ -65,7 +65,13 @@ docker compose up --detach --wait --wait-timeout "${MUSICAI_COMPOSE_WAIT_TIMEOUT
 
 gateway=http://127.0.0.1:18080
 test "$(curl -s -o /dev/null -w '%{http_code}' "$gateway/api/health")" = 401
-curl --fail --silent --show-error -u "tester:$tester_password" "$gateway/" >/dev/null
+for path in / /study /instruments/ms-basic-grand-v1.flac /study/ballade-68-99.mp4; do
+    curl --fail --silent --show-error -u "tester:$tester_password" "$gateway$path" -o "$scratch/web-response"
+    test -s "$scratch/web-response"
+    if [[ "$path" == /instruments/* || "$path" == /study/* ]]; then
+        cmp "frontend/public$path" "$scratch/web-response"
+    fi
+done
 curl --fail --silent --show-error -u "tester:$tester_password" "$gateway/api/health"
 
 if [[ "${MUSICAI_TEST_ALL_MODELS:-0}" == 1 ]]; then
