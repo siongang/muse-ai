@@ -14,6 +14,22 @@ npm run dev
 
 Open [the studio](http://localhost:3000/studio). Point `NEXT_PUBLIC_API_BASE_URL` at the backend if you use a different address. See [package.json](package.json) for the available build and lint scripts.
 
+## Review components in Storybook
+
+Use Node 22.12 or newer in the Node 22 series. After `npm ci`, run `npm run storybook` and open [Muse Storybook](http://127.0.0.1:6006/). The stories run without a backend, audio device or uploaded files. They use system fonts and silent fixtures. The existing track and keyboard stories show the production components. The segmented control previews the proposed workspace switch.
+
+Use **Controls** to change the starting state, **Interactions** to inspect the steps in a test, and **Accessibility** to review automated findings. Check narrow widths, Tab order and visible focus by hand as well.
+
+```bash
+npx playwright install chromium
+npm run test:storybook
+npm run build-storybook
+```
+
+The test command runs the stories in headless Chromium and fails on interaction errors or accessibility violations. The static build goes to `storybook-static/`. Both commands run independently of the dev server.
+
+Place each typed `*.stories.tsx` file beside its component under `src/`. Import the component directly, supply deterministic data and keep preview state in the story. Add representative states and a `play` test for the main interaction. Keep API calls, playback and private recordings out of the fixtures.
+
 ## Code entry points
 
 - [App routes](app) contain the studio and project screens.
