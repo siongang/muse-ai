@@ -8,6 +8,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
+import { sliderKeys } from './slider-keys';
 
 export interface HorizontalSliderProps {
   /** Current value (0.0 to max) */
@@ -32,7 +33,7 @@ export function HorizontalSlider({
   max,
   onChange,
   formatValue,
-  fillColor = 'bg-cyan-500/60',
+  fillColor = 'bg-cyan-400',
   ariaLabel = 'Slider',
 }: HorizontalSliderProps) {
   const [isDragging, setIsDragging] = useState(false);
@@ -80,18 +81,22 @@ export function HorizontalSlider({
   return (
     <div className="relative flex-1 min-w-0">
       <div 
-        className="relative h-0.5 w-full cursor-ew-resize select-none"
+        className="relative h-0.5 w-full cursor-ew-resize select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
         onMouseDown={handleMouseDown}
         onMouseEnter={() => setIsHovering(true)}
         onMouseLeave={() => setIsHovering(false)}
         role="slider"
+        tabIndex={onChange ? 0 : -1}
+        aria-disabled={!onChange}
+        onKeyDown={sliderKeys(value, 0, max, onChange)}
+        aria-valuetext={displayValue}
         aria-label={ariaLabel}
         aria-valuemin={0}
         aria-valuemax={max}
         aria-valuenow={value}
       >
         {/* Track background - thin line */}
-        <div className="absolute inset-0 bg-zinc-800/40 rounded-full" />
+        <div className="absolute inset-0 bg-zinc-500 rounded-full" />
         
         {/* Active fill - thin line */}
         <div 

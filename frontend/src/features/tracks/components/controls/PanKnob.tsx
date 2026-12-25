@@ -8,6 +8,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
+import { sliderKeys } from './slider-keys';
 
 export interface PanKnobProps {
   /** Pan value (-1.0 to 1.0) */
@@ -74,16 +75,21 @@ export function PanKnob({
   return (
     <div className="flex flex-col items-center justify-center gap-1 h-full">
       {/* L label */}
-      <div className="text-[9px] font-mono text-zinc-600 select-none">
+      <div className="text-[9px] font-mono text-zinc-400 select-none">
         L
       </div>
       
       {/* Knob */}
       <div 
-        className="relative cursor-ns-resize select-none shrink-0"
+        className="relative cursor-ns-resize select-none shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         style={{ width: size, height: size }}
         onMouseDown={handleMouseDown}
         role="slider"
+        tabIndex={onChange ? 0 : -1}
+        aria-disabled={!onChange}
+        aria-orientation="vertical"
+        aria-valuetext={value === 0 ? 'Center' : `${Math.round(Math.abs(value) * 100)}% ${value < 0 ? 'left' : 'right'}`}
+        onKeyDown={sliderKeys(value, -1, 1, onChange)}
         aria-label="Pan"
         aria-valuemin={-1}
         aria-valuemax={1}
@@ -91,14 +97,14 @@ export function PanKnob({
         title={`Pan: ${panDisplay}`}
       >
         {/* Knob background */}
-        <div className="absolute inset-0 rounded-full bg-zinc-800/50 border border-zinc-800/30" />
+        <div className="absolute inset-0 rounded-full bg-zinc-900 border border-zinc-500" />
         
         {/* Center dot */}
         <div className="absolute left-1/2 top-1/2 h-0.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-zinc-700" />
         
         {/* Indicator line */}
         <div 
-          className="absolute left-1/2 top-1/2 w-[1.5px] origin-bottom bg-cyan-500/70 rounded-full transition-transform"
+          className="absolute left-1/2 top-1/2 w-[1.5px] origin-bottom bg-cyan-400 rounded-full transition-transform"
           style={{ 
             height: size * 0.4,
             transform: `translate(-50%, -100%) rotate(${value * 135}deg)`,
@@ -107,7 +113,7 @@ export function PanKnob({
       </div>
       
       {/* R label */}
-      <div className="text-[9px] font-mono text-zinc-600 select-none">
+      <div className="text-[9px] font-mono text-zinc-400 select-none">
         R
       </div>
     </div>

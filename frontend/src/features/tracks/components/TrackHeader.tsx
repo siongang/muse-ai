@@ -90,10 +90,10 @@ export function TrackHeader({
   }, [menuOpen]);
   
   return (
-    <div 
-      className={`group border-r border-zinc-800/20 bg-zinc-950 transition-opacity flex-shrink-0 overflow-hidden ${
-        mute ? 'opacity-40' : 'opacity-100'
-      }`}
+    <div
+      role="group"
+      aria-label={name}
+      className="group border-r border-zinc-800/20 bg-zinc-950 flex-shrink-0 overflow-hidden"
       style={{ 
         width: `${TRACK_HEADER_WIDTH}px`,
         maxWidth: `${TRACK_HEADER_WIDTH}px`,
@@ -115,10 +115,11 @@ export function TrackHeader({
             onClick={onMuteToggle}
             className={`h-5 w-5 rounded text-[9px] font-semibold transition-colors ${
               mute
-                ? 'bg-red-600/90 text-white'
-                : 'bg-zinc-800/50 text-zinc-600 hover:bg-zinc-800 hover:text-zinc-500'
+                ? 'bg-red-700 text-white'
+                : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white'
             }`}
             aria-label="Mute"
+            aria-pressed={mute}
             title="Mute track"
           >
             M
@@ -130,9 +131,10 @@ export function TrackHeader({
             className={`h-5 w-5 rounded text-[9px] font-semibold transition-colors ${
               solo
                 ? 'bg-yellow-500/90 text-black'
-                : 'bg-zinc-800/50 text-zinc-600 hover:bg-zinc-800 hover:text-zinc-500'
+                : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700 hover:text-white'
             }`}
             aria-label="Solo"
+            aria-pressed={solo}
             title="Solo track"
           >
             S
@@ -140,7 +142,7 @@ export function TrackHeader({
         </div>
         
         {/* Track name */}
-        <div className="flex-1 truncate text-[13px] font-medium text-zinc-400 min-w-0">
+        <div className={`flex-1 truncate text-[13px] font-medium min-w-0 ${mute ? 'text-zinc-400 line-through' : 'text-zinc-300'}`}>
           {name}
         </div>
         
@@ -151,7 +153,7 @@ export function TrackHeader({
               ref={buttonRef}
               type="button"
               onClick={handleMenuToggle}
-              className="flex h-5 w-5 items-center justify-center rounded text-zinc-700 opacity-0 transition-opacity hover:bg-zinc-800/50 hover:text-zinc-500 group-hover:opacity-100"
+              className="flex h-5 w-5 items-center justify-center rounded text-zinc-300 opacity-0 transition-opacity hover:bg-zinc-800/50 hover:text-white group-hover:opacity-100 focus-visible:opacity-100"
               aria-label="Options"
               title="Track options"
             >
