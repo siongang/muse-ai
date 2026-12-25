@@ -100,7 +100,7 @@ test('studio source upload and reopen share one scoped artifact ID and metadata 
   const urls: string[] = [];
   const file = new File(['audio'], 'Song.mp3', { type: 'audio/mpeg' });
   t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL, request?: RequestInit) => {
-    const url = new URL(String(input));
+    const url = new URL(String(input), 'http://localhost');
     const path = url.pathname;
     urls.push(path);
     if (path.endsWith('/source-audio')) {
@@ -142,7 +142,7 @@ test('studio source upload and reopen share one scoped artifact ID and metadata 
 test('studio source listing loads every page when reopening', async t => {
   const offsets: string[] = [];
   t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
-    const offset = new URL(String(input)).searchParams.get('offset');
+    const offset = new URL(String(input), 'http://localhost').searchParams.get('offset');
     offsets.push(offset ?? '');
     return json(offset === '0'
       ? Array.from({ length: 100 }, (_, i) => ({ ...artifact, id: `source-${i}` }))
@@ -171,7 +171,7 @@ test('stem separation submits capability and input artifact ID', async t => {
   const job = await separateStemsAndWait('project-1', 'source-1');
   assert.equal(job.status, JobStatus.Succeeded);
   const [url, options] = fetch.mock.calls[0].arguments;
-  assert.equal(new URL(String(url)).pathname, '/api/projects/project-1/jobs');
+  assert.equal(new URL(String(url), 'http://localhost').pathname, '/api/projects/project-1/jobs');
   assert.deepEqual(JSON.parse(String(options?.body)), {
     capability: 'stem_separation', input: { input_artifact_id: 'source-1' },
   });

@@ -99,7 +99,9 @@ export function WorkspaceHeader({ title, midiUrl, switchView, onImport, ...props
   return (
     <header className={styles.header}>
       <div className={styles.brand}>
-        <span><MuseMark/>Muse</span>
+        {onImport
+          ? <Link href="/studio/projects" aria-label="Back to projects" title="Back to projects"><MuseMark/>Muse</Link>
+          : <span><MuseMark/>Muse</span>}
         <SegmentedControl label="Workspace" options={modes} value={props.view}
           onChange={mode => switchView(mode === "study" ? "study" : "practice")}/>
       </div>

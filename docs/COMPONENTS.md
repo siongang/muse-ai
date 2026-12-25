@@ -16,6 +16,12 @@ Use the [Studio tokens](../frontend/src/design-system/tokens.css) inside the Stu
 
 Use `ActionButton` for Blend text actions, `IconButton` for named icon actions and `ToggleButton` for independent on/off states. Use `SegmentedControl` for one choice among related options. Its default keeps the Practice treatment. The `blend` appearance shares the same native radio behavior. Feature components own labels and callbacks. Fixtures, comparison switches and simulated submissions belong in Storybook.
 
+### Projects and creation
+
+`/studio` opens `/studio/projects`. [ProjectHome](../frontend/src/features/projects/project-home.tsx) owns live data and navigation. Storybook and the app share the sidebar, header, library controls, rows, cards and [NewProjectDialog](../frontend/src/features/projects/new-project-dialog.tsx). Only the app supplies a [save attempt](../frontend/src/features/projects/create-project.ts). Reuse it for retries in the open dialog, including each track’s upload key. Closing stops the browser wait and refreshes the library. It cannot undo a completed save.
+
+Open original recordings in Practice by project and artifact ID. Use the project editor for mixer sessions and blank projects. Local MIDI stays in tab memory until reload or replacement. For the browser regression check, point `STUDIO_TEST_URL` at a local Studio origin backed by a disposable database and media directory, then run `node tests/project-creation.mjs` from `frontend`. It writes real records and drops selected responses after the server commits.
+
 ## Shared song session
 
 One session owns project and source identity, selected result revisions, source time, playback status, speed, mix, selected passage and armed loop. Practice and Study can each retain a viewport, panel sizes, visible hints and focus. On entry, reveal the current passage without seeking. A view change must never restart pending playback, submit a second job or reset the mix.
