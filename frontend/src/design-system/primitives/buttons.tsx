@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import { Icon } from "../icons";
+import styles from "./action-button.module.css";
 
 type ButtonProps = Omit<ComponentProps<"button">, "type" | "aria-pressed">;
 
@@ -27,4 +28,20 @@ type ToggleButtonProps = Omit<ButtonProps, "onClick"> & {
 
 export function ToggleButton({ pressed, onPressedChange, ...props }: ToggleButtonProps) {
   return <button {...props} type="button" aria-pressed={pressed} onClick={() => onPressedChange(!pressed)} />;
+}
+
+type ActionButtonProps = ComponentProps<"button"> & {
+  tone?: "primary" | "secondary";
+};
+
+/** Text actions use the Blend treatment. Icon-only and toggle controls stay independent. */
+export function ActionButton({ tone = "secondary", type = "button", className, ...props }: ActionButtonProps) {
+  return (
+    <button
+      {...props}
+      type={type}
+      data-tone={tone}
+      className={[styles.action, className].filter(Boolean).join(" ")}
+    />
+  );
 }

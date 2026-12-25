@@ -16,6 +16,13 @@
   --muse-space-2: 8px;
   --muse-space-3: 12px;
   --muse-space-4: 16px;
+  --muse-space-5: 20px;
+  --muse-space-6: 24px;
+  --muse-space-8: 32px;
+  --muse-space-9: 36px;
+  --muse-space-10: 40px;
+  --muse-space-12: 48px;
+  --muse-radius-panel: 12px;
   --muse-radius-small: 4px;
   --muse-radius: 5px;
   --muse-radius-group: 8px;
@@ -36,6 +43,19 @@
   --muse-link: #bcdfff;
   --muse-focus: #9ddaff;
   --muse-focus-dark: #123766;
+
+  /* Blend · project library and creation surfaces. */
+  --muse-home-canvas: var(--muse-canvas);
+  --muse-home-sidebar: var(--muse-recess);
+  --muse-home-panel: var(--muse-panel);
+  --muse-home-line: var(--muse-control);
+  --muse-home-text: #f7f6f2;
+  --muse-home-action: #ffb580;
+  --muse-home-action-ink: #23190e;
+  --muse-home-selection: color-mix(in srgb, var(--muse-blue) 10%, transparent);
+  --muse-home-title: 34px;
+  --muse-home-section: 20px;
+  --muse-home-dialog-radius: 16px;
 
   /* Toolbars, switches and buttons */
   --muse-tool-bar: linear-gradient(#56575a, #46474a);

@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 const groups = [
   { title: "Surfaces", names: ["canvas", "guide", "panel", "recess", "tool-bar", "transport"] },
   { title: "Controls", names: ["control", "raised", "button", "focus", "focus-dark", "loop"] },
+  { title: "Blend · projects", names: ["home-canvas", "home-sidebar", "home-panel", "home-line", "home-text", "text-muted", "home-action", "home-action-ink", "blue", "home-selection", "active", "focus"] },
   { title: "Timeline", names: ["clip", "clip-note", "study-grid", "study-note", "active", "playhead"] },
   { title: "Keyboard", names: ["key-white", "key-white-pressed", "key-white-held", "key-black", "key-black-pressed", "key-black-held"] },
 ];
@@ -26,7 +27,18 @@ function StudioTokens() {
           </dl>
         </section>
       ))}
+      <h2 className="mt-5 mb-2 font-medium">Spacing</h2>
+      <div className="flex flex-wrap gap-4">
+        {["half", 1, 2, 3, 4, 5, 6, 8, 9, 10, 12].map(step => (
+          <div key={step} className="grid gap-1 text-xs">
+            <code>space-{step}</code>
+            <span className="h-2 bg-[var(--muse-blue)]" style={{ width: `var(--muse-space-${step})` }} />
+          </div>
+        ))}
+      </div>
       <h2 className="mt-5 mb-2 font-medium">Type scale</h2>
+      <p style={{ fontSize: "var(--muse-home-title)", fontWeight: 660, letterSpacing: "-.052em" }}>Projects</p>
+      <p style={{ fontSize: "var(--muse-home-section)", fontWeight: 610, letterSpacing: "-.034em" }}>Your projects</p>
       {["micro", "xs", "sm", "md", "lg"].map(size => (
         <p key={size} className="flex items-baseline gap-3 tabular-nums" style={{ fontSize: `var(--muse-size-${size})` }}>
           <code className="w-36 text-xs text-[var(--muse-text-secondary)]">--muse-size-{size}</code>
