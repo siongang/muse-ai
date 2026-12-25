@@ -182,6 +182,7 @@ export interface ProjectDTO {
  * Project list item DTO (matches backend ProjectListItem)
  */
 export interface ProjectListItemDTO {
+  original?: { artifact_id: string; filename: string | null; duration: number | null } | null;
   id: string;
   name: string;
   thumbnail?: string | null;

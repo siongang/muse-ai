@@ -138,6 +138,7 @@ def create_youtube_recording(
 def upload_source_audio(
     project_id: UUID,
     file: UploadFile = File(...),
+    idempotency_key: UUID | None = Header(None),
     artifact_service: ArtifactService = Depends(get_artifact_service),
     project_service: ProjectService = Depends(get_project_service),
     storage: LocalStorage = Depends(get_storage),
@@ -147,6 +148,7 @@ def upload_source_audio(
     try:
         return ingest_source_audio(
             project_id=project_id,
+            track_key=idempotency_key,
             file=file.file,
             filename=file.filename or "",
             file_size=file.size,

@@ -70,3 +70,47 @@ def test_title_is_saved_with_source(app_client):
     assert item["title"] == "Session 1"
     assert item["filename"] == "take.wav"
     assert client.get(URL, params={"offset": 1}).json() == []
+
+
+def test_library_distinguishes_original_blank_and_mixer(app_client):
+    client, _ = app_client
+    blank = client.post("/api/projects", json={"name": "Same name"}).json()
+    created = client.post(
+        URL + "/source-audio?title=Same%20name",
+        files={"file": ("take.wav", recording())},
+        headers={"Idempotency-Key": str(uuid4())},
+    ).json()
+    pid = created["project_id"]
+
+    def library():
+        return {p["id"]: p["original"] for p in client.get("/api/projects").json()}
+
+    rows = library()
+    assert rows[blank["id"]] is None
+    assert rows[pid]["artifact_id"] == created["artifact_id"]
+    assert rows[pid]["filename"] == "take.wav"
+    assert rows[pid]["duration"] > 0
+    second = client.post(f"/api/projects/{pid}/artifacts/source-audio", files={"file": ("track.wav", recording())})
+    assert second.is_success
+    assert library()[pid] is None
+
+
+def test_retry_blank_and_additional_track(app_client):
+    client, _ = app_client
+    headers = {"Idempotency-Key": str(uuid4())}
+    blank = client.post("/api/projects", json={"name": "Blank"}, headers=headers).json()
+    replay = client.post("/api/projects", json={"name": "Blank"}, headers=headers).json()
+    assert replay["id"] == blank["id"]
+    pid = blank["id"]
+    url = f"/api/projects/{pid}/artifacts/source-audio"
+    track = {"Idempotency-Key": str(uuid4())}
+
+    def save(data):
+        return client.post(url, headers=track, files={"file": ("Take.wav", data)})
+
+    with ThreadPoolExecutor(2) as pool:
+        a, b = pool.map(save, [recording(), recording()])
+    assert a.status_code == b.status_code == 201
+    assert a.json() == b.json() == save(recording()).json()
+    assert save(recording(800)).status_code == 409
+    assert len(client.get(f"/api/projects/{pid}/artifacts").json()) == 1

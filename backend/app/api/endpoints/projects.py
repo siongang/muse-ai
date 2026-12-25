@@ -3,7 +3,7 @@ Projects API endpoints.
 
 Provides CRUD for projects and GET/PUT for object tree snapshot.
 """
-from fastapi import APIRouter, Depends, HTTPException, Query, status as http_status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status as http_status
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from uuid import UUID
@@ -50,12 +50,14 @@ def _project_to_response(project) -> ProjectResponse:
 @router.post("", response_model=ProjectResponse, status_code=http_status.HTTP_201_CREATED)
 def create_project(
     body: ProjectCreate,
+    idempotency_key: UUID | None = Header(None),
     project_service: ProjectService = Depends(get_project_service),
 ):
     """Create a new project."""
     time_sig = body.time_signature.model_dump() if body.time_signature else None
     project = project_service.create_project(
         name=body.name,
+        creation_key=idempotency_key,
         tempo=body.tempo or 120.0,
         key=body.key or "C",
         time_signature=time_sig,
@@ -72,8 +74,10 @@ def list_projects(
 ):
     """List projects (newest first)."""
     projects = project_service.list_projects(limit=limit, offset=offset)
+    originals = project_service.original_recordings(projects)
     return [
         ProjectListItem(
+            original=originals.get(p.id),
             id=p.id,
             name=p.name,
             thumbnail=p.thumbnail,
