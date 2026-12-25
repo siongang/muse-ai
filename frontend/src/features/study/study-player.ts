@@ -3,13 +3,12 @@ import { minimumLoopSeconds } from '../audio-engine/core/clock';
 import { loadAcousticPiano, type AcousticPianoBank } from '../audio-engine/adapters/acoustic-piano';
 import { createAudition, pianoBank, type PianoBank } from './piano-sound';
 import { decodeRecording, prepareStudySource } from './player-source';
-import type { PhraseRange, Song } from './song';
+import type { PianoSound, PlaybackSource as StudyAudioSource } from '@/session/player';
+import type { PhraseRange, Song } from '@/session/song';
+
+export type { PianoSound, StudyAudioSource };
 
 const acousticLoadTimeoutMs = 30_000;
-
-export type PianoSound = 'electric' | 'acoustic';
-
-export type StudyAudioSource = 'recording' | 'midi';
 
 export const initialPlayerSnapshot = {
   position: 0,

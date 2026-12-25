@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useStudySong } from "../study/use-study-song";
 import { usePlayer } from "../study/use-player";
 import { ImportDialog } from "../study/import-dialog";
-import { Icon } from "../study/study-icons";
+import { Icon } from "@/design-system/icons";
 import type { WorkspaceView } from "./layout";
 import { WorkspaceShell } from "./workspace-shell";
 import styles from "./workspace.module.css";
@@ -58,7 +58,7 @@ export function SongWorkspace({ initialView }: { initialView: WorkspaceView }) {
         feedback={feedback} video={video?.songId === song.id ? video.file : undefined}
         attachVideo={file => setVideo(file ? { file, songId: song.id } : undefined)}
         onImport={() => { player.pause(); setImporting(true); }}/>
-      <div className={styles.import}>
+      <div className={styles.import} data-muse-theme="studio">
         <ImportDialog open={importing} onClose={() => setImporting(false)}
           onSong={(next, failure) => { setVideo(undefined); openSong(next, failure); }}/>
       </div>

@@ -1,0 +1,39 @@
+.inspector {
+  position: relative;
+  width: clamp(232px, var(--size-inspector, 22vw), min(38%, 430px));
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--muse-panel);
+  color: #eff1f3;
+}
+.inspector header {
+  height: 38px; flex: none; padding: 0 11px 0 18px; display: flex; align-items: center;
+  justify-content: space-between; font-weight: var(--muse-weight-label); background: var(--muse-tool-bar);
+  box-shadow: inset 0 1px #ffffff18; border-block: 1px solid var(--muse-separator);
+}
+.content { overflow: auto; scrollbar-width: thin; }
+.content section { padding: 15px 18px; border-bottom: 1px solid #161719; box-shadow: inset 0 1px #ffffff12; }
+.content small { font-size: var(--muse-size-sm); color: #c4c6cc; }
+.content h2 { font-weight: var(--muse-weight-label); letter-spacing: -.04em; line-height: 1.3; }
+.content h2 { font-size: 34px; color: var(--muse-active); margin-top: 3px; }
+.content .pitch { font-size: 26px; color: #b6ddff; }
+.content p { color: #d9dade; }
+.diagram { height: clamp(90px, 14svh, 158px); margin-block: 4px 10px; }
+.content dl { display: grid; grid-template-columns: auto 1fr; gap: 7px; font-size: var(--muse-size-sm); margin-top: var(--muse-space-2); }
+.content dt { color: #bfc2c9; }
+.content dd { text-align: right; font-weight: var(--muse-weight-label); word-spacing: 3px; }
+.inspector .next { width: 100%; gap: 5px; margin-top: var(--muse-space-3); font-size: var(--muse-size-sm); color: var(--muse-link); }
+.next b { margin-left: auto; font-weight: var(--muse-weight-label); font-size: 15px; }
+.step { display: flex; align-items: center; }
+.step small { margin-right: auto; }
+.step button, .inspector header button { height: 24px; width: 24px; border-radius: var(--muse-radius-small); }
+.inspector button:hover { background: #ffffff12; }
+.inspector button:disabled { opacity: .4; }
+@media(max-width:650px) {
+  .inspector { width: 100%; }
+  .content { display: flex; }
+  .content section { flex: 1; min-width: 0; padding: 10px; }
+  .content h2 { font-size: 22px; }
+  .content dl { font-size: var(--muse-size-xs); }
+}

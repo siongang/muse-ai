@@ -1,23 +1,24 @@
 import { useEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
-import { expect } from "storybook/test";
-import { exampleSong } from "../study/example";
+import { expect, fireEvent, within } from "storybook/test";
+import { exampleSong } from "@/session/example";
 import type { WorkspaceView } from "./layout";
-import type { WorkspacePlayer } from "./transport";
+import type { WorkspacePlayer } from "@/session/player";
 import { WorkspaceShell } from "./workspace-shell";
 
 const example = exampleSong();
-const recording = { ...example, kind: "audio" as const, notes: [] };
+const transcribed = { ...example, kind: "audio" as const };
+const songs = { midi: example, transcribed, recording: { ...transcribed, notes: [] } };
 
-function ShellExample({ initialView, audioOnly = false }: { initialView: WorkspaceView; audioOnly?: boolean }) {
-  const song = audioOnly ? recording : example;
+function ShellExample({ initialView, media }: { initialView: WorkspaceView; media: keyof typeof songs }) {
+  const song = songs[media];
   const [view, switchView] = useState(initialView);
   const [position, seek] = useState(2.62);
   const [volume, setVolume] = useState(0.8);
   const [loop, setLoop] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [pianoSound, setSound] = useState<WorkspacePlayer["pianoSound"]>("electric");
-  const [source, setSource] = useState<WorkspacePlayer["source"]>(audioOnly ? "recording" : "midi");
+  const [source, setSource] = useState<WorkspacePlayer["source"]>(song.kind === "audio" ? "recording" : "midi");
 
   const running = playing && position < song.duration;
   // Only animate the playhead. Storybook never opens an audio device.
@@ -52,8 +53,8 @@ const meta = {
   component: ShellExample,
   tags: ["!autodocs"],
   parameters: { workspaceShell: true, layout: "fullscreen" },
-  args: { initialView: "practice", audioOnly: false },
-  render: args => <ShellExample key={args.initialView + args.audioOnly} {...args}/>,
+  args: { initialView: "practice", media: "midi" },
+  render: args => <ShellExample key={args.initialView + args.media} {...args}/>,
 } satisfies Meta<typeof ShellExample>;
 
 export default meta;
@@ -89,7 +90,7 @@ export const Study: Story = {
 };
 
 export const AudioOnly: Story = {
-  args: { audioOnly: true },
+  args: { media: "recording" },
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.queryByRole("button", { name: "Chords" })).toBeNull();
     const overview = canvas.getByRole("slider", { name: "Seek through song" });
@@ -97,5 +98,31 @@ export const AudioOnly: Story = {
     await expect(overview).toHaveValue("3");
     await userEvent.click(canvas.getByRole("button", { name: "Return to start" }));
     await expect(overview).toHaveValue("0");
+  },
+};
+
+export const Transcribed: Story = {
+  args: { media: "transcribed" },
+  play: async ({ canvas, userEvent }) => {
+    const level = canvas.getByRole("slider", { name: "Volume" });
+    await fireEvent.change(level, { target: { value: "0.43" } });
+    await userEvent.click(canvas.getByRole("button", { name: "Mute recording" }));
+    await expect(level).toHaveValue("0");
+    await userEvent.click(canvas.getByRole("button", { name: "Unmute" }));
+    await expect(canvas.getByRole("slider", { name: "Recording level" })).toHaveValue("0.43");
+
+    await userEvent.click(canvas.getByRole("button", { name: "MIDI" }));
+    const lane = within(canvas.getByRole("group", { name: "Piano notes" }));
+    const note = lane.getAllByRole("button")[1];
+    await userEvent.click(note);
+    const playhead = canvas.getByRole("slider", { name: "Seek through song" });
+    const position = playhead.getAttribute("value");
+    await userEvent.click(canvas.getByRole("radio", { name: "Study" }));
+    await expect(canvas.getByText("Selected note")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "MIDI" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(canvas.getByRole("radio", { name: "Practice" }));
+    await expect(playhead).toHaveValue(position);
+    await expect(canvas.getByRole("slider", { name: "Piano level" })).toHaveValue("0.43");
+    await expect(note).toHaveAttribute("aria-pressed", "true");
   },
 };

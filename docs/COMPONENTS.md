@@ -2,6 +2,14 @@
 
 These are target contracts for incremental integration. See the [build plan](PLAN.md) for gaps and [design guide](DESIGN.md) for layout decisions.
 
+## Frontend ownership
+
+The [workspace](../frontend/src/features/workspace) assembles the panels. `SongWorkspace` connects import, revision recovery and the live player. `WorkspaceShell` accepts the same [player interface](../frontend/src/session/player.ts) from the app or a silent story. Keep the shell mounted across view changes. Each view owns its panel sizes and visibility.
+
+The [session](../frontend/src/session) owns the song model, note indexing, harmony, zoom and note selection. Compute a passage once and pass the same notes and time bounds to the roll, staff and keys. Panels receive the data and callbacks they use. Only the player advances playback.
+
+The [design system](../frontend/src/design-system) owns reusable controls, panel resizing and Studio theme variables. Keep musical state out of these controls. Place a feature’s rendering, local CSS and isolated stories together. Stories that combine multiple panels belong with the workspace. ESLint checks the dependency boundaries in both shared layers and the workspace views.
+
 ## Shared song session
 
 One session owns project and source identity, selected result revisions, source time, playback status, speed, mix, selected passage and armed loop. Practice and Study can each retain a viewport, panel sizes, visible hints and focus. On entry, reveal the current passage without seeking. A view change must never restart pending playback, submit a second job or reset the mix.

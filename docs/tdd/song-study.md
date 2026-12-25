@@ -20,7 +20,7 @@ Open `/study` under the studio route group. The example, a local MIDI file and a
 | [MIDI decoder](../../frontend/src/features/study/midi-song.ts) | Convert sequence times into source seconds. Preserve retriggers and pedal release. Exclude the standard percussion channel from the pitched display. |
 | [Recording adapter](../../frontend/src/features/study/transcribe-audio.ts) | Create a project, upload a source artifact, submit a transcription job and poll for results. Resolve scoped MIDI and versioned note IDs from that job. Use CC64 only for key-release data. Server work can continue if a client stops waiting. Retrying may create a new project. |
 | [Playback](../../frontend/src/features/study/study-player.ts) | Schedule the recording and synthesized notes through the shared [audio engine](audio-engine.md). For recordings, start on the original and allow audition of the transcription in place. Keep one source audible at normal speed. Drive the view from the audio clock and release the session on source replacement. |
-| [Harmony](../../frontend/src/features/study/harmony.ts) | Compute a local estimate from note events when the song changes. Group nearby events, discount pedal residue, compare weighted pitch classes to known shapes and preserve the bass. Sparse or unsupported groups can yield gaps. |
+| [Harmony](../../frontend/src/session/harmony.ts) | Compute a local estimate from note events when the song changes. Group nearby events, discount pedal residue, compare weighted pitch classes to known shapes and preserve the bass. Sparse or unsupported groups can yield gaps. |
 | [View](../../frontend/src/features/study/study-workspace.tsx) | Keep selection, keyboard range and zoom separate from transport position. Show a sounding note from its start up to its exclusive sound end. A pedal tail can outlast the physical key release. |
 
 ## Recording runtime
@@ -43,7 +43,7 @@ The shared engine lives in [audio-engine/core](../../frontend/src/features/audio
 
 ## Tradeoffs
 
-A short grouping window stabilizes slightly staggered attacks. A rapidly changing line, an arpeggio with little overlap or a dense recording can produce a missed or ambiguous label. A pedaled arpeggio can contribute repeated tones across octaves. The [key estimator](../../frontend/src/features/study/key-analysis.ts) marks supported local passages only. Unknown sections stay blank and neither chord nor key estimates are persisted. [MUS-45](https://linear.app/music-ai-platform/issue/MUS-45) covers richer alternatives and saved evidence. [MUS-59](https://linear.app/music-ai-platform/issue/MUS-59) remains responsible for evaluating sampled MIDI instruments. This review uses locally synthesized tones.
+A short grouping window stabilizes slightly staggered attacks. A rapidly changing line, an arpeggio with little overlap or a dense recording can produce a missed or ambiguous label. A pedaled arpeggio can contribute repeated tones across octaves. The [key estimator](../../frontend/src/session/key-analysis.ts) marks supported local passages only. Unknown sections stay blank and neither chord nor key estimates are persisted. [MUS-45](https://linear.app/music-ai-platform/issue/MUS-45) covers richer alternatives and saved evidence. [MUS-59](https://linear.app/music-ai-platform/issue/MUS-59) remains responsible for evaluating sampled MIDI instruments. This review uses locally synthesized tones.
 
 ## Delivery and verification
 

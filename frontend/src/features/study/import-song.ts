@@ -1,5 +1,5 @@
 import { hasMidiHeader, MAX_MIDI_BYTES, parseMidiSong } from "./midi-song";
-import type { Song } from "./song";
+import type { Song } from "@/session/song";
 import { transcribeAudio, type ImportTranscriptionEvents } from "./transcribe-audio";
 import { parseYouTubeVideoId } from "./youtube-link";
 

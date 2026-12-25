@@ -1,0 +1,6 @@
+.diagram, .staff { min-height: 0; min-width: 0; height: 100%; }
+.diagram svg, .staff svg { width: 100%; height: 100%; display: block; }
+.staff { margin-inline-start: calc(var(--axis, 38px) - 38px); }
+.staff svg { cursor: crosshair; }
+.staff [role="button"] { cursor: pointer; }
+.staff [role="button"]:focus-visible { outline: 2px solid var(--muse-focus); outline-offset: 1px; }

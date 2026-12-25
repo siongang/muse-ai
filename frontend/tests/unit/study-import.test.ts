@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { exampleSong } from "../../src/features/study/example";
+import { exampleSong } from "../../src/session/example";
 import { importSong } from "../../src/features/study/import-song";
 import { MAX_MIDI_BYTES, parseMidiSong } from "../../src/features/study/midi-song";
 import { reopenStudyRevision, type StudyRevision } from "../../src/features/study/study-reopen";

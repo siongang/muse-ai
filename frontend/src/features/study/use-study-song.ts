@@ -1,7 +1,7 @@
 import { rememberStudyRetry, updateStudyReceipt } from "./study-library";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { exampleSong } from "./example";
-import type { Song } from "./song";
+import { exampleSong } from "@/session/example";
+import type { Song } from "@/session/song";
 import {
   FailedTranscriptionError, MissingStudyRevisionError, parseStudyRevision, reopenStudyRevision, retryStudyRevision,
   studyRevisionHref, type StudyRevision,

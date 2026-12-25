@@ -3,7 +3,7 @@ import { ApiClient } from "../../api-client/client";
 import { ApiError, type SourceAudioUploadResponse } from "../../api-client/types";
 import { MAX_STUDY_DURATION } from "./midi-song";
 import { FailedTranscriptionError, reopenStudyRevision, submitInitialStudyRevision, type StudyRevision } from "./study-reopen";
-import type { Song } from "./song";
+import type { Song } from "@/session/song";
 
 export { decodeNoteEvents } from "./study-reopen";
 

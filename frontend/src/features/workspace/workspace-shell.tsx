@@ -1,18 +1,21 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
-import { analyzeChords } from "../study/harmony";
-import { prepareNotes } from "../study/note-index";
-import type { Song, Note } from "../study/song";
+import type { ReactNode } from "react";
+import { useLevel } from "@/design-system/primitives";
+import { useSongSession } from "@/session/use-song-session";
+import type { WorkspacePlayer } from "@/session/player";
+import type { Song } from "@/session/song";
+import { PracticeDock } from "./practice-dock";
 import { WorkspaceHeader } from "./workspace-header";
-import { WorkspaceTransport, type WorkspacePlayer } from "./transport";
+import { WorkspaceTransport } from "../transport";
 import { useWorkspaceLayout, type WorkspaceView } from "./layout";
 import { Divider } from "./divider";
-import { Keyboard, ChordGuide, PassageStaff } from "./guide";
-import { PianoTimeline } from "./timeline";
-import { TimelineTools } from "./timeline-tools";
-import { PerformanceVideo } from "./performance-video";
-import { Inspector } from "./inspector";
+import { Keyboard } from "../piano/keyboard";
+import { ChordGuide } from "../harmony/chord-guide";
+import { PassageStaff } from "../notation/staff";
+import { PianoTimeline, TimelineTools } from "../timeline";
+import { PerformanceVideo } from "../video/performance-video";
+import { Inspector } from "../inspector/inspector";
 import styles from "./workspace.module.css";
 
 type WorkspaceShellProps = {
@@ -27,45 +30,21 @@ type WorkspaceShellProps = {
   preview?: boolean;
 };
 
-function keysAt(notes: Note[], position: number) {
-  const pressed = new Set<number>();
-  const held = new Set<number>();
-  for (const note of notes) {
-    if (note.start > position || note.soundEnd <= position) continue;
-    if (note.end > position) pressed.add(note.pitch);
-    else held.add(note.pitch);
-  }
-  return { pressed: [...pressed], held: [...held].filter(pitch => !pressed.has(pitch)) };
-}
-
 export function WorkspaceShell({ song, player, view, switchView, onImport, feedback, video, attachVideo, preview }: WorkspaceShellProps) {
-  const { position, seek, pause } = player;
+  const { position, seek } = player;
   const { settings, update, resize, style, reset } = useWorkspaceLayout(view);
-  const [zoomChoice, setZoom] = useState<number>();
-  const [selection, setSelection] = useState<Note>();
-  const zoom = zoomChoice ?? (song.notes.length / song.duration > 9 ? 4 : 8);
-  const seconds = Math.min(song.duration, zoom);
-  const start = Math.min(Math.floor(position / zoom) * zoom, song.duration - seconds);
-  const timeline = useMemo(() => prepareNotes(song), [song]);
-  const chords = useMemo(() => analyzeChords(song), [song]);
-  const notes = useMemo(() => timeline.between(start, start + seconds), [timeline, start, seconds]);
-  const { pressed, held } = keysAt(notes, position);
-  const selected = !player.playing && selection?.start === position ? selection : undefined;
+  const { toggleMute } = useLevel(player.volume, player.setVolume);
+  const { zoom, setZoom, resetZoom, passage, timeline, chords, notes, pressed, held, selected, selectNote } =
+    useSongSession(song, player);
+  const { start, seconds } = passage;
   const study = view === "study";
   const hasNotes = song.notes.length > 0;
   const showKeys = hasNotes && settings.keys;
   const showChords = hasNotes && settings.chords;
   const showPassage = hasNotes && settings.staff === "passage";
   const showHarmony = !study && hasNotes && (settings.staff === "chord" || showChords);
-  const showGuide = !study && (showKeys || showHarmony);
   const showVideo = !study && settings.video && video;
   const showInspector = study && hasNotes && settings.inspector;
-
-  function selectNote(note: Note) {
-    pause();
-    setSelection(note);
-    seek(note.start);
-  }
 
   const keyboard = showKeys && (
     <div className={styles.keyboard}>
@@ -75,51 +54,43 @@ export function WorkspaceShell({ song, player, view, switchView, onImport, feedb
   );
 
   return (
-    <main className={styles.workspace} data-view={view} style={style} aria-label="Song workspace">
+    <main className={styles.workspace} data-muse-theme="studio" data-view={view} style={style} aria-label="Song workspace">
       <WorkspaceHeader title={song.title} view={view} switchView={switchView} onImport={onImport}
         hasNotes={hasNotes} settings={settings} update={update} hasVideo={Boolean(video)} attachVideo={attachVideo}
-        reset={() => { reset(); setZoom(undefined); }}/>
+        reset={() => { reset(); resetZoom(); }}/>
       <div className={styles.studio}>
-        <WorkspaceTransport song={song} player={player} start={start} seconds={seconds}/>
+        <WorkspaceTransport song={song} player={player} toggleMute={toggleMute} start={start} seconds={seconds}/>
         {feedback}
         <div className={styles.body}>
           <div className={styles.editor}>
-            {(showGuide || showVideo) && (
-              <div className={styles.dock} data-split={Boolean(showGuide && showVideo)}
-                data-harmony={showHarmony} data-keys={showKeys} data-passage={showPassage}>
-                {showGuide && <div className={styles.guide}>
-                  {showHarmony && (
-                    <div className={styles.harmony}>
-                      <ChordGuide chords={chords} position={position} seek={seek} showChords={showChords}
-                        showStaff={settings.staff === "chord"}
-                        divider={<Divider panel="harmony" edge="right" resize={resize}/>}/>
-                    </div>
-                  )}
-                  {keyboard}
-                </div>}
-                {showVideo && <div className={styles.video}>
-                  <PerformanceVideo file={showVideo} position={position} playing={player.playing}/>
-                  {showGuide && <Divider panel="video" edge="left" resize={resize}/>}
-                </div>}
-                <Divider panel="dock" edge="bottom" resize={resize}/>
-              </div>
+            {!study && (
+              <PracticeDock keyboard={keyboard} passage={showPassage} resize={resize}
+                harmony={showHarmony && (
+                  <ChordGuide chords={chords} position={position} seek={seek} showChords={showChords}
+                    showStaff={settings.staff === "chord"}
+                    divider={<Divider panel="harmony" edge="right" resize={resize}/>}/>
+                )}
+                video={showVideo && <PerformanceVideo file={showVideo} position={position} playing={player.playing}/>}
+              />
             )}
-            <TimelineTools hasNotes={hasNotes} study={study} passage={showPassage} pressed={pressed} held={held}
-              setPassage={open => update({ staff: open ? "passage" : "off" })}
-              zoom={zoom} setZoom={setZoom} start={start} duration={song.duration} seek={seek}/>
+            <TimelineTools hasNotes={hasNotes} study={study} showStaff={showPassage} pressed={pressed} held={held}
+              setStaff={open => update({ staff: open ? "passage" : "off" })}
+              zoom={zoom} setZoom={setZoom} passage={passage} duration={song.duration} seek={seek}/>
             {showPassage && <div className={styles.staff}>
               <PassageStaff notes={notes} position={position} start={start} seconds={seconds} seek={seek} selectNote={selectNote}/>
               <Divider panel="staff" edge="bottom" resize={resize}/>
             </div>}
-            <PianoTimeline song={song} prepared={timeline} source={player.source} chords={chords} study={study} position={position} start={start}
+            <PianoTimeline visible={notes} bounds={timeline.bounds} hasNotes={hasNotes} source={player.source}
+              chords={chords} study={study} position={position} start={start}
               seconds={seconds} seek={seek} selectNote={selectNote} selected={selected} showChords={showChords}
-              names={settings.names} pedal={settings.pedal} volume={player.volume} setVolume={player.setVolume}
+              names={settings.names} pedal={settings.pedal} toggleMute={toggleMute} volume={player.volume} setVolume={player.setVolume}
               divider={<Divider panel="rail" edge="right" resize={resize}/>}/>
             {study && keyboard}
           </div>
           {showInspector && <Inspector notes={timeline.notes} lastIndex={timeline.lastIndexAt(position)}
             selected={selected} chords={showChords ? chords : undefined} position={position} seek={seek}
-            selectNote={selectNote} resize={resize} close={() => update({ inspector: false })}/>}
+            selectNote={selectNote} divider={<Divider panel="inspector" edge="left" resize={resize}/>}
+            close={() => update({ inspector: false })}/>}
         </div>
       </div>
       <footer className={styles.status}>

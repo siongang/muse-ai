@@ -1,7 +1,7 @@
 import { useState, type ComponentProps } from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { expect, fn } from "storybook/test";
-import { pitchName } from "./harmony";
+import { pitchName } from "@/session/harmony";
 import { PianoKeyboard } from "./piano-views";
 import styles from "./study.module.css";
 

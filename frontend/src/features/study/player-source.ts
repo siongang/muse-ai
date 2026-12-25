@@ -1,7 +1,7 @@
 import { prepareTransportSession, type PreparedSource } from '../audio-engine/adapters/prepared-sources';
 import type { PreparedTransportSession } from '../audio-engine/core';
 import { pianoClipDuration, type PianoBank } from './piano-sound';
-import type { Song } from './song';
+import type { Song } from '@/session/song';
 
 const VELOCITY_GAINS = [.13, .23, .35, .5, .66, .83, 1];
 const BRIGHT_VELOCITY_LAYER = 4;

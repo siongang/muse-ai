@@ -2,7 +2,7 @@ import { ApiClient } from "../../api-client/client";
 import { ApiError } from "../../api-client/types";
 import { DEFAULT_POLL_INTERVAL } from "../../api-client/config";
 import { MAX_STUDY_DURATION, MAX_STUDY_NOTES } from "./midi-song";
-import { applyPedal, type Pedal, type Song } from "./song";
+import { applyPedal, type Pedal, type Song } from "@/session/song";
 
 const INVALID_NOTES = "The transcription returned invalid note data.";
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ApiClient } from "../../api-client/client";
 import { DEFAULT_POLL_INTERVAL } from "../../api-client/config";
 import { ApiError } from "../../api-client/types";
-import type { Song } from "./song";
+import type { Song } from "@/session/song";
 
 export type DuetMeasure = { number: number; start: number; end: number; meter: string };
 type Revision = NonNullable<Song["artifacts"]>;

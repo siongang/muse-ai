@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { analyzeChords } from '../../src/features/study/harmony';
-import { estimateKeys } from '../../src/features/study/key-analysis';
-import type { Song } from '../../src/features/study/song';
+import { analyzeChords } from '../../src/session/harmony';
+import { estimateKeys } from '../../src/session/key-analysis';
+import type { Song } from '../../src/session/song';
 
 const C = [48, 52, 55];
 const F = [41, 45, 48];

@@ -1,4 +1,4 @@
-import { MuseMark } from "../../src/features/study/study-icons";
+import { MuseMark } from "../../src/design-system/icons";
 import styles from "./landing.module.css";
 
 export default function MarketingLayout({ children }: Readonly<{ children: React.ReactNode }>) {

@@ -1,22 +1,3 @@
-.divider {
-  position: absolute; z-index: 6; display: grid; place-items: center;
-  touch-action: none; user-select: none; outline: none;
-}
-.divider::before, .divider::after { content: ""; grid-area: 1/1; }
-.divider::before { background: #141518; }
-.divider::after { background: #91949b; border-radius: 3px; box-shadow: 0 0 0 1px #1a1b1ea6; }
-.divider[aria-orientation=horizontal] { inset-inline: 0; height: 9px; cursor: row-resize; }
-.divider[aria-orientation=horizontal]::before { width: 100%; height: 1px; }
-.divider[aria-orientation=horizontal]::after { width: 32px; height: 3px; }
-.divider[aria-orientation=vertical] { inset-block: 0; width: 9px; cursor: col-resize; }
-.divider[aria-orientation=vertical]::before { width: 1px; height: 100%; }
-.divider[aria-orientation=vertical]::after { height: 28px; width: 3px; }
-.divider[data-edge=top] { top: -5px; }
-.divider[data-edge=bottom] { bottom: -4px; }
-.divider[data-edge=left] { left: -5px; }
-.divider[data-edge=right] { right: -4px; }
-.divider:is(:hover,:focus-visible,:active)::before { background: #92ccff; }
-.divider:is(:hover,:focus-visible,:active)::after { background: #beebff; }
-@media(max-width: 650px) {
-  .divider { display: none; }
+@media (max-width: 650px) {
+  .divider[role="separator"] { display: none; }
 }

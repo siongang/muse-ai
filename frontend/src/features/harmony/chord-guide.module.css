@@ -1,0 +1,48 @@
+.guide {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+  width: 100%;
+  background: var(--muse-guide);
+  padding: 6px min(2%, 18px) 0 0;
+}
+.guide[data-split="true"] { grid-template-columns: clamp(35%, var(--size-harmony, 55%), 70%) minmax(0, 1fr); }
+.harmony { position: relative; container-type: size; }
+.readout { display: grid; grid-template-columns: 44% 56%; height: 100%; align-items: center; }
+.readout span { font-size: clamp(11px, 3cqw, 14px); color: #bfc1c6; }
+.chord { display: grid; gap: var(--muse-space-1); padding-inline: 5cqw 2cqw; }
+.chord strong {
+  font-size: clamp(25px, min(10.5cqw, 44cqh), 59px);
+  font-weight: var(--muse-weight-medium);
+  letter-spacing: -.045em;
+  line-height: 1.13;
+  color: var(--muse-active);
+}
+.chord strong[data-long="true"] { font-size: min(6.1cqw, 42cqh, 58px); }
+.detail { padding: 0 5cqw; border-left: 1px solid #4b4c51; display: grid; gap: min(7cqh, 9px); }
+.detail div, .harmony .detail button {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+  align-items: center;
+}
+.detail b { text-align: right; color: #b9deff; font-weight: var(--muse-weight-medium); font-size: clamp(12px, 3.2cqw, 16px); word-spacing: .18em; }
+.detail button span { display: flex; gap: var(--muse-space-1); align-items: center; }
+.detail strong { font-weight: var(--muse-weight-medium); font-size: clamp(15px, 4cqw, 22px); }
+.detail button:enabled { cursor: pointer; }
+.detail button:enabled:hover strong { color: var(--muse-active); }
+.detail button:focus-visible { outline: 2px solid var(--muse-focus); outline-offset: 2px; }
+@container (max-width: 325px) {
+  .readout { grid-template-columns: 1fr; align-content: center; gap: var(--muse-space-1); }
+  .chord { gap: 0; }
+  .chord strong { font-size: clamp(19px, min(14cqw, 30cqh), 33px); }
+  .chord strong[data-long="true"] { font-size: clamp(14px, 10cqw, 28px); }
+  .detail { border-left: 0; }
+  .detail div { display: none; }
+  .harmony .detail button { justify-content: start; flex-wrap: wrap; }
+}
+@container (max-width: 175px) or (max-height: 105px) {
+  .chord span:last-child, .detail button span svg { display: none; }
+  .detail strong { font-size: var(--muse-size-md); }
+}

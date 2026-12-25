@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { exampleSong } from "./example";
+import { exampleSong } from "@/session/example";
 import { readStudyLibrary, studyLibraryKey, studyLibraryLimit, type StudyReceipt } from "./study-library";
-import { Icon, MuseMark } from "./study-icons";
+import { Icon, MuseMark } from "@/design-system/icons";
 import study from "./study.module.css";
 import styles from "./study-library.module.css";
 

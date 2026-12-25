@@ -1,16 +1,9 @@
 .workspace {
-  --muse-blue: #acd6ff;
-  --muse-focus: #9ddaff;
-  --muse-radius: 5px;
-  --muse-tool-bar: linear-gradient(#56575a,#46474a);
-  --muse-raised: linear-gradient(#57585e,#434448);
-  --muse-bevel: inset 0 1px #ffffff24, 0 1px 2px #0004;
-  --amber: #ffda88;
   --axis: clamp(190px, var(--size-rail, 18vw), min(36vw, 430px));
-  background: #1e1f21;
-  color: #f4f4f4;
+  background: var(--muse-canvas);
+  color: var(--muse-text);
   color-scheme: dark;
-  font: 13px/1.4 -apple-system, BlinkMacSystemFont, var(--font-geist-sans,system-ui), sans-serif;
+  font: var(--muse-size-md)/1.4 var(--muse-font);
   font-variant-numeric: tabular-nums;
   height: max(100svh, 615px);
   display: flex;
@@ -40,7 +33,7 @@
   grid-template-rows: minmax(0,1fr);
   position: relative;
   height: var(--dock-height);
-  background: #26272a;
+  background: var(--muse-guide);
 }
 .dock[data-harmony=false] { --dock-height: clamp(76px, var(--size-dock, 14svh), 38svh); }
 .dock[data-keys=false] { --dock-height: clamp(118px, var(--size-dock, 21svh), 46svh); }
@@ -51,27 +44,25 @@
 .guide { display: flex; flex-direction: column; min-width: 0; }
 .harmony { flex: 1; min-height: 0; }
 .keyboard {
-  flex: none; position: relative; background: #26272a; height: clamp(68px, var(--size-keyboard, 13svh), 28svh);
+  flex: none; position: relative; background: var(--muse-guide); height: clamp(68px, var(--size-keyboard, 13svh), 28svh);
   padding: 10px 14px;
 }
 .guide .keyboard { height: 100%; }
 .harmony + .keyboard { height: clamp(64px, var(--size-keyboard, 41%), calc(100% - 108px)); }
 .staff { position: relative; height: clamp(135px, var(--size-staff, 22svh), 45svh); flex: none; background: #232528; }
 .video { position: relative; background: #0c0c0c; }
-.video video { width: 100%; height: 100%; object-fit: contain; }
-.videoError { position: absolute; inset: 0; display: grid; place-items: center; }
 .status, .feedback { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.status { min-height: 38px; justify-content: space-between; color: #b4b6bc; font-size: 12px; padding: 0 4px; }
-.status kbd { margin-right: 4px; border: 1px solid #525357; border-radius: 4px; padding: 1px 5px; }
+.status { min-height: 38px; justify-content: space-between; color: var(--muse-text-muted); font-size: var(--muse-size-sm); padding: 0 4px; }
+.status kbd { margin-right: var(--muse-space-1); border: 1px solid #525357; border-radius: var(--muse-radius-small); padding: 1px 5px; }
 .feedback { background: #35373a; padding: 6px 12px; border-bottom: 1px solid #141415; }
-.feedback button { padding: 4px; color: var(--muse-blue); }
-.feedback [role=alert] { color: #ffbdad; }
+.feedback button { padding: var(--muse-space-1); color: var(--muse-blue); }
+.feedback [role=alert] { color: var(--muse-alert); }
 .feedback span { margin-right: auto; }
-.import { color-scheme: dark; font: 13px/1.4 var(--font-geist-sans, system-ui), sans-serif; }
+.import { color-scheme: dark; font: var(--muse-size-md)/1.4 var(--font-geist-sans, system-ui), sans-serif; }
 .import button { cursor: pointer; }
 .import dialog {
-  --panel: #2a2b2f; --line: #505259; --text: #f3f5f8; --secondary: #d8dade;
-  --muted: #c0c3cb; --accent: #acd6ff; --accent-ink: #15293b; --recess: #1e1f21;
+  --panel: var(--muse-panel); --line: #505259; --text: #f3f5f8; --secondary: #d8dade;
+  --muted: #c0c3cb; --accent: var(--muse-blue); --accent-ink: #15293b; --recess: var(--muse-canvas);
 }
 @media(max-width: 900px) {
   .workspace { --axis: clamp(145px, var(--size-rail, 156px), 35vw); }
@@ -83,8 +74,8 @@
   .dock[data-split=true] { height: auto; grid-template-columns: 1fr; grid-template-rows: var(--dock-height) auto; }
   .video { aspect-ratio: 16/9; max-height: 260px; width: 100%; }
   .editor > section:last-of-type { min-height: 235px; }
-  .keyboard { padding: 8px; }
-  .status { font-size: 11px; }
+  .keyboard { padding: var(--muse-space-2); }
+  .status { font-size: var(--muse-size-xs); }
   .status kbd { display: none; }
   .status span:has(kbd) { display: none; }
 }

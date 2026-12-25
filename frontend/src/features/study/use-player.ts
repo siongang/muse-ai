@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PhraseRange, Song } from './song';
+import type { PhraseRange, Song } from '@/session/song';
 import { initialPlayerSnapshot, initialStudySnapshot, StudyPlayer, type PianoSound, type StudyAudioSource } from './study-player';
 
 const SOUND_PREFERENCE = 'musicai.study.pianoSound';

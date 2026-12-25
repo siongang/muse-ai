@@ -3,7 +3,7 @@ import { test, type TestContext } from 'node:test';
 import type { AcousticPianoBank } from '../../src/features/audio-engine/adapters/acoustic-piano';
 import { pianoBank } from '../../src/features/study/piano-sound';
 import { prepareStudySource } from '../../src/features/study/player-source';
-import type { Song } from '../../src/features/study/song';
+import type { Song } from '../../src/session/song';
 import { StudyPlayer } from '../../src/features/study/study-player';
 
 const midi: Song = {

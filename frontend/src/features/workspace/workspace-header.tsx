@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { SegmentedControl } from "@/design-system/segmented-control";
-import { Icon, MuseMark } from "../study/study-icons";
+import { Icon, MuseMark } from "@/design-system/icons";
+import { IconButton, ToggleButton } from "@/design-system/primitives";
 import type { PanelSettings, WorkspaceView } from "./layout";
 import styles from "./workspace-header.module.css";
 
@@ -102,14 +103,12 @@ export function WorkspaceHeader({ title, switchView, onImport, ...props }: Optio
       </div>
       <h1 className={styles.title} title={title}>{title}</h1>
       <div className={styles.tools}>
-        {props.hasNotes && <button className={styles.tool} aria-pressed={props.settings.chords}
-          onClick={() => props.update({ chords: !props.settings.chords })}>
+        {props.hasNotes && <ToggleButton className={styles.tool} pressed={props.settings.chords}
+          onPressedChange={chords => props.update({ chords })}>
           <Icon name="music" size={16}/>Chords
-        </button>}
+        </ToggleButton>}
         <ViewOptions {...props}/>
-        {onImport && <button className={styles.import} aria-label="Import song" title="Import song" onClick={onImport}>
-          <Icon name="import" size={18}/>
-        </button>}
+        {onImport && <IconButton className={styles.import} icon="import" label="Import song" onClick={onImport} />}
       </div>
     </header>
   );

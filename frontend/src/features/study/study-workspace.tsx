@@ -2,15 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { prepareNotes } from "./note-index";
+import { prepareNotes } from "@/session/note-index";
 import { useStudySong } from "./use-study-song";
-import { analyzeChords, chordIndexAt, pitchName, type Chord } from "./harmony";
+import { analyzeChords, chordIndexAt, pitchName, type Chord } from "@/session/harmony";
 import { ImportDialog } from "./import-dialog";
-import { estimateKeys } from "./key-analysis";
+import { estimateKeys } from "@/session/key-analysis";
 import { PianoKeyboard, PianoRoll } from "./piano-views";
-import type { Note, Song } from "./song";
-import { timeLabel } from "./study-format";
-import { Icon, MuseMark } from "./study-icons";
+import type { Note, Song } from "@/session/song";
+import { timeLabel } from "@/session/format";
+import { Icon, MuseMark } from "@/design-system/icons";
 import { usePlayer } from "./use-player";
 import styles from "./study.module.css";
 
