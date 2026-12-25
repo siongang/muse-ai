@@ -4,13 +4,15 @@ Applies to frontend, backend, model experiments and infrastructure. Linear track
 
 ## Before starting
 
-Read [the plan](PLAN.md), [architecture](ARCHITECTURE.md), [design](DESIGN.md) and the issue. Backend changes also require [capabilities](CAPABILITIES.md), [known debt](TECH_DEBT.md) and [API guide](API.md). State a two-to-three-sentence plan for changes spanning more than two files. Identify layers and verify their dependency rules. Check the working tree before editing. Current unmerged work has an [audit](CHANGE_REVIEW.md). Never reset or overwrite it to make a ticket easier.
+Read [the plan](PLAN.md), [architecture](ARCHITECTURE.md), [design](DESIGN.md) and the issue. Backend changes also require [capabilities](CAPABILITIES.md), [relevant Tech Debt issues](https://linear.app/music-ai-platform/view/786b00f7-5fb7-4cf6-97c2-f7e86438309c) and [API guide](API.md). State a two-to-three-sentence plan for changes spanning more than two files. Identify layers and verify their dependency rules. Check the working tree before editing. Current unmerged work has an [audit](CHANGE_REVIEW.md). Never reset or overwrite it to make a ticket easier.
 
 ## Ticket readiness
 
 A ticket states the user or reliability problem, one bounded outcome, scope and starting code, target layers, acceptance checks, validation evidence and real blockers. Model experiments specify dataset, comparison, runtime and adoption criteria. Uncertain platform behavior gets a short feasibility ticket before a production promise. Avoid implementation dates and estimates until scope and baseline are understood.
 
 Use Backlog for planned work, Todo for ready work, In Progress for active implementation, In Review for a concrete PR and Done after merge and acceptance evidence. Keep one implementation ticket active per contributor unless independent work benefits from concurrency. This is an initial team convention and can be revised. Link real blockers instead of inventing a total project ordering.
+
+For existing implementation risks, search Linear first. Add the **Tech Debt** label to the existing issue or file one with impact, evidence and a verifiable exit condition. Track progress and resolution there. Keep feature requests in their product projects.
 
 ## Branch and PR
 
@@ -44,4 +46,4 @@ Acceptance checks pass, evidence is attached, appropriate checks pass, migration
 
 Use one authoritative page per concern, linked from docs/README.md. Keep exact schema fields in code and explain the contract in API.md and COMPONENTS.md. Research retains sources and uncertainty, not execution status. Journal entries are historical. Linear owns status, priority and assignees. Update the initial local ticket snapshot only when reconciling planning metadata, not as a parallel task tracker.
 
-Write implementation details for cross-component work in a [technical design document](tdd/README.md). For smaller changes, use the Linear ticket for rationale, scope and verification. Link the TDD to its anchor ticket and the ticket back to the TDD. Use the existing product roadmap for milestones and Linear for execution status.
+Extend the existing owning document first. Use a [technical design document](tdd/README.md) for a new cross-component contract when one is needed. For smaller changes, use the Linear ticket for rationale, scope and verification. Link the TDD to its anchor ticket and the ticket back to the TDD. Use the existing product roadmap for milestones and Linear for execution status.

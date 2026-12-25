@@ -10,7 +10,7 @@ Before making any backend change, you must internalize these documents:
 
 1. `docs/ARCHITECTURE.md` — layer rules, core concepts, what goes where
 2. `docs/CAPABILITIES.md` — what capabilities exist and their current status
-3. `docs/TECH_DEBT.md` — what is broken, what to avoid touching until fixed
+3. [Tech Debt in Linear](https://linear.app/music-ai-platform/view/786b00f7-5fb7-4cf6-97c2-f7e86438309c) — check relevant issues for the area being changed
 4. `docs/DEV_PROCESS.md` — the workflow you must follow
 
 ## Non-Negotiable Layer Rules

@@ -2,7 +2,6 @@
 
 Scope after workspace separation: descriptions of the mixed working tree and piano/optional-provider prototype below are historical evidence from the preserved local recovery checkout. They do not establish those changes on main or in the isolated engine PR. See [current execution order and worktree ownership](PLAN.md#current-execution-order-and-worktree-ownership); source code and Linear remain authoritative for current availability.
 
-> Last updated: 2026-12-06
 > See `docs/dev-journal/` for decision history.
 
 ## System Overview
@@ -52,27 +51,15 @@ flowchart LR
     Artifacts --> Adapter
 ```
 
-The diagram describes the target component boundary. Current studio and piano transports
-still need consolidation. Controls never wait for inference to schedule a local gesture.
+Controls schedule local gestures independently of inference. The diagram describes the target boundary.
 
 ## Current implementation and target components
 
-The existing studio uses track sessions and object-tree snapshots with a Web Audio graph,
-clock and scheduler. The uncommitted piano route reads selected transcription artifacts,
-imports local MIDI and uses a second transport. Those are current paths, not the target
-page composition. The existing stems studio is the functional integration host; its visual language is under component-by-component review in DESIGN.md.
+The stems studio has waveform tracks and mixer sessions. [Song Study](tdd/song-study.md) reads MIDI and versioned recording results. Both build on the local audio engine. The frontend revamp brings them into one [song session](COMPONENTS.md#shared-song-session) shared by Practice and Study.
 
-The target is independently testable playback, tracks, note views, rhythm, video and
-passage inspection sharing one source timeline and transport. API fetching and artifact
-decoding stay in adapters. Existing mixer/session types stay at that edge. Displaying notes
-must not require creating a mixer snapshot. A song initially adapts Project plus a source
-artifact, with independently selected result revisions. Keep source identity separate from
-a selected analysis job. Components mount in a fixture host before final navigation or
-panel arrangement is selected. Practice and Study presets remain optional.
+Adapt Project, source artifact and mixer session types at the application boundary. Displaying notes must work independently of mixer snapshot creation. Keep analysis revisions separate from the original recording. Fetch and decode through adapters. Tracks, notation, chord views and video consume session state and emit commands. Changing a panel never creates another clock.
 
-The first staff view shows pitches at the playhead. Full score engraving, multi-instrument
-transcription and live capture need separate contracts and quality evaluation. Solo piano
-can transcribe directly. Existing separation is available for practicing mixed recordings.
+Solo piano can be transcribed directly. Four-stem separation can support a rhythm-section mix. Isolating the pianist in a band requires separate evidence. See the [build plan](PLAN.md) for feature gates.
 
 Playback, mixing, note scheduling, click and gestures execute on the user's device. Current
 processing executes in server workers. Future local processing can implement the same
@@ -264,4 +251,4 @@ The API, job dispatcher, handlers, and frontend contracts should remain unchange
 
 ## Current decision
 
-The [component-first studio decision](dev-journal/2026-12-06-component-foundations.md) supersedes the earlier separate piano workspace composition. API, provider and artifact boundaries remain. Alembic owns fresh provisioning and upgrades. HTTP and agent tools share the job submission service. Worker claims and publication are [fenced by attempt identity](dev-journal/2026-12-16-job-claims.md).
+The [component-first studio decision](dev-journal/2026-12-06-component-foundations.md) guides incremental integration into the [two song views](DESIGN.md#workspace-direction). API, provider and artifact boundaries remain. Alembic owns fresh provisioning and upgrades. HTTP and agent tools share the job submission service. Worker claims and publication are [fenced by attempt identity](dev-journal/2026-12-16-job-claims.md).

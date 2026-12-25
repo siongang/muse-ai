@@ -7,9 +7,9 @@ Read this entirely before writing any code.
 
 ## What This Project Is
 
-Music Assistant helps musicians understand a song's arrangement. The first iteration covers
-solo piano uploads and a playback view with a MIDI timeline, illuminated keys, and staff notation
-at the playhead. The backend uses providers, jobs, and artifacts for transcription and analysis.
+Muse helps intermediate and advanced pianists learn from performances and practice with them.
+Practice and Study share one song session. Read the [product direction](docs/PRODUCT_VISION.md)
+and [beta roadmap](docs/PLAN.md) for the intended workflow and release boundary.
 
 ---
 
@@ -19,7 +19,7 @@ Always read these before touching backend code:
 
 1. `docs/ARCHITECTURE.md` — system design, layer rules, core concepts
 2. `docs/CAPABILITIES.md` — what capabilities exist, their status, and their contracts
-3. `docs/TECH_DEBT.md` — what is broken; don't introduce more of the same
+3. [Tech Debt in Linear](https://linear.app/music-ai-platform/view/786b00f7-5fb7-4cf6-97c2-f7e86438309c) — check relevant issues for the area being changed
 4. `docs/DEV_PROCESS.md` — the workflow every agent must follow
 
 ---
@@ -81,14 +81,14 @@ LLM agent tools (`backend/app/agent/tools/`) must:
 
 ## Current Priority
 
-Follow the [component build plan](docs/PLAN.md) and the linked Linear issues.
-Build reusable playback, beat/rhythm, MIDI, video, phrase and analysis components inside
-the existing stems studio as a functional integration host. Read [design language](docs/DESIGN.md) before UI changes.
-The user rejected the current visual treatment, including the old palette/specimen pass and
-new piano card shell. Iterate one UI component family at a time under MUS-22 and MUS-48
-through MUS-54; compare concrete variants, refine user feedback and integrate small changes.
-Do not regenerate the whole platform per round. Palette, sizes, composition and Practice/Study
-presets remain open. Preserve shared transport and source identity across tools.
+Follow the [build plan](docs/PLAN.md) and linked Linear issues. Read [design language](docs/DESIGN.md)
+and [shared contracts](docs/COMPONENTS.md) before UI work. Practice opens on a multitrack timeline
+with optional tools above. Study inspects the same passage. Preserve transport, mix, source,
+revisions, selection and loop across views. Keep visible hints independent of audible parts.
+
+Start with waveform and track rows. Under MUS-22 and MUS-48 through MUS-54, compare concrete
+variants for one component family, incorporate feedback and integrate the reviewed change.
+Use Linear for tasks and debt. Update the existing owning document when a durable decision changes.
 
 ---
 

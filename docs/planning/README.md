@@ -1,10 +1,12 @@
 # Linear projects and initial backlog
 
+For the integrated Practice and Study beta, see the [roadmap](../PLAN.md#product-milestones) and [current Linear issues](https://linear.app/music-ai-platform/team/MUS/all). The ticket tables below describe the original planning wave.
+
 Use [current execution order and worktree ownership](../PLAN.md#current-execution-order-and-worktree-ownership) for the engine/design split. MUS-57 owns the isolated timing PR, MUS-58 lifecycle/loading safety, MUS-59 instrument evaluation and MUS-60 device/backend capabilities. The older ticket tables below are the initial snapshot; Linear owns live state.
 
 Created 6 December 2026 in Music-ai-platform (MUS). Linear owns ongoing execution state. This file and backlog.json are the initial planning snapshot. Descriptions include problem, scope, layers, starting paths, acceptance checks and validation. Dependencies are linked in Linear. No estimates, deadlines or assignees were imposed.
 
-## Updated UI design review sequence
+## Initial UI design review sequence
 
 The user rejected the current visual treatment after the first specimen pass. [MUS-22](https://linear.app/music-ai-platform/issue/MUS-22/iterate-the-ui-language-through-component-reviews-and-a-living-design) now coordinates component-by-component reviews in [UI design iteration and component integration](https://linear.app/music-ai-platform/project/ui-design-iteration-and-component-integration-9da0886b9aec). The initial JSON snapshot remains historical; it is not rewritten as a live status tracker.
 
