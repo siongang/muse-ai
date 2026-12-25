@@ -4,6 +4,8 @@ import { useMemo, type ReactNode } from "react";
 import type { Chord } from "@/session/harmony";
 import type { PlaybackSource } from "@/session/player";
 import { timeLabel } from "@/session/format";
+import type { Waveform } from "@/session/waveform";
+import { WaveformClip } from "./waveform-clip";
 import { NoteLane, type NoteLaneProps } from "./note-lane";
 import { Icon } from "@/design-system/icons";
 import { IconButton, LevelSlider } from "@/design-system/primitives";
@@ -12,7 +14,7 @@ import styles from "./piano-timeline.module.css";
 export type PianoTimelineProps = NoteLaneProps & {
   label?: string;
   source: PlaybackSource;
-  hasNotes: boolean;
+  waveform?: Waveform;
   chords: Chord[];
   showChords: boolean;
   seek: (time: number) => void;
@@ -68,7 +70,7 @@ function ChordRibbon({ chords, start, seconds, seek, position }: WindowProps & {
 }
 
 export function PianoTimeline(props: PianoTimelineProps) {
-  const { hasNotes, study, position, seek, start, seconds, chords, showChords } = props;
+  const { waveform, study, position, seek, start, seconds, chords, showChords } = props;
   const showRibbon = showChords && chords.length > 0;
   const end = start + seconds;
   const time = Math.min(end, Math.max(position, start));
@@ -88,7 +90,15 @@ export function PianoTimeline(props: PianoTimelineProps) {
       </div>
       {study ? <div/> : <TrackRail {...props}/>}
       <div className={styles.lane}>
-        {hasNotes ? <NoteLane {...props}/> : <div className={styles.empty}>Recording · No piano notes available</div>}
+        {!waveform ? <NoteLane {...props}/> : waveform.state === "ready" ? (
+          <div className={styles.grid}>
+            <WaveformClip waveform={waveform} start={start} seconds={seconds} label="Recording waveform"/>
+          </div>
+        ) : (
+          <div className={styles.empty} role="status">
+            {waveform.state === "loading" ? "Loading waveform…" : "Waveform unavailable"}
+          </div>
+        )}
         <input className={styles.seek} type="range" aria-label="Seek in timeline" min={start} max={end}
           value={time} step={.001} aria-valuetext={timeLabel(time, true)}
           onChange={event => seek(event.currentTarget.valueAsNumber)}/>

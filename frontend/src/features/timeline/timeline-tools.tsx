@@ -7,7 +7,8 @@ import styles from "./timeline-tools.module.css";
 
 const detailOptions = [{ value: "off", label: "Piano roll" }, { value: "passage", label: "Roll + staff" }];
 
-export function TimelineTools({ hasNotes, study, showStaff, setStaff, pressed, held, zoom, setZoom, passage, duration, seek }: {
+export function TimelineTools({ showWaveform, hasNotes, study, showStaff, setStaff, pressed, held, zoom, setZoom, passage, duration, seek }: {
+  showWaveform: boolean;
   hasNotes: boolean;
   study: boolean;
   showStaff: boolean;
@@ -24,7 +25,7 @@ export function TimelineTools({ hasNotes, study, showStaff, setStaff, pressed, h
   const level = zoomLevels.indexOf(zoom);
   return (
     <div className={styles.tools}>
-      {!hasNotes ? <span className={styles.title}>Recording</span> : study ? (
+      {showWaveform ? <span className={styles.title}><Icon name="volume" size={17}/>Waveform</span> : study ? (
         <SegmentedControl label="Study detail" options={detailOptions} value={showStaff ? "passage" : "off"}
           onChange={value => setStaff(value === "passage")}/>
       ) : <span className={styles.title}><Icon name="roll" size={17}/>Piano roll</span>}

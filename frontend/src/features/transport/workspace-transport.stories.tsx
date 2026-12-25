@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { expect } from "storybook/test";
 import { useLevel } from "@/design-system/primitives";
+import { previewWaveform } from "../timeline/waveform.fixture";
 import { exampleSong } from "@/session/example";
 import type { WorkspacePlayer } from "@/session/player";
 import { WorkspaceTransport } from "./workspace-transport";
@@ -35,7 +36,7 @@ function TransportExample({ media, seconds }: { media: keyof typeof songs; secon
   return (
     <figure>
       <div className="overflow-hidden rounded-t-lg border border-black">
-        <WorkspaceTransport song={song} toggleMute={toggleMute} player={player} start={start} seconds={seconds} />
+        <WorkspaceTransport waveform={source === "recording" ? previewWaveform : undefined} song={song} toggleMute={toggleMute} player={player} start={start} seconds={seconds} />
       </div>
       <figcaption className="mt-3 text-xs text-zinc-300">
         Silent preview · Playback controls change state. Drag the overview to move the playhead.

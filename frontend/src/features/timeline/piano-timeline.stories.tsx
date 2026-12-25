@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { expect, fn, within } from "storybook/test";
 import { useLevel } from "@/design-system/primitives";
+import { previewWaveform } from "./waveform.fixture";
 import { exampleSong } from "@/session/example";
 import { prepareNotes } from "@/session/note-index";
 import { analyzeChords } from "@/session/harmony";
@@ -23,7 +24,7 @@ function Example(args: PianoTimelineProps) {
       display: "flex", flexDirection: "column", height: args.study ? 420 : 312,
       "--axis": args.study ? "38px" : "clamp(112px, 22vw, 226px)",
     } as CSSProperties}>
-      <PianoTimeline {...args} position={position} seek={seek}
+      <PianoTimeline {...args} waveform={args.waveform ?? (args.source === "recording" ? previewWaveform : undefined)} position={position} seek={seek}
         volume={volume} setVolume={setVolume} toggleMute={toggleMute} selected={selected} selectNote={selectNote}/>
     </div>
   );
@@ -37,7 +38,7 @@ const meta = {
     docs: { description: { component: "Inspect the same passage in Practice and Study. This preview is silent." } },
   },
   args: {
-    source: "midi", hasNotes: true, visible: timeline.between(0, 8), bounds: timeline.bounds,
+    source: "midi", visible: timeline.between(0, 8), bounds: timeline.bounds,
     chords, start: 0, seconds: 8, position: 1.5, study: false,
     showChords: true, names: true, pedal: true, volume: .7,
     seek: fn(), setVolume: fn(), toggleMute: fn(), selectNote: fn(),
@@ -75,9 +76,19 @@ export const Study: Story = {
 };
 
 export const RecordingOnly: Story = {
-  args: { source: "recording", hasNotes: false, visible: [], chords: [] },
+  args: { source: "recording", visible: [], chords: [] },
   play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByRole("img", { name: "Recording waveform" })).toBeVisible();
     await expect(canvas.queryByRole("group", { name: "Piano notes" })).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Seek to 00:03.00" }));
+    await expect(canvas.getByRole("slider", { name: "Seek in timeline" })).toHaveValue("3");
+  },
+};
+
+export const Unavailable: Story = {
+  args: { ...RecordingOnly.args, waveform: { state: "unavailable" } },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByRole("status")).toHaveTextContent("Waveform unavailable");
     await userEvent.click(canvas.getByRole("button", { name: "Seek to 00:03.00" }));
     await expect(canvas.getByRole("slider", { name: "Seek in timeline" })).toHaveValue("3");
   },

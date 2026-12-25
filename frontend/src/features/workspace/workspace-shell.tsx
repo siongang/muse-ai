@@ -55,6 +55,8 @@ export function WorkspaceSurface({
   const { start, seconds } = passage;
   const study = view === "study";
   const hasNotes = song.notes.length > 0;
+  const waveform = player.source === "recording" && (!study || !hasNotes)
+    ? player.waveform ?? { state: "loading" as const } : undefined;
   const showKeys = hasNotes && settings.keys;
   const showChords = hasNotes && settings.chords;
   const showPassage = hasNotes && settings.staff === "passage";
@@ -75,7 +77,7 @@ export function WorkspaceSurface({
         hasNotes={hasNotes} settings={settings} update={update} hasVideo={Boolean(video)} attachVideo={attachVideo}
         reset={() => { reset(); resetZoom(); }}/>
       <div className={styles.studio}>
-        <WorkspaceTransport song={song} player={player} toggleMute={toggleMute} start={start} seconds={seconds}/>
+        <WorkspaceTransport waveform={waveform} song={song} player={player} toggleMute={toggleMute} start={start} seconds={seconds}/>
         {feedback}
         <div className={styles.body}>
           <div className={styles.editor}>
@@ -89,14 +91,14 @@ export function WorkspaceSurface({
                 video={showVideo && <PerformanceVideo file={showVideo} position={position} playing={player.playing}/>}
               />
             )}
-            <TimelineTools hasNotes={hasNotes} study={study} showStaff={showPassage} pressed={pressed} held={held}
+            <TimelineTools showWaveform={!!waveform} hasNotes={hasNotes} study={study} showStaff={showPassage} pressed={pressed} held={held}
               setStaff={open => update({ staff: open ? "passage" : "off" })}
               zoom={zoom} setZoom={setZoom} passage={passage} duration={song.duration} seek={seek}/>
             {showPassage && <div className={styles.staff}>
               <PassageStaff notes={notes} position={position} start={start} seconds={seconds} seek={seek} selectNote={selectNote}/>
               <Divider panel="staff" edge="bottom" resize={resize}/>
             </div>}
-            <PianoTimeline label={region && region + " · Timeline"} visible={notes} bounds={timeline.bounds} hasNotes={hasNotes} source={player.source}
+            <PianoTimeline label={region && region + " · Timeline"} visible={notes} bounds={timeline.bounds} waveform={waveform} source={player.source}
               chords={chords} study={study} position={position} start={start}
               seconds={seconds} seek={seek} selectNote={selectNote} selected={selected} showChords={showChords}
               names={settings.names} pedal={settings.pedal} toggleMute={toggleMute} volume={player.volume} setVolume={player.setVolume}
@@ -114,7 +116,7 @@ export function WorkspaceSurface({
           {hasNotes && " · " + song.notes.length.toLocaleString("en-US") + " notes"}
           {song.bpm && " · " + Math.round(song.bpm * 10) / 10 + " BPM"}
         </span>
-        <span>{preview ? "Silent preview" : showVideo ? "Local video · Muted" : <><kbd>Space</kbd> Play / pause</>}</span>
+        <span>{preview ? waveform ? "Silent preview · Sample waveform" : "Silent preview" : showVideo ? "Local video · Muted" : <><kbd>Space</kbd> Play / pause</>}</span>
       </footer>
     </Root>
   );

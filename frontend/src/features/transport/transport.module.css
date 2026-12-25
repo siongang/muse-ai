@@ -88,7 +88,7 @@
   color: #9dcaf3;
   border-bottom: 1px solid #18191b;
 }
-.overview svg { width: 100%; height: 100%; opacity: .82; }
+.overview :is(svg, canvas) { display: block; width: 100%; height: 100%; opacity: .82; }
 .overview span, .overview i, .overview input { position: absolute; inset-block: 0; }
 .overview span { background: var(--muse-window); border: 1px solid var(--muse-active); }
 .overview i { width: 2px; max-width: 100%; background: var(--muse-playhead); transform: translateX(-1px); }

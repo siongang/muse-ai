@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { expect, fireEvent, within } from "storybook/test";
+import { previewWaveform } from "../timeline/waveform.fixture";
 import { exampleSong } from "@/session/example";
 import type { WorkspaceView } from "./layout";
 import type { WorkspacePlayer } from "@/session/player";
@@ -37,6 +38,7 @@ function usePreview(initialView: WorkspaceView, media: keyof typeof songs) {
 
   const player: WorkspacePlayer = {
     position, seek, volume, setVolume, loop, pianoSound, source, setSource,
+    waveform: song.kind === "audio" ? previewWaveform : undefined,
     playing: running, starting: false, soundLoading: false,
     toggleLoop: () => setLoop(!loop),
     pause: () => setPlaying(false),
@@ -123,6 +125,9 @@ export const AudioOnly: Story = {
   args: { media: "recording" },
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.queryByRole("button", { name: "Chords" })).toBeNull();
+    await expect(canvas.getByRole("img", { name: "Full recording waveform" })).toBeVisible();
+    await expect(canvas.getByRole("img", { name: "Recording waveform" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "MIDI" })).toBeNull();
     const overview = canvas.getByRole("slider", { name: "Seek through song" });
     await userEvent.click(canvas.getByRole("button", { name: "Seek to 00:03.00" }));
     await expect(overview).toHaveValue("3");
@@ -134,6 +139,8 @@ export const AudioOnly: Story = {
 export const Transcribed: Story = {
   args: { media: "transcribed" },
   play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByRole("img", { name: "Recording waveform" })).toBeVisible();
+    await expect(canvas.queryByRole("group", { name: "Piano notes" })).toBeNull();
     const level = canvas.getByRole("slider", { name: "Volume" });
     await fireEvent.change(level, { target: { value: "0.43" } });
     await userEvent.click(canvas.getByRole("button", { name: "Mute recording" }));
@@ -142,6 +149,7 @@ export const Transcribed: Story = {
     await expect(canvas.getByRole("slider", { name: "Recording level" })).toHaveValue("0.43");
 
     await userEvent.click(canvas.getByRole("button", { name: "MIDI" }));
+    await expect(canvas.queryByRole("img", { name: /waveform/ })).toBeNull();
     const lane = within(canvas.getByRole("group", { name: "Piano notes" }));
     const note = lane.getAllByRole("button")[1];
     await userEvent.click(note);
@@ -154,5 +162,16 @@ export const Transcribed: Story = {
     await expect(playhead).toHaveValue(position);
     await expect(canvas.getByRole("slider", { name: "Piano level" })).toHaveValue("0.43");
     await expect(note).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(canvas.getByRole("button", { name: "Original" }));
+    await expect(canvas.getByRole("img", { name: "Recording waveform" })).toBeVisible();
+    await expect(playhead).toHaveValue(position);
+    await expect(level).toHaveValue("0.43");
+    await userEvent.click(canvas.getByRole("radio", { name: "Study" }));
+    await expect(canvas.getByRole("group", { name: "Piano notes" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("radio", { name: "Practice" }));
+    await expect(canvas.getByRole("img", { name: "Full recording waveform" })).toBeVisible();
+    await fireEvent.change(level, { target: { value: "0.8" } });
+    await fireEvent.change(playhead, { target: { value: "2.62" } });
   },
 };

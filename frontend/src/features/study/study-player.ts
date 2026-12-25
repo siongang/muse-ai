@@ -5,6 +5,7 @@ import { createAudition, pianoBank, type PianoBank } from './piano-sound';
 import { decodeRecording, prepareStudySource } from './player-source';
 import type { PianoSound, PlaybackSource as StudyAudioSource } from '@/session/player';
 import type { PhraseRange, Song } from '@/session/song';
+import { measureWaveform, type Waveform } from '@/session/waveform';
 
 export type { PianoSound, StudyAudioSource };
 
@@ -19,6 +20,7 @@ export const initialPlayerSnapshot = {
   loop: false,
   phrase: null as PhraseRange | null,
   source: 'midi' as StudyAudioSource,
+  waveform: undefined as Waveform | undefined,
   pianoSound: 'electric' as PianoSound,
   soundLoading: false,
   soundError: null as string | null,
@@ -138,6 +140,34 @@ export class StudyPlayer {
     await this.acousticPreparation;
   }
 
+  private loadRecording(context: BaseAudioContext): Promise<AudioBuffer> {
+    this.recording ??= decodeRecording(this.song, context, this.abort.signal).catch(error => {
+      this.recording = null;
+      throw error;
+    });
+    return this.recording;
+  }
+
+  async prepareWaveform(): Promise<void> {
+    const { signal } = this.abort;
+    const state = this.snapshot.waveform?.state;
+    if (signal.aborted || this.song.kind !== 'audio' || state === 'ready' || state === 'loading') return;
+    if (!this.song.audio && !this.song.audioUrl) {
+      this.update({ waveform: { state: 'unavailable' } });
+      return;
+    }
+    this.update({ waveform: { state: 'loading' } });
+    // A Strict Mode remount can dispose this session before the first request.
+    await Promise.resolve();
+    if (signal.aborted) return;
+    try {
+      const buffer = await this.loadRecording(this.context ?? new OfflineAudioContext(1, 1, 48_000));
+      this.update({ waveform: await measureWaveform(buffer, signal) });
+    } catch {
+      this.update({ waveform: { state: 'unavailable' } });
+    }
+  }
+
   private prepare(sound: PianoSound, context: BaseAudioContext): Promise<PreparedTransportSession> {
     const pending = this.preparations.get(sound);
     if (pending) return pending;
@@ -145,14 +175,10 @@ export class StudyPlayer {
     const preparation = Promise.resolve().then(async () => {
       signal.throwIfAborted();
       const bank = this.bankForSound(sound, this.bank ?? pianoBank(context));
-      const session = await prepareStudySource(this.song, context, bank, signal, () => {
-        this.recording ??= decodeRecording(this.song, context, signal).catch(error => {
-          this.recording = null;
-          throw error;
-        });
-        return this.recording;
-      });
+      const session = await prepareStudySource(this.song, context, bank, signal, () => this.loadRecording(context));
       signal.throwIfAborted();
+      // A failed preview fetch can recover when Play retries the recording.
+      if (this.snapshot.waveform?.state === 'unavailable') void this.prepareWaveform();
       this.ready.set(sound, session);
       return session;
     }).catch(error => {

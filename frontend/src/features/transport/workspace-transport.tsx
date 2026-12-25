@@ -5,11 +5,14 @@ import { IconButton, LevelSlider, ToggleButton } from "@/design-system/primitive
 import type { Song } from "@/session/song";
 import { timeLabel } from "@/session/format";
 import type { WorkspacePlayer } from "@/session/player";
+import { WaveformClip } from "../timeline/waveform-clip";
+import type { Waveform } from "@/session/waveform";
 import styles from "./transport.module.css";
 
 type TransportProps = {
   song: Pick<Song, "notes" | "kind" | "duration">;
   player: WorkspacePlayer;
+  waveform?: Waveform;
   toggleMute: () => void;
   start: number;
   seconds: number;
@@ -34,13 +37,15 @@ function noteOverview({ notes, duration }: TransportProps["song"]) {
   );
 }
 
-function SongOverview({ song, player, start, seconds }: TransportProps) {
-  const notes = useMemo(() => song.notes.length > 0 ? noteOverview(song) : null, [song]);
+function SongOverview({ song, player, start, seconds, waveform }: TransportProps) {
+  const notes = useMemo(() => !waveform && song.notes.length > 0 ? noteOverview(song) : null, [song, waveform]);
   const fraction = (time: number) => Math.max(0, Math.min(time / song.duration, 1));
   const position = fraction(player.position) * 100 + "%";
   return (
     <div className={styles.overview}>
-      {notes ?? <div className={styles.progress} aria-hidden="true"><div style={{ width: position }} /></div>}
+      {waveform?.state === "ready"
+        ? <WaveformClip waveform={waveform} start={0} seconds={song.duration} label="Full recording waveform"/>
+        : notes ?? <div className={styles.progress} aria-hidden="true"><div style={{ width: position }} /></div>}
       {seconds > 0 && (
         <span style={{ left: fraction(start) * 100 + "%", right: (1 - fraction(start + seconds)) * 100 + "%" }} />
       )}

@@ -1,3 +1,5 @@
+import type { Waveform } from "./waveform";
+
 export type PianoSound = "electric" | "acoustic";
 export type PlaybackSource = "recording" | "midi";
 
@@ -10,6 +12,7 @@ export interface WorkspacePlayer {
   loop: boolean;
   volume: number;
   source: PlaybackSource;
+  waveform?: Waveform;
   pianoSound: PianoSound;
   soundLoading: boolean;
   toggle(): void;

@@ -6,7 +6,7 @@ import { initialPlayerSnapshot, initialStudySnapshot, StudyPlayer, type PianoSou
 
 const SOUND_PREFERENCE = 'musicai.study.pianoSound';
 
-export function usePlayer(song: Song) {
+export function usePlayer(song: Song, { waveform = false } = {}) {
   const player = useRef<StudyPlayer | null>(null);
   const volumeRef = useRef(initialPlayerSnapshot.volume);
   const [volume, setPreferredVolume] = useState(initialPlayerSnapshot.volume);
@@ -30,6 +30,10 @@ export function usePlayer(song: Song) {
       session.dispose();
     };
   }, [song, songToken]);
+
+  useEffect(() => {
+    if (waveform) void player.current?.prepareWaveform();
+  }, [song, waveform]);
 
   const toggle = useCallback(() => player.current?.toggle(), []);
   const pause = useCallback(() => player.current?.pause(), []);

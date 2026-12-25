@@ -11,7 +11,7 @@ import styles from "./workspace.module.css";
 
 export function SongWorkspace({ initialView }: { initialView: WorkspaceView }) {
   const { song, openSong, notice, actOnNotice, dismissNotice } = useStudySong();
-  const player = usePlayer(song);
+  const player = usePlayer(song, { waveform: true });
   const { toggle } = player;
   const [view, setView] = useState(initialView);
   const [importing, setImporting] = useState(false);
