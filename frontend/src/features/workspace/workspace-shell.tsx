@@ -98,7 +98,7 @@ export function WorkspaceSurface({
               <PassageStaff notes={notes} position={position} start={start} seconds={seconds} seek={seek} selectNote={selectNote}/>
               <Divider panel="staff" edge="bottom" resize={resize}/>
             </div>}
-            <PianoTimeline bpm={song.bpm} tempoMap={song.tempoMap} followPlayhead={session.followPlayhead} scrollByTime={session.scrollByTime} zoomBy={session.zoomBy} label={region && region + " · Timeline"} visible={notes} bounds={timeline.bounds} waveform={waveform} source={player.source}
+            <PianoTimeline bpm={song.bpm} tempoMap={song.tempoMap} zoomReset={session.zoomReset} followPlayhead={session.followPlayhead} scrollByTime={session.scrollByTime} zoomBy={session.zoomBy} label={region && region + " · Timeline"} visible={notes} bounds={timeline.bounds} waveform={waveform} source={player.source}
               chords={chords} study={study} position={position} start={start}
               seconds={seconds} seek={seek} selectNote={selectNote} selected={selected} showChords={showChords}
               names={settings.names} pedal={settings.pedal} toggleMute={toggleMute} volume={player.volume} setVolume={player.setVolume}

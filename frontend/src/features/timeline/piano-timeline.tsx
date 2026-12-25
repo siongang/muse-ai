@@ -15,6 +15,7 @@ import styles from "./piano-timeline.module.css";
 export type PianoTimelineProps = NoteLaneProps & Pick<Song, "bpm" | "tempoMap"> & {
   label?: string;
   zoomBy?: (delta: number, anchor: number) => void;
+  zoomReset?: number;
   followPlayhead?: () => void;
   scrollByTime?: (delta: number) => void;
   source: PlaybackSource;
@@ -126,12 +127,12 @@ export function PianoTimeline(props: PianoTimelineProps) {
   useLayoutEffect(() => { zoom.current = props.zoomBy; });
   useLayoutEffect(() => {
     const state = gesture.current;
-    // Never apply the tail of a wheel gesture to the other view.
+    // Drop the pending wheel motion on seek, reset, playback changes and view switches.
     return () => {
       cancelAnimationFrame(state.frame);
       state.frame = state.remaining = 0;
     };
-  }, [study]);
+  }, [study, props.zoomReset]);
 
   function animateZoom() {
     const state = gesture.current;
