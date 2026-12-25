@@ -1,5 +1,6 @@
 import { rememberStudySubmission, rememberStudyRetry, updateStudyReceipt } from "./study-library";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { localMidiSong } from "./local-midi";
 import { exampleSong } from "@/session/example";
 import type { Song } from "@/session/song";
 import {
@@ -64,6 +65,14 @@ export function useStudySong() {
     }
     try {
       const url = new URL(window.location.href);
+      const token = url.searchParams.get("localMidi");
+      if (token) {
+        const local = localMidiSong(token);
+        if (!local) throw new Error("This MIDI file was local to the previous tab. Import it again to continue.");
+        setSong(local);
+        setNotice({ message: "Local MIDI · Available in this tab only" });
+        return;
+      }
       revision = parseStudyRevision(url);
       if (!revision && (url.searchParams.has("recording") || url.searchParams.has("original"))) {
         const projectId = url.searchParams.get("recording") ?? "";

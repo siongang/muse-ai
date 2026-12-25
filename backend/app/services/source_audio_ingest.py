@@ -54,6 +54,21 @@ def existing_recording(service: ArtifactService, project_id: UUID, fingerprint: 
         raise SourceAudioIngestError(HTTPStatus.CONFLICT, "This import key already belongs to another recording.")
 
 
+def _track_receipt(service: ArtifactService, project_id: UUID, track_id: UUID, fingerprint: str):
+    track = service.get(track_id)
+    if track is None:
+        return None
+    metadata = track.artifact_metadata or {}
+    extra = metadata.get("extra") or {}
+    if track.project_id != project_id or extra.get("track_fingerprint") != fingerprint:
+        raise SourceAudioIngestError(HTTPStatus.CONFLICT, "This track key already belongs to another upload.")
+    return SourceAudioUploadResponse(
+        project_id=project_id, artifact_id=track.id, filename=extra["filename"],
+        duration=metadata.get("duration_seconds"), sample_rate=metadata.get("sample_rate"),
+        channels=metadata.get("channels"), format=extra.get("original_format"),
+    )
+
+
 def list_recordings(service: ArtifactService, offset: int, limit: int):
     rows = (service.db.query(Project, Artifact)
             .join(Artifact, Project.id == Artifact.project_id)
@@ -76,6 +91,7 @@ def ingest_source_audio(
     storage: LocalStorage,
     conversion_service: AudioConversionService,
     new_project: bool = False,
+    track_key: UUID | None = None,
     title: str | None = None,
     provenance: dict[str, str] | None = None,
 ) -> SourceAudioUploadResponse:
@@ -91,7 +107,10 @@ def ingest_source_audio(
             f"File too large (max {MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB)",
         )
 
-    if new_project:
+    # Give each additional track its own DB identity. Staging paths stay unique
+    # per attempt so a losing concurrent delivery cannot remove the winner's files.
+    track_id = uuid5(project_id, f"track:{track_key}") if track_key else None
+    if new_project or track_id:
         video_id = (provenance or {}).get("youtube_video_id")
         if video_id:
             fingerprint = f"youtube:{video_id}"
@@ -101,7 +120,11 @@ def ingest_source_audio(
                 digest.update(chunk)
             file.seek(0)
             fingerprint = digest.hexdigest()
-            previous = existing_recording(artifact_service, project_id, fingerprint)
+            if track_id:
+                previous = _track_receipt(artifact_service, project_id, track_id, fingerprint)
+                provenance = {"track_fingerprint": fingerprint}
+            else:
+                previous = existing_recording(artifact_service, project_id, fingerprint)
             if previous:
                 return previous
 
@@ -141,6 +164,7 @@ def ingest_source_audio(
                     return previous
                 raise
         artifact = artifact_service.create(
+            artifact_id=track_id,
             artifact_type=ArtifactType.AUDIO_FILE,
             project_id=project_id,
             storage_path=converted_path,
@@ -174,6 +198,13 @@ def ingest_source_audio(
         published = True
         artifact_service.db.commit()
         return receipt
+    except IntegrityError:
+        artifact_service.db.rollback()
+        if track_id:
+            previous = _track_receipt(artifact_service, project_id, track_id, fingerprint)
+            if previous:
+                return previous
+        raise
     except SourceAudioIngestError:
         raise
     except AudioConversionError as exc:

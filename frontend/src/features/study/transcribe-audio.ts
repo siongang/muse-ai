@@ -127,7 +127,7 @@ export async function transcribeAudio(
       if (message) throw new Error(message);
       if (stage === "source" && error.status === 409) throw new Error("The file changed. Choose it again to start a new import.");
       if (stage === "source" && (error.status === 0 || error.status >= 500)) {
-        throw new Error("Couldn’t confirm the save. Check Songs or retry this import.");
+        throw new Error("Couldn’t confirm the save. Retry to check for the saved recording and finish the import.");
       }
       if (stage === "submit" && (error.status === 0 || error.status === 408 || error.status >= 500)) {
         throw new UnconfirmedSubmissionError();

@@ -1,6 +1,18 @@
 import type { ReactNode } from "react";
 
+const library = {
+  waveform: <path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-8v6" />,
+  bell: <path d="M5 10a7 7 0 0 1 14 0q0 5 2 7H3q2-2 2-7m5 10q2 3 4 0" />,
+  search: <path d="M17 17l4 4M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0Z" />,
+  star: <path d="m12 2.5 3 6.3 7 .9-5 5 1.2 7-6.2-3.4-6.2 3.4L7 14.7l-5-5 7-.9Z" />,
+  sort: <path d="M3 6h12M3 11h8m-8 5h5m10-6v10m-4-4 4 4 4-4" />,
+  arrowUpRight: <path d="M5 19 18 6M6 6h12v12" />,
+  down: <path d="m6 9 6 6 6-6" />,
+  starFilled: <path fill="currentColor" d="m12 2.5 3 6.3 7 .9-5 5 1.2 7-6.2-3.4-6.2 3.4L7 14.7l-5-5 7-.9Z" />,
+} satisfies Record<string, ReactNode>;
+
 const artwork = {
+  ...library,
   play: <path fill="currentColor" stroke="none" d="M7 4.5v11l9-5.5z" />,
   pause: <path fill="currentColor" stroke="none" d="M6 5h3v10H6zm5 0h3v10h-3z" />,
   start: <path d="M5.5 5v10m8-9.5L7 10l6.5 4.5z" />,
@@ -23,7 +35,8 @@ const artwork = {
 
 export function Icon({ name, size = 18 }: { name: keyof typeof artwork; size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width={size} height={size} viewBox={name in library ? "0 0 24 24" : "0 0 20 20"}
+      fill="none" stroke="currentColor" strokeWidth={name in library ? 1.75 : 1.45} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {artwork[name]}
     </svg>
   );

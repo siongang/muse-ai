@@ -50,8 +50,15 @@ class ProjectResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class OriginalRecording(BaseModel):
+    artifact_id: UUID
+    filename: str | None
+    duration: float | None
+
+
 class ProjectListItem(BaseModel):
-    """Schema for project list item (minimal fields)."""
+    """One destination per project, including the original for recording-only projects."""
+    original: OriginalRecording | None = None
     id: UUID
     name: str
     thumbnail: Optional[str] = None
