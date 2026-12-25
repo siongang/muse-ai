@@ -72,3 +72,17 @@ export const AwaitingTranscription: Story = {
     await expect(canvas.getByRole("radio", { name: "Waveform" })).toBeChecked();
   },
 };
+
+export const Blend: Story = {
+  args: {
+    appearance: "blend",
+    label: "Starting point",
+    value: "file",
+    options: ["File", "Link", "Sample", "Empty"].map(label => ({ label, value: label.toLowerCase() })),
+  },
+  play: async ({ canvas, userEvent }) => {
+    canvas.getByRole("radio", { name: "File" }).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(canvas.getByRole("radio", { name: "Link" })).toBeChecked();
+  },
+};

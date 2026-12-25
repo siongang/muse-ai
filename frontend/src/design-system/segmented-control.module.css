@@ -50,3 +50,21 @@
   .segment input:checked + span { outline: 1px solid Highlight; text-decoration: underline; }
   .segment input:disabled + span { color: GrayText; }
 }
+
+.group[data-appearance=blend] {
+  width: 100%;
+  padding: var(--muse-space-1);
+  background: var(--muse-home-sidebar);
+  box-shadow: none;
+}
+.group[data-appearance=blend] .segment { flex: 1 1 0; }
+.group[data-appearance=blend] .segment span {
+  padding: var(--muse-space-2) var(--muse-space-1);
+  color: var(--muse-text-muted);
+}
+.group[data-appearance=blend] input:checked + span {
+  background: var(--muse-home-selection);
+  color: var(--muse-blue);
+  box-shadow: none;
+}
+.group[data-appearance=blend] input:disabled + span { opacity: .7; }
