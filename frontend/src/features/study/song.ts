@@ -12,6 +12,8 @@ export type MidiTempoChange = {
   microsecondsPerQuarter: number;
 };
 
+export type PhraseRange = { start: number; end: number };
+
 export type Song = {
   id: string;
   title: string;
@@ -19,6 +21,7 @@ export type Song = {
   duration: number;
   notes: Note[];
   bpm?: number;
+  barStarts?: readonly number[];
   tempoMap?: MidiTempoChange[];
   audio?: ArrayBuffer;
   audioUrl?: string;

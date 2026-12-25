@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Song } from './song';
+import type { PhraseRange, Song } from './song';
 import { initialPlayerSnapshot, initialStudySnapshot, StudyPlayer, type PianoSound, type StudyAudioSource } from './study-player';
 
 const SOUND_PREFERENCE = 'musicai.study.pianoSound';
@@ -52,10 +52,12 @@ export function usePlayer(song: Song) {
     }
   }, []);
   const toggleLoop = useCallback(() => player.current?.toggleLoop(), []);
+  const setPhrase = useCallback((phrase: PhraseRange | null) => player.current?.setPhrase(phrase), []);
+  const auditionPhrase = useCallback(() => player.current?.auditionPhrase(), []);
   const audition = useCallback((pitches: number[]) => player.current?.audition(pitches), []);
 
   return {
     ...(view?.songToken === songToken ? view.snapshot : initialStudySnapshot(song)),
-    toggle, pause, seek, volume, setVolume, setSource, setPianoSound, toggleLoop, audition,
+    toggle, pause, seek, volume, setVolume, setSource, setPianoSound, toggleLoop, setPhrase, auditionPhrase, audition,
   };
 }
