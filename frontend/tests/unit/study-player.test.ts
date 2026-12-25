@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
+import type { AcousticPianoBank } from '../../src/features/audio-engine/adapters/acoustic-piano';
 import { pianoBank } from '../../src/features/study/piano-sound';
 import { prepareStudySource } from '../../src/features/study/player-source';
 import type { Song } from '../../src/features/study/song';
@@ -36,7 +37,10 @@ function buffer(_channels: number, length: number, sampleRate: number): AudioBuf
   return { sampleRate, length, duration: length / sampleRate, getChannelData: () => samples } as unknown as AudioBuffer;
 }
 
-function fixture(t: TestContext, song: Song, state: AudioContextState = 'running') {
+function fixture(
+  t: TestContext, song: Song, state: AudioContextState = 'running',
+  loadAcoustic?: (context: BaseAudioContext, signal: AbortSignal) => Promise<AcousticPianoBank>,
+) {
   let resume!: () => void;
   const suspended = new Promise<void>(done => { resume = done; });
   const interval = t.mock.fn<() => void>();
@@ -81,10 +85,11 @@ function fixture(t: TestContext, song: Song, state: AudioContextState = 'running
         return 1;
       },
     },
+    OfflineAudioContext: function () { return fake; },
     requestAnimationFrame: (callback: () => void) => { frame = callback; return 1; },
     cancelAnimationFrame: () => { frame = undefined; },
   };
-  const player = new StudyPlayer(song, () => fake as unknown as AudioContext);
+  const player = new StudyPlayer(song, () => fake as unknown as AudioContext, loadAcoustic);
   t.after(() => player.dispose());
   for (const [key, value] of Object.entries(globals)) {
     const descriptor = Object.getOwnPropertyDescriptor(globalThis, key);
@@ -223,4 +228,98 @@ test('switches recording and transcribed piano on a single running loop', async 
   player.setSource('recording');
   assert.equal(recordingVoice?.route?.gain.value, 1);
   assert.equal(pianoVoice?.route?.gain.value, 0);
+});
+
+test('restoring acoustic piano while paused leaves the recording untouched until playback', async t => {
+  const acoustic = buffer(1, 96_000, 48_000);
+  const song = { ...recording, audio: undefined, audioUrl: '/api/recording.wav' };
+  const { player, fake, original, plays } = fixture(t, song, 'running', async () => ({ get: () => acoustic }));
+  const fetchAudio = t.mock.method(globalThis, 'fetch', async () => new Response(new ArrayBuffer(44)));
+
+  assert.equal(await player.setPianoSound('acoustic'), true);
+  assert.equal(player.getSnapshot().pianoSound, 'acoustic');
+  assert.equal(player.getSnapshot().soundLoading, false);
+  assert.equal(player.getSnapshot().source, 'recording');
+  assert.equal(fetchAudio.mock.calls.length, 0);
+  assert.equal(fake.decodeAudioData.mock.calls.length, 0);
+
+  player.toggle();
+  await waitForStart(player);
+  assert.equal(fetchAudio.mock.calls.length, 1);
+  assert.equal(fake.decodeAudioData.mock.calls.length, 1);
+  assert.ok(plays.some(play => play.clip === original));
+  assert.ok(plays.some(play => play.clip === acoustic));
+});
+
+test('installs the sound restored while the first playback is still opening', async t => {
+  const acoustic = buffer(1, 96_000, 48_000);
+  const song = { ...recording, audio: undefined, audioUrl: '/api/recording.wav' };
+  const { player, plays } = fixture(t, song, 'running', async () => ({ get: () => acoustic }));
+  let release!: (response: Response) => void;
+  const response = new Promise<Response>(resolve => { release = resolve; });
+  const fetchAudio = t.mock.method(globalThis, 'fetch', () => response);
+
+  player.setSource('midi');
+  player.toggle();
+  await nextTurn();
+  assert.equal(player.getSnapshot().starting, true);
+  assert.equal(fetchAudio.mock.calls.length, 1);
+  assert.equal(await player.setPianoSound('acoustic'), true);
+  release(new Response(new ArrayBuffer(44)));
+  await waitForStart(player);
+  assert.equal(player.getSnapshot().playing, true);
+  assert.equal(fetchAudio.mock.calls.length, 1);
+  assert.ok(plays.some(play => play.clip === acoustic));
+});
+
+test('switches a playing loop to the acoustic bank at its current held-note offset', async t => {
+  const acoustic = buffer(1, 96_000, 48_000);
+  const { player, fake, plays, tick } = fixture(t, midi, 'running', async () => ({ get: () => acoustic }));
+  player.toggleLoop();
+  player.toggle();
+  await nextTurn();
+  fake.currentTime = 1.55;
+  tick();
+  assert.equal(await player.setPianoSound('acoustic'), true);
+  await nextTurn();
+
+  const snapshot = player.getSnapshot();
+  assert.equal(snapshot.playing, true);
+  assert.equal(snapshot.loop, true);
+  assert.equal(snapshot.pianoSound, 'acoustic');
+  assert.equal(snapshot.position, 1.55);
+  assert.ok(plays.some(play => play.clip === acoustic && play.offset === 1.55));
+
+  player.pause();
+  assert.equal(await player.setPianoSound('electric'), true);
+  assert.equal(player.getSnapshot().playing, false);
+  assert.equal(player.getSnapshot().position, 1.55);
+});
+
+test('keeps Original playing when the acoustic bank fails, then retries and reuses Original', async t => {
+  const acoustic = buffer(1, 96_000, 48_000);
+  let requests = 0;
+  const { player, fake, original, plays } = fixture(t, recording, 'running', async () => {
+    if (++requests === 1) throw new Error('interrupted request');
+    return { get: () => acoustic };
+  });
+  player.toggle();
+  await nextTurn();
+  const originalStarts = () => plays.filter(play => play.clip === original).length;
+  const starts = originalStarts();
+  assert.equal(await player.setPianoSound('acoustic'), false);
+  assert.ok(player.getSnapshot().soundError);
+  assert.equal(player.getSnapshot().source, 'recording');
+  assert.equal(player.getSnapshot().pianoSound, 'electric');
+  assert.equal(player.getSnapshot().playing, true);
+
+  assert.equal(await player.setPianoSound('acoustic'), true);
+  assert.equal(player.getSnapshot().soundError, null);
+  assert.equal(originalStarts(), starts);
+  assert.equal(fake.decodeAudioData.mock.calls.length, 1);
+  player.setSource('midi');
+  await nextTurn();
+  assert.equal(player.getSnapshot().playing, true);
+  assert.equal(player.getSnapshot().source, 'midi');
+  assert.ok(plays.some(play => play.clip === acoustic));
 });

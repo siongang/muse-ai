@@ -12,11 +12,12 @@ export async function prepareStudySource(
   context: BaseAudioContext,
   piano: PianoBank,
   signal: AbortSignal,
+  loadRecording = () => decodeRecording(song, context, signal),
 ): Promise<PreparedTransportSession> {
   if (!Number.isFinite(song.duration) || song.duration <= 0) throw new Error('This file has no playable duration.');
   const sources: PreparedSource[] = [];
   if (song.audio || song.audioUrl) {
-    const buffer = await decodeRecording(song, context, signal);
+    const buffer = await loadRecording();
     sources.push({
       ...SOURCE_MIX, id: 'recording', name: song.title, kind: 'recording', gain: 1,
       clips: [{ id: 'original', buffer, start: 0, in: 0, duration: Math.min(song.duration, buffer.duration) }],
@@ -72,7 +73,7 @@ export async function prepareStudySource(
   return prepareTransportSession(sources);
 }
 
-async function decodeRecording(song: Song, context: BaseAudioContext, signal: AbortSignal): Promise<AudioBuffer> {
+export async function decodeRecording(song: Song, context: BaseAudioContext, signal: AbortSignal): Promise<AudioBuffer> {
   if (song.audio) {
     try {
       const original = await context.decodeAudioData(song.audio.slice(0));
