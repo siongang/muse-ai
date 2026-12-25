@@ -289,13 +289,14 @@ function subscribeKeyboardWidth(listener: () => void) {
   return () => media.removeEventListener("change", listener);
 }
 
-export function StudyWorkspace({ initialFullKeyboard, initialVariant }: {
+export function StudyWorkspace({ initialFullKeyboard, initialVariant, initialImport = false }: {
   initialFullKeyboard: boolean | null;
   initialVariant: StudyVariant;
+  initialImport?: boolean;
 }) {
   const [variant, setVariant] = useState(initialVariant);
   const { song, openSong, notice, actOnNotice, dismissNotice } = useStudySong();
-  const [showImport, setShowImport] = useState(false);
+  const [showImport, setShowImport] = useState(initialImport);
   const [keyboardOverride, setFullKeyboard] = useState(initialFullKeyboard);
   const wideViewport = useSyncExternalStore(
     subscribeKeyboardWidth,
@@ -371,6 +372,11 @@ export function StudyWorkspace({ initialFullKeyboard, initialVariant }: {
 
   function closeImport() {
     setShowImport(false);
+    if (initialImport) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("import");
+      window.history.replaceState(window.history.state, "", url);
+    }
     requestAnimationFrame(() => initButton.current?.focus());
   }
 
@@ -394,6 +400,7 @@ export function StudyWorkspace({ initialFullKeyboard, initialVariant }: {
   );
   const actions = (
     <div className={styles.sourceActions}>
+      <Link className={styles.iconButton} href="/study/projects">Songs</Link>
       <div className={styles.viewSwitch} role="group" aria-label="Study view">
         <button className={styles.iconButton} type="button" aria-pressed={variant === "stage"} aria-label="Stage view" title="Stage view" onClick={() => switchView("stage")}><Icon name="stage" size={17} /><span>Stage</span></button>
         <button className={styles.iconButton} type="button" aria-pressed={variant === "roll"} aria-label="Roll view" title="Roll view" onClick={() => switchView("roll")}><Icon name="roll" size={17} /><span>Roll</span></button>

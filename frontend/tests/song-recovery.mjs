@@ -239,6 +239,8 @@ try {
   await playOriginal(5);
   assert.equal(recordingReads, 1, 'Failed revision plays the original audio artifact');
 
+  const recentKey = 'musicai:study:recent-revisions:v1';
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), recentKey), null, 'A shared link is not added to the library');
   const beforeRetry = Number(await seek.inputValue());
   await retry.click();
   await page.getByText('Waiting for transcription…', { exact: true }).waitFor();
@@ -465,6 +467,24 @@ try {
   assert.equal(submissions.length, beforeFailedImport + 2, 'Only an explicit retry submits a new job for the same source');
   assert.deepEqual(submissions.at(-1), submissions.at(-2));
 
+  const openSongs = () => page.getByRole('link', { name: 'Songs', exact: true }).click();
+  const savedRow = jobId => page.locator('a[href*="jobId=' + jobId + '"]');
+  await openSongs();
+  await savedRow(retryId).waitFor();
+  await page.reload();
+  await savedRow(retryId).waitFor();
+  assert.match(await savedRow(failedId).innerText(), /failed/i);
+  assert.match(await savedRow(retryId).innerText(), /ready/i);
+  assert.equal(await savedRow(retryId).count(), 1, 'Repeated updates leave a single receipt for this revision');
+  await savedRow(retryId).click();
+  await assertResult(retryId, 'C4');
+  assert.equal(submissions.length, beforeFailedImport + 2, 'A library link reopens the exact revision without resubmitting');
+  await openSongs();
+  await page.getByRole('link', { name: 'New song' }).click();
+  await dialog.waitFor();
+  await closeImport();
+  assert.equal(new URL(page.url()).searchParams.has('import'), false);
+
   console.log('Passed revision recovery, import cancellation, explicit reopening, upload validation and local MIDI.');
 
   const initialProjectCreations = projectCreations;
@@ -507,15 +527,25 @@ try {
 
   youtubeDownloadError = undefined;
   submittedJobId = newerId;
-  jobStatuses.set(newerId, 'succeeded');
+  jobStatuses.set(newerId, 'queued');
   fixtures.set(artifactPath(sourceId), {
     ...artifact(sourceId, 'audio_file'),
     metadata: { duration_seconds: duration, extra: { filename: 'Evening_Prelude.wav', youtube_title: 'Evening Prelude' } },
   });
   await importLink(`https://www.youtube.com/shorts/${videoId}`);
+  await dialog.getByText('Waiting for transcription…', { exact: true }).waitFor();
+  const videoReceipt = () => page.evaluate(({ key, job }) => {
+    const receipts = JSON.parse(localStorage.getItem(key) || '[]');
+    return receipts.find(entry => new URL(entry.href, location.origin).searchParams.get('jobId') === job);
+  }, { key: recentKey, job: newerId });
+  assert.equal((await videoReceipt()).title, 'Evening Prelude', 'Show the video title during transcription');
+  assert.equal((await videoReceipt()).status, 'processing');
+  jobStatuses.set(newerId, 'succeeded');
   const youtubeHeading = page.getByRole('heading', { name: 'Evening Prelude', level: 1, exact: true });
   await youtubeHeading.waitFor();
   await assertResult(newerId, 'E4');
+  assert.equal((await videoReceipt()).title, 'Evening Prelude');
+  assert.equal((await videoReceipt()).status, 'ready');
   assert.equal(projectCreations, initialProjectCreations + 3, 'Each requested attempt creates one project');
   assert.equal(recordingUploads, initialRecordingUploads, 'YouTube imports never upload a local file');
   assert.deepEqual(youtubeDownloads, Array.from({ length: 3 }, () => ({ video_id: videoId })));
