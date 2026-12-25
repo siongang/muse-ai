@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { useStudySong } from "./use-study-song";
 import { analyzeChords, chordIndexAt, pitchName, type Chord } from "./harmony";
 import { ImportDialog } from "./import-dialog";
@@ -171,15 +171,14 @@ function Harmony({ chords, active, song, position, pitches, variant, onChord, on
   onChord: (chord: Chord) => void;
   onAudition: (pitches: number[]) => void;
 }) {
-  const current = chords[active];
+  const current = pitches.length > 0 ? chords[active] : undefined;
   const progression = useRef<HTMLDivElement>(null);
+  const symbolText = useRef<HTMLParagraphElement>(null);
+  const symbol = current?.symbol;
+  const tones = current?.tones.join(" ");
+  const intervals = current?.intervals.join(" ");
   const next = active >= 0 ? active + 1 : chords.findIndex((chord) => chord.start > position);
   const previous = active >= 0 ? active - 1 : (next < 0 ? chords.length : next) - 1;
-  const nearby = chords[previous] ?? chords[next];
-  const contextLabel = chords[previous] ? "Previous chord" : "Next chord";
-  const pitchSummary = pitches.map(({ pitch }) => pitchName(pitch));
-  const shownPitches = pitchSummary.slice(0, 5);
-  const hiddenPitches = pitchSummary.length - shownPitches.length;
   const context = active >= 0 ? active : Math.max(0, previous, next - 1);
   const first = Math.max(0, Math.min(context - 1, chords.length - 7));
   const cells = chords.slice(first, first + 7);
@@ -191,7 +190,24 @@ function Harmony({ chords, active, song, position, pitches, variant, onChord, on
     if (step.offsetLeft < ribbon.scrollLeft || step.offsetLeft + step.offsetWidth > ribbon.scrollLeft + ribbon.clientWidth) {
       ribbon.scrollLeft = step.offsetLeft;
     }
-  }, [active, variant]);
+  }, [active, current, variant]);
+
+  useLayoutEffect(() => {
+    const text = symbolText.current;
+    const slot = text?.parentElement;
+    if (!text || !slot) return;
+
+    function fit(text: HTMLParagraphElement, slot: HTMLElement) {
+      // Layout width stays intrinsic when the rendered symbol is scaled.
+      const scale = Math.min(1, slot.clientWidth / (text.offsetWidth + 1));
+      text.style.setProperty("--symbol-scale", String(scale));
+    }
+    fit(text, slot);
+    const observer = new ResizeObserver(() => fit(text, slot));
+    observer.observe(text);
+    observer.observe(slot);
+    return () => observer.disconnect();
+  }, [symbol]);
 
   const navigation = chords.length > 0 && (
     <div role="group" aria-label="Navigate chords" className={styles.chordNav}>
@@ -200,69 +216,66 @@ function Harmony({ chords, active, song, position, pitches, variant, onChord, on
     </div>
   );
 
+  const soundingNotes = (
+    <div className={styles.soundingDetail}>
+      <h3 id="study-sounding-notes" className={styles.readoutLabel}>Notes at playhead</h3>
+      <ul aria-label="Notes at playhead" tabIndex={0}>
+        {pitches.length > 0 ? pitches.map(({ pitch, held }) => (
+          <li key={pitch}><span>{chordSpelling(pitch, current)}</span>{held && <small>Pedal</small>}</li>
+        )) : <li>No notes sounding</li>}
+      </ul>
+    </div>
+  );
+
   return (
-    <section className={styles.harmony} data-variant={variant} data-has-current={Boolean(current)} aria-label="Harmony">
-      {current ? (
-        <div className={styles.chordReadout}>
-          <div className={styles.readoutMain}>
-            <h2 className={styles.readoutLabel}>Chord estimate</h2>
-            <p className={styles.chordSymbol} data-long={current.symbol.length - current.root.length > 4} aria-label={current.symbol}>
-              {current.root}<span>{current.symbol.slice(current.root.length)}</span>
-            </p>
-            <div className={styles.chordSub}>
+    <section className={styles.harmony} data-variant={variant} aria-label="Harmony">
+      <div className={styles.chordReadout}>
+        <div className={styles.readoutMain}>
+          <h2 className={styles.readoutLabel}>Chord estimate</h2>
+          <div className={styles.symbolSlot}>
+            {current ? (
+              <p ref={symbolText} className={styles.chordSymbol} data-long={current.symbol.length - current.root.length > 4} aria-label={current.symbol}>
+                {current.root}<span>{current.symbol.slice(current.root.length)}</span>
+              </p>
+            ) : <p className={styles.emptyChord}>{pitches.length > 0 ? "No clear chord" : "Silence"}</p>}
+          </div>
+          <div className={styles.chordSub}>
+            {current && <>
               <span title={current.quality}>{current.quality}</span>
               <button type="button" className={styles.listenButton} onClick={() => onAudition(current.pitches)}><Icon name="volume" size={15} /> Listen</button>
-            </div>
+            </>}
           </div>
-          <dl className={styles.chordTones}>
-            <div><dt>Position</dt><dd>{positionLabel(current)}</dd></div>
-            <div><dt>Root</dt><dd className={styles.rootTone}>{current.root}</dd></div>
-            <div><dt>Notes</dt><dd>{current.tones.join(" ")}</dd></div>
-            <div><dt>Intervals</dt><dd>{current.intervals.join(" ")}</dd></div>
-          </dl>
         </div>
-      ) : (
-        <div className={styles.gapReadout}>
-          <h2 className={styles.readoutLabel}>Notes at playhead</h2>
-          {pitches.length > 0 ? (
-            <p className={styles.soundingPitches} title={pitchSummary.join(", ")} aria-label={pitchSummary.join(", ")}>
-              {shownPitches.map((pitch) => <span key={pitch}>{pitch}</span>)}
-              {hiddenPitches > 0 && <small aria-hidden="true">+{hiddenPitches}</small>}
-            </p>
-          ) : <p className={styles.emptyChord}>No notes sounding</p>}
-          <p className={styles.gapContext}>{nearby ? <>{contextLabel}<strong>{nearby.symbol}</strong></> : "No clear chord"}</p>
-        </div>
-      )}
+        <dl className={styles.chordTones}>
+          <div><dt>Position</dt><dd>{current ? positionLabel(current) : "—"}</dd></div>
+          <div><dt>Root</dt><dd className={current ? styles.rootTone : undefined}>{current?.root ?? "—"}</dd></div>
+          <div><dt>Notes</dt><dd title={tones}>{tones ?? "—"}</dd></div>
+          <div><dt>Intervals</dt><dd title={intervals}>{intervals ?? "—"}</dd></div>
+        </dl>
+      </div>
       {variant === "roll" ? (
-        <>
-          {navigation}
-          {current && pitches.length > 0 && (
-            <div className={styles.soundingDetail}>
-              <h3 className={styles.readoutLabel}>Notes at playhead</h3>
-              <ul>
-                {pitches.map(({ pitch, held }) => (
-                  <li key={pitch}><span>{chordSpelling(pitch, current)}</span>{held && <small>Pedal</small>}</li>
-                ))}
-              </ul>
+        <>{navigation}{soundingNotes}</>
+      ) : (
+        <div className={styles.stageHarmonyDetail}>
+          {cells.length > 0 && (
+            <div className={styles.progression}>
+              <div className={styles.progressionHeader}><h2>Progression</h2>{navigation}</div>
+              <div ref={progression} className={styles.chordSteps}>
+                {cells.map((chord, index) => {
+                  const id = first + index;
+                  const bar = song.bpm ? chord.start * song.bpm / 240 : null;
+                  const time = bar !== null && Math.abs(bar - Math.round(bar)) < .03 ? `Bar ${Math.round(bar) + 1}` : timeLabel(chord.start, true);
+                  return (
+                    <button type="button" key={chord.start} aria-current={current && active === id ? true : undefined} onClick={() => onChord(chord)} aria-label={`Seek to ${chord.symbol} at ${time}`} title={`${chord.symbol} · ${time}`}>
+                      <strong>{chord.symbol}</strong>
+                      <small>{time}</small>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
-        </>
-      ) : cells.length > 0 && (
-        <div className={styles.progression}>
-          <div className={styles.progressionHeader}><h2>Progression</h2>{navigation}</div>
-          <div ref={progression} className={styles.chordSteps}>
-            {cells.map((chord, index) => {
-              const id = first + index;
-              const bar = song.bpm ? chord.start * song.bpm / 240 : null;
-              const time = bar !== null && Math.abs(bar - Math.round(bar)) < .03 ? `Bar ${Math.round(bar) + 1}` : timeLabel(chord.start, true);
-              return (
-                <button type="button" key={chord.start} aria-current={active === id || undefined} onClick={() => onChord(chord)} aria-label={`Seek to ${chord.symbol} at ${time}`} title={`${chord.symbol} · ${time}`}>
-                  <strong>{chord.symbol}</strong>
-                  <small>{time}</small>
-                </button>
-              );
-            })}
-          </div>
+          {soundingNotes}
         </div>
       )}
     </section>
