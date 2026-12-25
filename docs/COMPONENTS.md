@@ -1,6 +1,16 @@
 # Shared component contracts
 
-Target contracts for incremental implementation. They do not claim the repository already implements these interfaces. The current engines are adapters during migration. Use the existing stems studio as a functional integration host. Its current styling is not approved; iterate visual components under [the design process](DESIGN.md).
+These are target contracts for incremental integration. See the [build plan](PLAN.md) for gaps and [design guide](DESIGN.md) for layout decisions.
+
+## Shared song session
+
+One session owns project and source identity, selected result revisions, source time, playback status, speed, mix, selected passage and armed loop. Practice and Study can each retain a viewport, panel sizes, visible hints and focus. On entry, reveal the current passage without seeking. A view change must never restart pending playback, submit a second job or reset the mix.
+
+- Muting, soloing and restoring a backing mix affect audio only. Hiding keys, chords, staff or video affects presentation only. A display change never switches original audio to MIDI.
+- A source can expose available operations while analysis runs. Associate each completion with its source and revision. Keep late results from replacing another song or a correction. Allow independent retry.
+- Read chord lane, chart and live cues from the same intervals. Keep explicit unknown spans. Map score events back to note IDs and source seconds. Quantization for legibility never rewrites performance timing.
+- Save corrections as project-scoped revisions over the original evidence. Preserve prior revisions and support undo. A saved idea refers to a passage and its evidence, with independent tags and annotations.
+- Bind each chat request to the selected passage and evidence revision. Keep suggested voicings separate from recorded notes and restore playback context after audition.
 
 ## Domain identity and time
 
@@ -16,9 +26,7 @@ Commands are load, play, pause, stop, seek(sourceSeconds), setRate, setLoop(rang
 
 One mounted transport coordinates local audio, stems, notes and click. Source switching retains position and uses explicit gain policy. Stop returns to the declared start, pause retains position and seek reconstructs notes held at destination. Pending play has a cancellation generation. Rate changes, loop edits, seek and dispose invalidate stale events. Missing/buffering media is a visible state. Audio context interruptions pause safely and have a defined resume path.
 
-The original engine graph supplies mixing. The piano transport supplies useful note/pedal scheduling. Characterize both before consolidation. A layout or route panel change must not create a new clock. Hosted video has a separately advertised coarse timing mode, driven by its official player. Do not promise raw-audio access from a hosted embed.
-
-The [MUS-57 timing foundation](dev-journal/2026-12-06-audio-clock-foundation.md) supplies fixed-epoch source/context conversion and mix continuity at rate 1. The [MUS-17 implementation](dev-journal/2026-12-06-shared-transport.md) adds a `SharedTransport` snapshot and subscription to the studio engine. The snapshot carries source IDs and mix, position, duration, lifecycle status and errors. The studio reads it from its existing project-owned engine. Prepared recording, stem, MIDI and click sources use the same graph and schedule. The implemented capability reports rate 1 and no armed loop. The linked loop, slowdown, instrument and audition tickets own their production commands and policies.
+Use the existing engine graph for mixing and scheduling. The [timing foundation](dev-journal/2026-12-06-audio-clock-foundation.md) defines source and context time. The [shared transport](dev-journal/2026-12-06-shared-transport.md) supplies snapshots and subscriptions. Check engine capabilities before exposing rate and audition controls. An official hosted player may have coarser timing than aligned local media. Declare that limitation per source.
 
 ## Views and media boundary
 
@@ -53,7 +61,7 @@ The working tree adds schema v1 PerformanceNotes with duration, stable result-lo
 
 ## Persistence
 
-A saved phrase has owner/project, source artifact, source endpoints, name/tags, selected result revisions and optional mix, rate and count-in. Reopen paused. An analysis rerun does not replace a saved exercise. A groove stores cut, selected stems/mix, optional meter/bar count/map revision and seam treatment. A retained audio render has its own artifact row and lineage. Source deletion has an explicit dependent-content policy. Recording a take adds source offset and capture latency metadata. See the API guide for current persistence versus planned services.
+A saved phrase has owner/project, source artifact, source endpoints, name/tags, selected analysis and beat revisions and optional mix, rate, count-in and visible cues. Reopen paused. An analysis rerun does not replace a saved exercise. A groove stores cut, selected stems/mix, optional meter/bar count/map revision and seam treatment. A retained audio render has its own artifact row and lineage. Source deletion has an explicit dependent-content policy. Recording a take adds source offset and capture latency metadata. See the API guide for current persistence versus planned services.
 
 ## Contract verification
 

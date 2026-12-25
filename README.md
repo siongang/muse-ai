@@ -1,6 +1,6 @@
-# Muse AI (need to think of a new name after meta's agent)
+# Muse
 
-Learn music from recordings through aligned stems, playable notes, musical loops, video and saved passages. The original compact stems studio is the frontend foundation. We are building reusable components before choosing the final arrangement.
+Muse helps pianists learn from recordings and bring what they hear into their own playing. Start with [Song Study](http://localhost:3000/study) for MIDI and solo piano, or open the [stems studio](http://localhost:3000/studio) to work with tracks. The [roadmap](docs/PLAN.md) connects these tools in one Practice and Study workflow.
 
 ## Run locally
 

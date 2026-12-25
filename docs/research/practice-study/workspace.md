@@ -1,6 +1,6 @@
 # Workspace exploration (historical proposal)
 
-**Superseded layout proposal.** The current decision is to build independent components in the original stems studio. Practice/Study presets and the sketches below are unapproved options. Follow [the current plan](../../PLAN.md) and [design language](../../DESIGN.md).
+**Superseded layout proposal.** Practice and Study are now the two song views. The sketches below are historical options. Follow [the current plan](../../PLAN.md) and [design language](../../DESIGN.md).
 
 [Research overview and original screenshots](README.md) · [Rhythm](rhythm.md) · [Engine](engine.md)
 

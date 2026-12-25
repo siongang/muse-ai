@@ -1,18 +1,24 @@
-# Build plan
+# Integrated piano beta roadmap
 
-The first release focuses on [one song workflow](https://linear.app/music-ai-platform/issue/MUS-61/open-one-song-and-explore-its-chords-lit-keys-and-midi-notes). Open a MIDI file, a solo piano recording or a direct media link, then hear a passage while inspecting chord estimates, lit piano keys and MIDI notes. [Visual review](research/song-study/README.md) starts with the same passage at two keyboard scales. Sheet music and broader workspace design follow later.
+A pianist plays with a performance, inspects a passage in Study and returns to Practice. See the [product requirements](PRODUCT_VISION.md) for the full workflow. The first beta must demonstrate that round trip on real recordings. Use [Linear](https://linear.app/music-ai-platform/team/MUS/all) for active work, priorities and dependencies.
 
 ## What exists
 
-The Next.js studio has project navigation, track controls, waveforms and a shared Web Audio engine. FastAPI and Celery publish MIDI and versioned note artifacts. The earlier standalone piano prototype remains archived. The [change review](CHANGE_REVIEW.md) describes that historical snapshot.
+| Foundation on main | Gap to close |
+|---|---|
+| [Song Study](tdd/song-study.md) opens MIDI and piano recordings, shows estimated chords, lit keys and a roll, and offers electric and acoustic piano playback. The studio has waveform tracks. | Bring both into one song session. Share selection, mix and loop across tools and preserve existing recording links. |
+| The [audio engine](tdd/audio-engine.md) provides local scheduling, mixing, loops and click support. | Validate track controls, pitch-preserving slowdown, count-in and stable timing together on real passages. |
+| Transkun handles solo piano. The four-stem Demucs provider returns drums, bass, vocals and other. | Evaluate a separate piano output and the remaining band for bleed, missing accompaniment and drift before promising piano removal. |
+| Beat-map contracts and candidate bar estimates exist. | Verify downbeats on expressive performances, allow corrections and fall back to source time in gaps. |
+| Jobs and artifacts retain source and result identities. [Portable deployment](PORTABLE_DEPLOYMENT.md) covers packaging and recovery. | Restore a saved exercise across revisions and validate the entire workflow on the private host. |
 
 ## Current execution order and worktree ownership
 
-Workspace separation established 6 December 2026. This section records worktree ownership and the review stack. Design reviews can proceed alongside engine work. A component's appearance does not need to be accepted before its timing/state contracts can be tested.
+Start with the timeline and shared song session while evaluating beat recovery and piano isolation in parallel. Integrate Practice and Study one working passage at a time. Use fixtures to verify timing and state while visual decisions and model evaluations proceed.
 
 The [audio engine TDD](tdd/audio-engine.md) owns engine architecture, implementation sequence and verification. Linear owns the remaining ticket scope and dependencies. Design reviews follow [DESIGN.md](DESIGN.md).
 
-Local workspace layout (paths are relative to the parent of the original repository):
+Worktree ownership from the original workspace split. Check the current branches with `git worktree list` before starting. Paths are relative to the parent of the original repository unless marked otherwise.
 
 | Checkout | Branch / purpose | Ownership |
 |---|---|---|
@@ -25,41 +31,33 @@ Local workspace layout (paths are relative to the parent of the original reposit
 
 The recovery commit is 82800c35523b99ec45ddc3a9df82e3e66113b40d. All 303 extant files were SHA-256 verified against the original checkout before cleanup. Ignored local data, environments and secrets are not in that commit and remain in the original folder. The file-hash inventory is retained locally under musicai-worktrees/review-state/workspace-snapshot.json. Older temporary archives are supplemental, not the only recovery path.
 
-The initial integration stack has landed on main. The song study candidate uses a separate checkout based on main. Keep the design workbench and recovery checkout intact. Do not merge or push design WIP without an accepted component outcome.
-
-The [Transkun V2 piano provider](../backend/README.md#transkun-for-solo-piano) is available as an optional runtime. The preserved change manifest and recovery checkout still contain the ByteDance experiment and broader benchmark work (MUS-27), incomplete HTTP/agent submission and job fencing (MUS-9/10), partial original-studio artifact migration/proxy work (MUS-11), performance adapter/prototype routes (MUS-28/29), and unrelated comment cleanup. These need separate implementation and acceptance evidence before publication.
-
-Before another engine task, use its dedicated worktree. Before a design task, use the original design checkout. Never switch the shared dirty checkout to create a supposed isolated branch. Shared package/lockfile edits belong to the ticket adding the dependency; generate its lockfile from that ticket's manifest. Reconcile WIP with main by owned files/hunks, not by copying a whole old checkout over current main.
+Keep the original design checkout and recovery snapshot intact. Use the dedicated audio-engine worktree for engine changes. Use an isolated branch based on current main for planning changes. Check actual files and tests on main before reusing archived work. Publish only the reviewed component or capability and its dependencies.
 
 ## Product milestones
 
-| Milestone | Demonstration | Gate |
-|---|---|---|
-| A. Reviewable foundation | One reproducible install and check command, documented split of current work | Green meaningful checks and migration tests |
-| B. Shared playback | Same source, stems and MIDI fixture share seek, pause, loop and disposal | Actual audio timing evidence under load |
-| C. Independent components | Existing studio hosts reviewed track/note components using shared state | No clock restart or lost loop when panels change |
-| D. Musical practice | Correct a beat map, loop two changing-tempo bars and enter after count-in | Validated grid and following click |
-| E. Return to practice | Save phrase/mix, reopen it and reuse a recorded groove | Durable identities, revision behavior and seam checks |
-| F. Watch and understand | Local video and note/chord evidence follow the same passage | Measured local sync and scoped evidence |
-| G. Private staging | Real uploaded recording and saved result survive redeploy/restore | Restricted access, durable media, recoverable jobs |
-| H. Public release | Multiple users upload and practice independently | Ownership, quotas, retention and operations checks |
+These are overlapping workstreams. Start with a short loop, a known mix and a specific note revision. Complete the same trip with real media before beta sign-off.
 
-A manually marked beat map lets rhythm UI advance before a provider is chosen. Local fixtures let views advance before inference is available. Run the beat-tracker and hosted-video feasibility experiments early. Do not make each project wait for every earlier project to finish. Ticket blockers record actual dependencies.
+| Phase | Demonstration and acceptance | Linear starting points |
+|---|---|---|
+| 1. Frontend foundations | Open a song in Practice. Resize a tool above the timeline, switch to Study and return without restarting playback or changing what is audible. Review waveform rows first. | [MUS-22](https://linear.app/music-ai-platform/issue/MUS-22)–25, [MUS-48](https://linear.app/music-ai-platform/issue/MUS-48)–54, [MUS-102](https://linear.app/music-ai-platform/issue/MUS-102) |
+| 2. Rhythm and processing | Play the original during analysis. Correct a changing-tempo passage, snap a loop and enter on count-in. Check a failed analysis and a free-time passage. Benchmark isolation separately. | [MUS-32](https://linear.app/music-ai-platform/issue/MUS-32), MUS-34–37, MUS-84, MUS-107–108 |
+| 3. Practice | Mix stems, slow playback, follow chords and video, and save a loop. Test comping and reharmonization with the available parts. Restore the original mix in one action. | [MUS-19](https://linear.app/music-ai-platform/issue/MUS-19)–20, MUS-38, MUS-42–44, MUS-105–106, MUS-109–114 |
+| 4. Study | Inspect the loop, hear a voicing, correct notes and chord changes, and return to the same backing mix. Test both missing analysis and a newer revision. | [MUS-29](https://linear.app/music-ai-platform/issue/MUS-29), MUS-45–46, MUS-115–116, MUS-118–120 |
+| 5. Integrated private beta | Reopen the saved exercise from Home or Library. Verify isolation between projects, recovery after worker loss, private access, redeploy and matched media/database restore. | MUS-12, MUS-85, [MUS-90](https://linear.app/music-ai-platform/issue/MUS-90), MUS-102–103 |
+| 6. Deeper practice | Save a musical idea and replay it in context. Explore collections, recording and comparison, voice leading, harmonic function, AI demonstrations and score export. | MUS-41, MUS-104, MUS-117, MUS-121–123, [MUS-124](https://linear.app/music-ai-platform/issue/MUS-124)–125 |
+
+## Beta acceptance
+
+**Required.** Verify Home and Library, progressive import, shared Practice and Study, multitrack mixing, supported instrument separation, piano transcription, musical loops, tempo controls, chord timeline and live cues, roll and keyboard, basic corrections, synchronized video for supported media, and saved songs and passages. Include a solo piano recording and a live band or gospel performance. Recheck the passage after reload.
+
+**Targets.** [Scrolling grand staff](https://linear.app/music-ai-platform/issue/MUS-116) and [contextual AI chat](https://linear.app/music-ai-platform/issue/MUS-46) can ship independently when their readability and evidence checks pass. Either can be absent at beta sign-off. Keep the roll and chord inspection available.
+
+**Conditional features.** [Piano isolation](https://linear.app/music-ai-platform/issue/MUS-107) must prove usable accompaniment before offering Replace pianist. Keep manual stem mixing available. Validate hosted video separately from audio retrieval. Track the full sectioned chart in MUS-113 alongside the two required chord displays.
+
+**Independent research.** Evaluate microphone transcription against direct MIDI input in [MUS-126](https://linear.app/music-ai-platform/issue/MUS-126) and physical iPad usability in [MUS-127](https://linear.app/music-ai-platform/issue/MUS-127). Neither blocks the desktop and laptop beta.
 
 ## Delivery rules
 
-Each ticket owns one behavior with source paths, scope, explicit checks and evidence. Plan target layers before implementation. Keep the existing provider-only model import boundary. Model experiments, framework upgrades, unrelated cleanup and product integration should be separately reviewable. Small PRs are judged by coherent behavior and review effort, not an arbitrary line limit.
+Review one component family at a time using [DESIGN.md](DESIGN.md). Keep source identity and transport in the [shared contracts](COMPONENTS.md). Server jobs publish artifacts and only providers import model libraries. Follow [development checks](DEV_PROCESS.md) and verify real-model quality separately from fixture results.
 
-Local playback owns gestures and scheduling. Server jobs produce durable artifacts. No panel fetches or starts a model directly. Performance targets in the research are initial test targets, and are not measurements or an SLA. Choose a supported machine/browser baseline in the playback characterization ticket.
-
-## Open product choices
-
-Panels may be docked above, below or beside the original tracks. Study and Practice may become presets if tests support them. Neither choice blocks transport, beat maps, MIDI views, video, phrase persistence or a following click. Components should render meaningfully in a simple fixture harness before final navigation is selected.
-
-## Later discovery
-
-Full scores need rhythmic quantization, meter and engraving with separate quality checks. Wider part transcription needs separation/transcription evaluation by instrument. Key/section analysis needs its own persisted evidence and uncertainty contract. Live input and recording require latency and permission work. A first practice-take ticket is scoped in the backlog. Automatic symbolic groove transfer, generating accompaniment and desktop packaging remain discovery work after the current component milestones.
-
-## Linear
-
-See [the project and ticket index](planning/README.md). The local JSON retains the initial detailed ticket content and remote identifiers. Subsequent scheduling belongs in Linear. The initial snapshot predates the revised component design tickets MUS-48 through MUS-54. See the design index for the current review sequence; Linear owns readiness. Model/platform spikes are prioritized for early discovery but remain Backlog. Dates and estimates are intentionally unset until baseline work is measured.
+Private deployment requires feature review, host approval and recovery evidence under [MUS-90](https://linear.app/music-ai-platform/issue/MUS-90). Public uploads additionally require ownership, resource bounds and retention under MUS-13–15. The [initial backlog](planning/README.md) records history. Linear owns current execution.

@@ -1,16 +1,25 @@
 # UI design language and iteration
 
-The user rejected the current visual treatment after reviewing the specimens. The old studio, black/zinc/cyan token pass, separate piano card page and earlier whole-workspace mockups are **not approved designs**. Existing studio code remains a functional integration host. Preserve its behavior while reconsidering the appearance of every UI element.
+## Workspace direction
+
+Design for an intermediate or experienced pianist using a desktop at a desk or a laptop on a music stand. Home resumes recent practice. Library opens songs and handles import. Vocabulary eventually collects ideas across songs. Keep one song open while moving between Practice and Study.
+
+**Practice opens first.** Anchor the multitrack timeline below an area for resizable, collapsible tools. With a performance video, try a keyboard and chord cues on the left and synchronized video on the right. With solo piano, give the musical guide the available width. Collapse all tools for playing by ear. Keep the transport within reach in every arrangement.
+
+- Align a section strip, chord changes and a beat/bar ruler with the waveforms. Show source time when the meter is unclear. Make the loop, selection and moving playhead visually distinct.
+- Use the supplied Practice Room reference for broad pastel envelopes on warm neutral lanes, compact mute, solo and gain controls, and a clear separation between transport and rhythm controls. Keep each instrument identifiable when muted. Compare geometry, contrast and density before choosing colors.
+- Offer chord changes aligned to tracks, large live cues, and a sectioned chart for reading ahead. Compare the same passage from piano distance. Avoid shifting neighboring controls when symbols change.
+- Selecting a clip identifies the part and passage. Compare an optional compact note preview with opening that selection in Study. Changing representation must leave the audible mix intact.
+
+**Study gives the passage more space.** Switch between a detailed piano roll and scrolling notation where available. Show the keyboard and a collapsible inspector on demand. The inspector connects chord detail, corrections and contextual questions to the selection. Keep note inspection usable even when chat or notation is unavailable.
 
 ## How we iterate
 
-Work on one component family per feedback round. The 16 December [song study review](research/song-study/README.md) brings the piano keyboard and MIDI roll forward. Compare them on the same passage in the import and playback workflow. Show two or three materially different treatments of a component using identical content and states. Do not regenerate a complete platform for every round or present a recolored version as a new design.
+Start with waveform and track rows, then transport and rhythm controls. Reuse the Stage and Roll MVP's behavior as a regression reference. Review keyboard, chord, notation, video and navigation components in the shared song context, following the [build plan](PLAN.md).
 
-Compare the treatments directly with the supplied references. Collect feedback on the concrete component, refine the preferred details and record the decision here. Change shared tokens when the comparison supports it; then integrate that reviewed component in a small PR. Check a small assembled context between rounds so individually attractive pieces do not become an inconsistent system. Full workspace composition and Practice/Study navigation follow the component work.
+Compare two or three treatments of one family with identical content and states. Refine the preferred details with the user, record the decision below and integrate one reviewed piece at a time. Check small assembled contexts between rounds. Test existing Study links throughout the migration. Validate the complete round trip with pianists under MUS-25.
 
-Design fixtures can precede engine/model features. Clearly identify authored waveforms, simulated transport, sample analysis and unsupported behavior. Technical checks and geometry measurements do not establish that the user accepts the design.
-
-For each review, record: component and revision; reference details borrowed; options shown; user feedback and retained/rejected details; next refinement and linked ticket. Record uncertainty as open rather than inventing approval. Keep earlier captures as history.
+Record the component revision, references, alternatives, feedback, retained or rejected details, next step and ticket. Identify authored peaks, simulated transport and unsupported analysis in fixtures. Check playback behavior separately from visual approval.
 
 ## Reference board
 
@@ -53,7 +62,7 @@ Compare file hierarchy, source reuse and navigation. This image shows Home, not 
 | Waveforms and tracks | Envelope/clip treatments, stereo/mono, silence/transients, track colors, row height, header placement, mute/solo/gain/pan | [MUS-48](https://linear.app/music-ai-platform/issue/MUS-48/iterate-waveform-rendering-track-rows-and-mixer-controls) |
 | Controls and transport | Buttons/icons, fields/units, menus/selects, toggles/sliders, time/bar readouts, play/pause/stop/seek, speed/pitch | [MUS-49](https://linear.app/music-ai-platform/issue/MUS-49/iterate-buttons-fields-menus-and-transport-controls) |
 | Piano keyboard | Key proportions, range, labels/spelling, contrast, key-down versus pedal-held state, audition affordance | [MUS-50](https://linear.app/music-ai-platform/issue/MUS-50/iterate-piano-keyboard-geometry-labels-and-active-note-states) |
-| Note representations | Roll, pitch staff and chord ribbon/detail in separate focused subrounds; active/selected/held notes and uncertainty | [MUS-51](https://linear.app/music-ai-platform/issue/MUS-51/iterate-piano-roll-pitch-staff-and-chord-detail-presentation) |
+| Note representations | Roll, scrolling grand staff, chord lane, chart and live cues in separate reviews; active/selected/held notes and uncertainty | [MUS-51](https://linear.app/music-ai-platform/issue/MUS-51/iterate-piano-roll-pitch-staff-and-chord-detail-presentation) |
 | Timeline and rhythm | Seconds/beats/bars, selection versus loop, handles/numeric entry, snap, count-in, click/groove selection | [MUS-52](https://linear.app/music-ai-platform/issue/MUS-52/iterate-ruler-range-selection-loop-and-metronomegroove-ui) |
 | Library and import | Source/file rows, opening/importing audio/video/MIDI, processing/retry/empty states, title/navigation | [MUS-53](https://linear.app/music-ai-platform/issue/MUS-53/iterate-library-media-import-and-processing-state-ui) |
 | Panels and video | Video controls, inspector typography, popovers, open/close/resize, buffering/unavailable and narrow layouts | [MUS-54](https://linear.app/music-ai-platform/issue/MUS-54/iterate-video-inspector-and-workspace-panel-chrome) |
@@ -64,7 +73,7 @@ Compare file hierarchy, source reuse and navigation. This image shows Home, not 
 
 Use clear control surfaces, meaningful density, readable labels/numbers and aligned musical information. Let colors identify tracks, notes and interaction state consistently. Compare waveform ink on a neutral lane against dark ink on colored clips. Review hierarchy, geometry, typography and interaction together; avoid relying on accent changes, rounded cards or decorative effects to distinguish candidates.
 
-Palette, typography, control geometry, icon treatment, waveform style, header width, row height and panel placement remain open. The measured 200 px headers, 64 px rows and 32 px ruler are historical measurements, not fixed requirements. Keep numerical/time displays aligned and labels legible when testing a denser treatment. Selection, armed loop and playhead must remain distinguishable beyond color alone.
+Palette, typography, control geometry, icon treatment, waveform style, header width, row height and exact panel sizes remain open. The measured 200 px headers, 64 px rows and 32 px ruler are historical measurements, not fixed requirements. Keep numerical/time displays aligned and labels legible when testing a denser treatment. Selection, armed loop and playhead must remain distinguishable beyond color alone.
 
 A component receives state and emits intent. Its location does not own playback. Closing notes/video hides a view; muting and source switching are explicit. Selection, loop, zoom and audible source remain independent. Avoid coupling a design iteration to a backend/model change or a second clock.
 
@@ -85,10 +94,10 @@ Use matching viewport sizes and the same fixture across variants. Show normal an
 
 ## Current decision record
 
-- The current visual treatment is rejected; prior preference for preserving the old palette is superseded.
-- Component-by-component iteration is the chosen process. No replacement palette, typeface or complete workspace composition is accepted yet.
-- The first release focuses on importing a song, seeing chord estimates and exploring individual notes. Review keyboard geometry first, then roll and chord legibility. Keep sheet music and further track design rounds for later.
+- Practice and Study are the two song views. The timeline anchors Practice. The exact typography, colors, clip geometry and panel proportions are open for comparison.
+- The old studio, first token specimens and card-based piano shell remain historical references. The earlier song study review covers the piano MVP.
+
 - On 16 December the user rejected the [first song study pass](research/song-study/README.md#first-review) for its prominent grid, oversized controls and chord cells, awkward gaps in the readout and palette. The user accepted the [second Stage and Roll pass](research/song-study/README.md#second-review) for the piano MVP. Playhead overlap and chord panel jitter remain open under [MUS-51](https://linear.app/music-ai-platform/issue/MUS-51).
 - Earlier design evidence (held local path `design-evidence/README.md`) and `/design-specimens` are historical/unapproved. Their checks remain useful evidence of what was implemented, not visual approval.
 
-First waveform/track review: Colored clips, Warm lanes and Quiet grid are initial conversation comparisons using identical authored stereo peaks and simulated controls. None is accepted yet. MUS-48 records the comparison; refine user feedback before production integration.
+The first waveform review compared Colored clips, Warm lanes and Quiet grid with identical authored stereo peaks and simulated controls. MUS-48 records the comparison. Refine the preferred details with the user before production integration.

@@ -1,13 +1,13 @@
 # Documentation
 
-Music Assistant helps musicians learn recordings by listening, isolating parts, inspecting notes and repeating passages. Build the pieces inside the original stems studio while the final arrangement remains open.
+Muse helps pianists study a passage and play it with the band. Practice and Study share the same song. The roadmap distinguishes the current implementation from the integrated beta.
 
 ## Start here
 
 | Document | Owns |
 |---|---|
-| [Product direction](PRODUCT_VISION.md) | Audience, learning workflow and scope |
-| [Song study](research/song-study/README.md) | OrbKord and Ableton references, keyboard comparisons and listening tasks for the first release |
+| [Product direction](PRODUCT_VISION.md) | Audience, product requirements and learning workflow |
+| [Song study](research/song-study/README.md) | OrbKord and Ableton references, keyboard comparisons and listening tasks for the piano MVP |
 | [Build plan](PLAN.md) | Outcomes, sequence, release gates and Linear projects |
 | [Architecture](ARCHITECTURE.md) | Runtime boundaries and current versus target implementation |
 | [Component contracts](COMPONENTS.md) | Timing, playback, visible panels and persistent identity |
@@ -18,7 +18,7 @@ Music Assistant helps musicians learn recordings by listening, isolating parts, 
 | [Private staging](PRIVATE_STAGING.md) | Loopback gateway, launch, preflight and recovery |
 | [Portable deployment](PORTABLE_DEPLOYMENT.md) | Container release, Compose, storage and operator handoff |
 | [Capabilities](CAPABILITIES.md) | Implemented operations, providers and output semantics |
-| [Known debt](TECH_DEBT.md) | Open reliability gaps linked to execution tickets |
+| [Tech Debt in Linear](https://linear.app/music-ai-platform/view/786b00f7-5fb7-4cf6-97c2-f7e86438309c) | Implementation risks, evidence and resolution criteria |
 | [Current change review](CHANGE_REVIEW.md) | Disposition of the pre-existing working tree and baseline checks; [preserved split](planning/current-change-split.md) |
 
 ## Evidence and history
