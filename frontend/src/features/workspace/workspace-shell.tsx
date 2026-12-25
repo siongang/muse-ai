@@ -30,12 +30,28 @@ type WorkspaceShellProps = {
   preview?: boolean;
 };
 
-export function WorkspaceShell({ song, player, view, switchView, onImport, feedback, video, attachVideo, preview }: WorkspaceShellProps) {
-  const { position, seek } = player;
-  const { settings, update, resize, style, reset } = useWorkspaceLayout(view);
+// The app mounts one surface. A design comparison can render two from the
+// same model without duplicating the player, analysis or panel preferences.
+export function useWorkspaceModel({ song, player, view }: Pick<WorkspaceShellProps, "song" | "player" | "view">) {
+  const session = useSongSession(song, player);
+  const layout = useWorkspaceLayout(view);
   const { toggleMute } = useLevel(player.volume, player.setVolume);
-  const { zoom, setZoom, resetZoom, passage, timeline, chords, notes, pressed, held, selected, selectNote } =
-    useSongSession(song, player);
+  return { session, layout, toggleMute };
+}
+
+export function WorkspaceShell(props: WorkspaceShellProps) {
+  const model = useWorkspaceModel(props);
+  return <WorkspaceSurface {...props} model={model}/>;
+}
+
+export function WorkspaceSurface({
+  song, player, view, switchView, onImport, feedback, video, attachVideo, preview, model, region,
+}: WorkspaceShellProps & { model: ReturnType<typeof useWorkspaceModel>; region?: string }) {
+  const Root = region ? "section" : "main";
+  const { position, seek } = player;
+  const { layout, session, toggleMute } = model;
+  const { settings, update, resize, style, reset } = layout;
+  const { zoom, setZoom, resetZoom, passage, timeline, chords, notes, pressed, held, selected, selectNote } = session;
   const { start, seconds } = passage;
   const study = view === "study";
   const hasNotes = song.notes.length > 0;
@@ -54,7 +70,7 @@ export function WorkspaceShell({ song, player, view, switchView, onImport, feedb
   );
 
   return (
-    <main className={styles.workspace} data-muse-theme="studio" data-view={view} style={style} aria-label="Song workspace">
+    <Root className={styles.workspace} data-muse-theme="studio" data-view={view} style={style} aria-label={region ?? "Song workspace"}>
       <WorkspaceHeader title={song.title} view={view} switchView={switchView} onImport={onImport}
         hasNotes={hasNotes} settings={settings} update={update} hasVideo={Boolean(video)} attachVideo={attachVideo}
         reset={() => { reset(); resetZoom(); }}/>
@@ -66,7 +82,7 @@ export function WorkspaceShell({ song, player, view, switchView, onImport, feedb
             {!study && (
               <PracticeDock keyboard={keyboard} passage={showPassage} resize={resize}
                 harmony={showHarmony && (
-                  <ChordGuide chords={chords} position={position} seek={seek} showChords={showChords}
+                  <ChordGuide label={region && region + " · Practice guide"} chords={chords} position={position} seek={seek} showChords={showChords}
                     showStaff={settings.staff === "chord"}
                     divider={<Divider panel="harmony" edge="right" resize={resize}/>}/>
                 )}
@@ -80,14 +96,14 @@ export function WorkspaceShell({ song, player, view, switchView, onImport, feedb
               <PassageStaff notes={notes} position={position} start={start} seconds={seconds} seek={seek} selectNote={selectNote}/>
               <Divider panel="staff" edge="bottom" resize={resize}/>
             </div>}
-            <PianoTimeline visible={notes} bounds={timeline.bounds} hasNotes={hasNotes} source={player.source}
+            <PianoTimeline label={region && region + " · Timeline"} visible={notes} bounds={timeline.bounds} hasNotes={hasNotes} source={player.source}
               chords={chords} study={study} position={position} start={start}
               seconds={seconds} seek={seek} selectNote={selectNote} selected={selected} showChords={showChords}
               names={settings.names} pedal={settings.pedal} toggleMute={toggleMute} volume={player.volume} setVolume={player.setVolume}
               divider={<Divider panel="rail" edge="right" resize={resize}/>}/>
             {study && keyboard}
           </div>
-          {showInspector && <Inspector notes={timeline.notes} lastIndex={timeline.lastIndexAt(position)}
+          {showInspector && <Inspector label={region && region + " · Inspector"} notes={timeline.notes} lastIndex={timeline.lastIndexAt(position)}
             selected={selected} chords={showChords ? chords : undefined} position={position} seek={seek}
             selectNote={selectNote} divider={<Divider panel="inspector" edge="left" resize={resize}/>}
             close={() => update({ inspector: false })}/>}
@@ -100,6 +116,6 @@ export function WorkspaceShell({ song, player, view, switchView, onImport, feedb
         </span>
         <span>{preview ? "Silent preview" : showVideo ? "Local video · Muted" : <><kbd>Space</kbd> Play / pause</>}</span>
       </footer>
-    </main>
+    </Root>
   );
 }

@@ -10,6 +10,7 @@ import { IconButton, LevelSlider } from "@/design-system/primitives";
 import styles from "./piano-timeline.module.css";
 
 export type PianoTimelineProps = NoteLaneProps & {
+  label?: string;
   source: PlaybackSource;
   hasNotes: boolean;
   chords: Chord[];
@@ -72,7 +73,7 @@ export function PianoTimeline(props: PianoTimelineProps) {
   const end = start + seconds;
   const time = Math.min(end, Math.max(position, start));
   return (
-    <section className={styles.timeline} data-study={study} data-chords={showRibbon} aria-label="Timeline">
+    <section className={styles.timeline} data-study={study} data-chords={showRibbon} aria-label={props.label ?? "Timeline"}>
       {showRibbon && <>
         <div className={styles.heading}>{study ? <Icon name="music" size={15}/> : "Chords"}</div>
         <ChordRibbon {...props}/>

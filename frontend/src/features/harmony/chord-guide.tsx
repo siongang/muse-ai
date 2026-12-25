@@ -6,6 +6,7 @@ import { ChordStaff } from "../notation/staff";
 import styles from "./chord-guide.module.css";
 
 type GuideProps = {
+  label?: string;
   chords: Chord[];
   position: number;
   seek: (time: number) => void;
@@ -14,11 +15,11 @@ type GuideProps = {
   divider?: ReactNode;
 };
 
-export function ChordGuide({ chords, position, seek, showChords, showStaff, divider }: GuideProps) {
+export function ChordGuide({ label = "Practice guide", chords, position, seek, showChords, showStaff, divider }: GuideProps) {
   if (!showChords && !showStaff) return null;
   const { chord, next, status } = chordAt(chords, position);
   return (
-    <section className={styles.guide} data-split={showStaff && showChords} aria-label="Practice guide">
+    <section className={styles.guide} data-split={showStaff && showChords} aria-label={label}>
       {showChords && (
         <div className={styles.harmony}>
           {showStaff && divider}

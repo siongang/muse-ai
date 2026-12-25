@@ -5,12 +5,13 @@ import { exampleSong } from "@/session/example";
 import type { WorkspaceView } from "./layout";
 import type { WorkspacePlayer } from "@/session/player";
 import { WorkspaceShell } from "./workspace-shell";
+import { ComparisonCanvas } from "./practice-comparison";
 
 const example = exampleSong();
 const transcribed = { ...example, kind: "audio" as const };
 const songs = { midi: example, transcribed, recording: { ...transcribed, notes: [] } };
 
-function ShellExample({ initialView, media }: { initialView: WorkspaceView; media: keyof typeof songs }) {
+function usePreview(initialView: WorkspaceView, media: keyof typeof songs) {
   const song = songs[media];
   const [view, switchView] = useState(initialView);
   const [position, seek] = useState(2.62);
@@ -45,7 +46,17 @@ function ShellExample({ initialView, media }: { initialView: WorkspaceView; medi
     },
     setPianoSound: async sound => setSound(sound),
   };
-  return <WorkspaceShell preview song={song} player={player} view={view} switchView={switchView}/>;
+  return { song, player, view, switchView };
+}
+
+function ShellExample({ initialView, media }: { initialView: WorkspaceView; media: keyof typeof songs }) {
+  const props = usePreview(initialView, media);
+  return <WorkspaceShell preview {...props}/>;
+}
+
+function ComparisonExample() {
+  const props = usePreview("practice", "midi");
+  return <ComparisonCanvas {...props}/>;
 }
 
 const meta = {
@@ -75,6 +86,25 @@ export const Practice: Story = {
     await userEvent.click(chords);
     await userEvent.click(loop);
     loop.blur();
+  },
+};
+
+export const PracticeComparison: Story = {
+  name: "Practice comparison",
+  render: () => <ComparisonExample/>,
+  play: async ({ canvas, userEvent }) => {
+    const a = within(canvas.getByRole("region", { name: "Current Studio" }));
+    const b = within(canvas.getByRole("region", { name: "Modern Studio" }));
+    const cursor = a.getByRole("slider", { name: "Seek through song" });
+    const initial = cursor.getAttribute("value");
+    await fireEvent.change(cursor, { target: { value: "4.25" } });
+    await expect(b.getByRole("slider", { name: "Seek through song" })).toHaveValue("4.25");
+    await fireEvent.change(cursor, { target: { value: initial } });
+    const chords = a.getByRole("button", { name: "Chords" });
+    await userEvent.click(chords);
+    await expect(b.getByRole("button", { name: "Chords" })).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(chords);
+    chords.blur();
   },
 };
 

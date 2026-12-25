@@ -7,15 +7,15 @@ import { ChordStaff } from "../notation/staff";
 import type { ReactNode } from "react";
 import styles from "./inspector.module.css";
 
-export function Inspector({ notes, selected, chords, position, seek, selectNote, divider, close, lastIndex }: {
-  lastIndex: number; notes: Note[]; selected?: Note; chords?: Chord[]; position: number;
+export function Inspector({ label = "Inspector", notes, selected, chords, position, seek, selectNote, divider, close, lastIndex }: {
+  label?: string; lastIndex: number; notes: Note[]; selected?: Note; chords?: Chord[]; position: number;
   selectNote: (note: Note) => void; seek: (time: number) => void; divider?: ReactNode; close: () => void;
 }) {
   const { chord, next, status } = chordAt(chords ?? [], position);
   const index = selected ? notes.indexOf(selected) : lastIndex;
   const note = notes[index];
   return (
-    <aside className={styles.inspector} aria-label="Inspector">
+    <aside className={styles.inspector} aria-label={label}>
       {divider}
       <header>Inspector<IconButton icon="close" size={16} label="Hide inspector" onClick={close} /></header>
       <div className={styles.content}>
