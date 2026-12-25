@@ -18,14 +18,14 @@ type Props = {
 type Fields = { start: string; end: string };
 
 function fields({ start, end }: PhraseRange): Fields {
-  return { start: String(Number(start.toFixed(3))), end: String(Number(end.toFixed(3))) };
+  return { start: String(start), end: String(end) };
 }
 
 export function PassageEditor({ ruler, position, duration, initial, visible, loop, follow, playLoop }: Props) {
   const [draft, setDraft] = useState(() => fields(initial));
   const selected = parsePassageSelection(draft.start, draft.end, duration);
   const shown = visiblePassageSelection(visible.start, visible.seconds, duration);
-  const drag = useRef<{ id: number; from: number; previous: Fields } | null>(null);
+  const drag = useRef<{ id: number; from: number; downX: number; previous: Fields } | null>(null);
   const percent = (value: number) => value / duration * 100 + "%";
   const range = ({ start, end }: PhraseRange) => ({ left: percent(start), width: percent(end - start) });
 
@@ -38,6 +38,10 @@ export function PassageEditor({ ruler, position, duration, initial, visible, loo
   function move(event: PointerEvent<HTMLDivElement>) {
     const gesture = drag.current;
     if (gesture?.id !== event.pointerId) return;
+    if (event.clientX === gesture.downX) {
+      setDraft(gesture.previous);
+      return;
+    }
     const to = timeAt(event);
     const next = parsePassageSelection(Math.min(gesture.from, to), Math.max(gesture.from, to), duration);
     setDraft(next ? fields(next) : gesture.previous);
@@ -70,11 +74,12 @@ export function PassageEditor({ ruler, position, duration, initial, visible, loo
             const right = Math.abs(time - selected.end);
             if (Math.min(left, right) <= tolerance) from = left < right ? selected.end : selected.start;
           }
-          drag.current = { id: event.pointerId, from, previous: draft };
+          drag.current = { id: event.pointerId, from, downX: event.clientX, previous: draft };
         }}
         onPointerMove={move} onPointerCancel={cancel} onLostPointerCapture={cancel}
         onPointerUp={event => {
           if (drag.current?.id !== event.pointerId) return;
+          move(event);
           drag.current = null;
         }}>
         {Array.from({ length: 9 }, (_, index) => <span key={index}>{timeLabel(index * duration / 8)}</span>)}

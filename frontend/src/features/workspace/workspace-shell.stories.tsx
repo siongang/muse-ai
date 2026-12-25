@@ -19,7 +19,7 @@ const songs = { midi: example, transcribed, recording: { ...transcribed, notes: 
 function usePreview(initialView: WorkspaceView, media: keyof typeof songs, initialLoop?: PhraseRange) {
   const song = songs[media];
   const [view, switchView] = useState(initialView);
-  const [position, seek] = useState(2.62);
+  const [position, setPosition] = useState(2.62);
   const [volume, setVolume] = useState(0.8);
   const [loop, setLoop] = useState(Boolean(initialLoop));
   const [range, setRange] = useState(initialLoop);
@@ -27,7 +27,11 @@ function usePreview(initialView: WorkspaceView, media: keyof typeof songs, initi
   const [pianoSound, setSound] = useState<WorkspacePlayer["pianoSound"]>("electric");
   const [source, setSource] = useState<WorkspacePlayer["source"]>(song.kind === "audio" ? "recording" : "midi");
 
-  const running = playing && position < song.duration;
+  const running = playing && (loop || position < song.duration);
+  const seek = (time: number) => {
+    const bounds = range ?? { start: 0, end: song.duration };
+    setPosition(running && loop && (time < bounds.start || time >= bounds.end) ? bounds.start : time);
+  };
   // Only animate the playhead. Storybook never opens an audio device.
   useEffect(() => {
     if (!running) return;
@@ -36,10 +40,10 @@ function usePreview(initialView: WorkspaceView, media: keyof typeof songs, initi
       const now = performance.now();
       const delta = (now - previous) / 1000;
       previous = now;
-      seek(time => {
+      setPosition(time => {
         if (!loop) return Math.min(time + delta, song.duration);
         const { start, end } = range ?? { start: 0, end: song.duration };
-        return start + (Math.max(0, time - start) + delta) % (end - start);
+        return start + ((time < start || time >= end ? 0 : time - start) + delta) % (end - start);
       });
     }, 40);
     return () => clearInterval(timer);
@@ -60,7 +64,7 @@ function usePreview(initialView: WorkspaceView, media: keyof typeof songs, initi
   function playLoop(next: PhraseRange) {
     setRange(next);
     setLoop(true);
-    seek(next.start);
+    setPosition(next.start);
     setPlaying(true);
   }
   return { song, player, view, switchView, playLoop, range: loop ? range ?? { start: 0, end: song.duration } : null };
