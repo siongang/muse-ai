@@ -55,7 +55,8 @@ function TrackExample({ waveform, ...args }: TrackArgs) {
 }
 
 const meta = {
-  title: 'Music/Track controls',
+  title: 'Legacy/Track controls',
+  tags: ['legacy'],
   component: TrackHeader,
   parameters: {
     controls: { include: ['name', 'mute', 'solo', 'gain', 'pan', 'waveform'] },

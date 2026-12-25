@@ -33,7 +33,8 @@ function KeyboardExample(args: ComponentProps<typeof PianoKeyboard>) {
 }
 
 const meta = {
-  title: "Music/Piano keyboard",
+  title: "Legacy/Piano keyboard",
+  tags: ["legacy"],
   component: PianoKeyboard,
   parameters: {
     controls: { include: ["full", "variant", "Start with 88 keys", "Layout"] },

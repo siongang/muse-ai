@@ -129,7 +129,7 @@ export function parseStudyRevision(url: URL, expectedOrigin = globalThis.locatio
     throw new Error(invalidLink);
   }
   const legacy = /^\/piano\/([^/]+)\/([^/]+)\/?$/.exec(url.pathname);
-  const study = /^\/study\/?$/.test(url.pathname);
+  const study = /^\/(?:study|workspace)\/?$/.test(url.pathname);
   if (!legacy && !study) {
     if (url.pathname.startsWith("/piano/")) throw new Error(invalidLink);
     return null;

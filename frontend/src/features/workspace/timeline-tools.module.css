@@ -1,0 +1,25 @@
+.tools {
+  flex: none; display: flex; align-items: center; gap: 2vw;
+  height: 38px; padding: 0 12px; background: var(--muse-tool-bar);
+  border-block: 1px solid #202023; box-shadow: inset 0 1px #ffffff24;
+}
+.title { display: flex; gap: 7px; align-items: center; font-weight: 550; white-space: nowrap; }
+.title svg { color: var(--muse-blue); }
+.tools label span { padding: 3px 9px; font-size: 12px; }
+.readout { font-size: 12px; color: #eeeef1; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.readout b { margin-left: 7px; font-weight: 600; font-size: 14px; word-spacing: 4px; color: #cfebff; }
+.zoom { display: flex; flex: none; align-items: center; gap: 4px; margin-left: auto; }
+.zoom button {
+  width: 29px; height: 24px;
+  background: linear-gradient(#747579,#616266);
+  border-radius: var(--muse-radius);
+  box-shadow: var(--muse-bevel);
+}
+.zoom span { text-align: center; min-width: 28px; }
+@container editor (max-width: 700px) { .readout { display: none; } }
+@container editor (max-width: 440px) {
+  .tools { padding-inline: 5px; gap: 3px; }
+  .zoom button { width: 24px; }
+  .zoom { gap: 2px; }
+  .tools label span { font-size: 11px; line-height: 18px; padding: 3px 5px; }
+}

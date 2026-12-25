@@ -16,7 +16,7 @@ Open [the studio](http://localhost:3000/studio). Point `NEXT_PUBLIC_API_BASE_URL
 
 ## Review components in Storybook
 
-Use Node 22.12 or newer in the Node 22 series. After `npm ci`, run `npm run storybook` and open [Muse Storybook](http://127.0.0.1:6006/). The stories run without a backend, audio device or uploaded files. They use system fonts and silent fixtures. The existing track and keyboard stories show the production components. The segmented control previews the proposed workspace switch.
+Use Node 22.12 or newer in the Node 22 series. After `npm ci`, run `npm run storybook` and open [Muse Storybook](http://127.0.0.1:6006/). The stories run without a backend, audio device or uploaded files. They use system fonts and silent fixtures. Start with **Workspace → Shell** for Practice, Study and audio-only layouts. **Workspace** also contains the transport, piano guide and timeline in isolation. **Legacy** keeps the previous keyboard and track controls available for comparison. For live import and playback, run `npm run dev` and open `/workspace` or `/workspace?view=study`.
 
 Use **Controls** to change the starting state, **Interactions** to inspect the steps in a test, and **Accessibility** to review automated findings. Check narrow widths, Tab order and visible focus by hand as well.
 

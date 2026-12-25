@@ -12,7 +12,9 @@ const preview: Preview = {
     a11y: { test: "error" },
   },
   decorators: [
-    (Story) => <div className="muse-preview dark"><Story /></div>,
+    (Story, { parameters }) => (
+      <div className="muse-preview dark" data-shell={parameters.workspaceShell || undefined}><Story /></div>
+    ),
   ],
 };
 

@@ -1,0 +1,131 @@
+.transport {
+  flex: none;
+  min-width: 0;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+
+.toolbar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px;
+  color-scheme: light;
+  color: #353537;
+  background: linear-gradient(#c4c4c6, #a4a4a7);
+  border-bottom: 1px solid #141418;
+  box-shadow: inset 0 1px #e7e7e8;
+}
+
+.toolbar button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 32px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.toolbar button:hover { background: #0001; }
+.toolbar :is(button, input, select):focus-visible { outline: 2px solid #123766; outline-offset: 2px; }
+
+.left, .controls, .sound, .source { display: flex; align-items: center; }
+.left { gap: 16px; }
+.controls { gap: 4px; }
+.controls button[aria-pressed=true] {
+  background: linear-gradient(#7561ad, #64499d);
+  color: white;
+  box-shadow: inset 0 1px 2px #0003, 0 1px #fff6;
+}
+
+.source {
+  border-radius: 6px;
+  background: #55565b;
+  padding: 2px;
+  box-shadow: inset 0 1px 2px #0004, 0 1px #fff5;
+}
+.source button { width: 62px; height: 26px; color: white; font-size: 12px; font-weight: 500; }
+.source button[aria-pressed=true] {
+  background: linear-gradient(#fafafa, #dedee1);
+  color: #222;
+  border-radius: 4px;
+  box-shadow: 0 1px 3px #0004;
+}
+
+.display {
+  display: flex;
+  padding-block: 5px;
+  background: linear-gradient(#23252b, #2d3037);
+  color: #d8e6f4;
+  border-radius: 7px;
+  box-shadow: inset 0 1px 3px #0008, 0 1px #fffa;
+}
+.display div { display: grid; place-items: center; min-width: 76px; padding-inline: 6px; }
+.display div:first-child { min-width: 114px; border-right: 1px solid #ffffff17; }
+.display strong { font-size: 21px; font-weight: 500; line-height: 26px; }
+.display div:first-child strong { font-weight: 400; }
+.display small { color: #b2c3d8; font: 600 10px/15px system-ui, sans-serif; letter-spacing: .075em; text-transform: uppercase; }
+
+.sound { justify-self: end; gap: 4px; }
+.sound select {
+  margin-right: 4px;
+  border-radius: 5px;
+  box-shadow: 0 1px 2px #0005, inset 0 1px #fff7;
+  padding: 5px 8px;
+  color: #222327;
+  font-size: 12px;
+  background: linear-gradient(#fafafa, #dedee1);
+  cursor: pointer;
+}
+.sound button { width: 28px; }
+.sound input { width: clamp(54px, 7cqw, 108px); accent-color: #46474a; cursor: pointer; }
+
+.overview {
+  position: relative;
+  overflow: hidden;
+  height: clamp(24px, 3.65svh, 42px);
+  background: #333538;
+  color: #9dcaf3;
+  border-bottom: 1px solid #18191b;
+}
+.overview svg { width: 100%; height: 100%; opacity: .82; }
+.overview span, .overview i, .overview input { position: absolute; inset-block: 0; }
+.overview span { background: #ffda8833; border: 1px solid #ffda88; }
+.overview i { width: 2px; max-width: 100%; background: white; transform: translateX(-1px); }
+.overview input { appearance: none; inset-inline: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; }
+.overview input::-webkit-slider-thumb { appearance: none; width: 1px; }
+.overview input::-moz-range-thumb { width: 1px; border: 0; }
+.overview:focus-within { outline: 2px solid #bcdfff; outline-offset: -2px; }
+.progress { position: absolute; inset: 45% 0; background: #888b91; }
+.progress div { height: 100%; background: #b6dfff; }
+
+@media (max-height: 710px) {
+  .toolbar { padding-block: 4px; }
+}
+
+@container (max-width: 800px) {
+  .toolbar { padding: 6px 9px; gap: 6px; }
+  .left { gap: 8px; }
+  .controls button { width: 31px; }
+  .source button { width: 48px; font-size: 11px; }
+  .sound select { margin: 0; font-size: 11px; padding-inline: 4px; }
+  .sound input { width: 48px; }
+  .display div { min-width: 56px; }
+  .display div:first-child { min-width: 86px; }
+  .display strong { font-size: 16px; line-height: 21px; }
+}
+
+@container (max-width: 620px) {
+  .toolbar { grid-template-columns: auto 1fr; }
+  .left { display: contents; }
+  .display { grid-area: 1 / 2; justify-self: end; }
+  .sound { grid-column: 1 / -1; justify-self: center; }
+  .toolbar:has(.source) .sound { grid-column: 2; justify-self: end; }
+  .display div:first-child { min-width: 78px; }
+  .display strong { font-size: 14px; }
+}
+
+@container (max-width: 340px) {
+  .toolbar:has(.source) .sound { grid-column: 1 / -1; justify-self: center; }
+  .source { grid-column: 1 / -1; justify-self: center; }
+}

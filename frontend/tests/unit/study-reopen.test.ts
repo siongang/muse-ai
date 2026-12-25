@@ -31,6 +31,10 @@ const resultArtifact = (id: string, type: string) => ({
 
 test("canonical links retain exact artifact IDs and legacy links retain exact job IDs", () => {
   assert.deepEqual(parseStudyRevision(new URL(studyRevisionHref(selected), origin)), selected);
+  const workspace = new URL(studyRevisionHref(selected), origin);
+  workspace.pathname = "/workspace";
+  workspace.searchParams.set("view", "study");
+  assert.deepEqual(parseStudyRevision(workspace), selected);
   const legacy = parseStudyRevision(new URL(`/piano/${projectId}/${jobId}`, origin));
   assert.equal(legacy?.jobId, jobId);
   assert.equal(legacy?.sourceId, undefined);
@@ -38,6 +42,7 @@ test("canonical links retain exact artifact IDs and legacy links retain exact jo
   assert.throws(() => parseStudyRevision(new URL(studyRevisionHref(selected), "https://foreign.example"), origin), /invalid/);
   for (const path of [
     "/study?projectId=bad",
+    "/workspace?projectId=bad",
     `/study?projectId=${projectId}&jobId=${jobId}&jobId=${nextJobId}`,
     `/piano/${projectId}/%2f`,
     `/piano/${projectId}/${jobId}?sourceId=${foreignId}`,
