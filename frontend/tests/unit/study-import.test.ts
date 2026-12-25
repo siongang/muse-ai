@@ -201,17 +201,13 @@ test("audio uploads source bytes and resolves a job's scoped result artifacts", 
   const messages: string[] = [];
   t.mock.method(globalThis, "fetch", async (path: string, options: RequestInit) => {
     paths.push(path);
-    if (path === "/api/projects") {
-      assert.deepEqual(JSON.parse(String(options.body)), { name: "My Piano" });
-      return json({ id: projectId });
-    }
     if (path.endsWith("/source-audio")) {
       assert.ok(options.body instanceof FormData);
       const uploadedFile = options.body.get("file");
       assert.ok(uploadedFile instanceof File);
       assert.equal(uploadedFile.name, "My Piano.wav");
       assert.deepEqual(await uploadedFile.arrayBuffer(), audio);
-      return json({ artifact_id: sourceId });
+      return json({ project_id: projectId, artifact_id: sourceId });
     }
     if (path.endsWith("/jobs")) {
       assert.deepEqual(JSON.parse(String(options.body)), {
@@ -239,7 +235,7 @@ test("audio uploads source bytes and resolves a job's scoped result artifacts", 
   assert.equal(result.midiUrl, `/api/projects/${projectId}/artifacts/${midiId}/download`);
   assert.equal(result.artifacts?.jobId, jobId);
   assert.equal(result.bpm, undefined);
-  assert.equal(paths.length, 8);
+  assert.equal(paths.length, 7);
   assert.deepEqual(messages, ["Uploading recording…", "Loading piano notes…"]);
 });
 
@@ -251,8 +247,7 @@ test("YouTube submits only the video ID for the source and opens one scoped Tran
   const messages: string[] = [];
   t.mock.method(globalThis, "fetch", async (path: string, options: RequestInit) => {
     if (options.method === "POST") submitted.push({ path, body: JSON.parse(String(options.body)) });
-    if (path === "/api/projects") return json({ id: projectId });
-    if (path === `${artifactsPath}/youtube-audio`) {
+    if (path === "/api/recordings/youtube-audio") {
       return json({ artifact_id: sourceId, project_id: projectId, filename: "Evening_Prelude.wav", duration: 2 });
     }
     if (path === `${projectPath}/jobs`) {
@@ -274,8 +269,7 @@ test("YouTube submits only the video ID for the source and opens one scoped Tran
   });
   const result = await importSong(videoUrl, freshSignal(), message => messages.push(message), { onRevision });
   assert.deepEqual(submitted, [
-    { path: "/api/projects", body: { name: `YouTube · ${videoId}` } },
-    { path: `${artifactsPath}/youtube-audio`, body: { video_id: videoId } },
+    { path: "/api/recordings/youtube-audio", body: { video_id: videoId } },
     { path: `${projectPath}/jobs`, body: {
       capability: "midi_transcription", input: { input_artifact_id: sourceId }, params: { provider_key: "transkun_v2" },
     } },
@@ -300,8 +294,7 @@ test("YouTube download failures give bounded guidance and never start or retry a
   ] as const;
   for (const [status, expected] of cases) {
     const fetch = t.mock.method(globalThis, "fetch", async (path: string) => {
-      if (path === "/api/projects") return json({ id: projectId });
-      assert.equal(path, `/api/projects/${projectId}/artifacts/youtube-audio`);
+      assert.equal(path, "/api/recordings/youtube-audio");
       return Response.json({ detail: "Downloader failed in /private/tmp" }, { status });
     });
     await assert.rejects(importSong(videoUrl, freshSignal(), noProgress), (failure: Error) => {
@@ -309,7 +302,7 @@ test("YouTube download failures give bounded guidance and never start or retry a
       assert.doesNotMatch(failure.message, /private/);
       return true;
     });
-    assert.equal(fetch.mock.callCount(), 2);
+    assert.equal(fetch.mock.callCount(), 1);
     fetch.mock.restore();
   }
 });
@@ -317,13 +310,12 @@ test("YouTube download failures give bounded guidance and never start or retry a
 test("stopping a YouTube download fences a late source receipt", async t => {
   const controller = new AbortController();
   const fetch = t.mock.method(globalThis, "fetch", async (path: string) => {
-    if (path === "/api/projects") return json({ id: projectId });
-    assert.equal(path, `/api/projects/${projectId}/artifacts/youtube-audio`);
+    assert.equal(path, "/api/recordings/youtube-audio");
     controller.abort();
     return json({ artifact_id: sourceId, project_id: projectId, filename: "Recording.wav", duration: 2 });
   });
   await assert.rejects(importSong(videoUrl, controller.signal, noProgress), { name: "AbortError" });
-  assert.equal(fetch.mock.callCount(), 2);
+  assert.equal(fetch.mock.callCount(), 1);
 });
 
 test("WebM with an MP3 filename reaches audio-only validation with the original bytes", async t => {
@@ -331,8 +323,7 @@ test("WebM with an MP3 filename reaches audio-only validation with the original 
   const controller = new AbortController();
   const onRevision = t.mock.fn();
   const fetch = t.mock.method(globalThis, "fetch", async (path: string, options: RequestInit) => {
-    if (path === "/api/projects") return json({ id: projectId });
-    assert.equal(path, `/api/projects/${projectId}/artifacts/source-audio`);
+    assert.equal(path, "/api/recordings/source-audio");
     assert.ok(options.body instanceof FormData);
     const uploaded = options.body.get("file");
     assert.ok(uploaded instanceof File);
@@ -344,15 +335,14 @@ test("WebM with an MP3 filename reaches audio-only validation with the original 
   });
   const file = new File([bytes], "Take.1.mp3", { type: "audio/mpeg" });
   await assert.rejects(importSong(file, controller.signal, noProgress, { onRevision }), { name: "AbortError" });
-  assert.equal(fetch.mock.callCount(), 2);
+  assert.equal(fetch.mock.callCount(), 1);
   assert.equal(onRevision.mock.callCount(), 0);
 });
 
 test("cancelling a submitted import preserves revision IDs and never submits on reopen", async t => {
   let completed = false;
   const fetch = t.mock.method(globalThis, "fetch", async (path: string, options: RequestInit) => {
-    if (path.endsWith("/projects")) return json({ id: projectId });
-    if (path.endsWith("/source-audio")) return json({ artifact_id: sourceId });
+    if (path.endsWith("/source-audio")) return json({ project_id: projectId, artifact_id: sourceId });
     if (path.endsWith(`/${sourceId}`)) return json(originalArtifact);
     if (path.endsWith("/jobs")) assert.equal(options.method, "POST");
     else assert.equal(options.method, "GET");
@@ -369,7 +359,7 @@ test("cancelling a submitted import preserves revision IDs and never submits on 
   await assert.rejects(importSong(file, controller.signal, status => {
     if (status === "Waiting for transcription…") controller.abort();
   }, { onRevision }), { name: "AbortError" });
-  assert.equal(fetch.mock.callCount(), 5);
+  assert.equal(fetch.mock.callCount(), 4);
   assert.equal(onRevision.mock.callCount(), 1);
   const [revision] = onRevision.mock.calls[0].arguments;
   assert.deepEqual(revision, { projectId, sourceId, jobId });
@@ -383,8 +373,7 @@ test("stopping the wait during submission still reads the job receipt and never 
   const controller = new AbortController();
   const onRevision = t.mock.fn();
   const fetch = t.mock.method(globalThis, "fetch", async (path: string, options: RequestInit) => {
-    if (path.endsWith("/projects")) return json({ id: projectId });
-    if (path.endsWith("/source-audio")) return json({ artifact_id: sourceId });
+    if (path.endsWith("/source-audio")) return json({ project_id: projectId, artifact_id: sourceId });
     assert.ok(path.endsWith("/jobs"));
     controller.abort();
     assert.equal(options.signal?.aborted, false);
@@ -392,7 +381,7 @@ test("stopping the wait during submission still reads the job receipt and never 
   });
   const file = new File(["RIFFxxxxWAVE"], "Song.wav");
   await assert.rejects(importSong(file, controller.signal, noProgress, { onRevision }), { name: "AbortError" });
-  assert.equal(fetch.mock.callCount(), 3);
+  assert.equal(fetch.mock.callCount(), 2);
   assert.deepEqual(onRevision.mock.calls[0].arguments, [{ projectId, sourceId, jobId }]);
 });
 
@@ -402,8 +391,7 @@ test("reconciles a missing receipt even after the listener stops waiting", async
   const methods: string[] = [];
   t.mock.method(globalThis, "fetch", async (path: string, options: RequestInit) => {
     methods.push(options.method ?? "GET");
-    if (path.endsWith("/projects")) return json({ id: projectId });
-    if (path.endsWith("/source-audio")) return json({ artifact_id: sourceId });
+    if (path.endsWith("/source-audio")) return json({ project_id: projectId, artifact_id: sourceId });
     assert.equal(new URL(path, "http://localhost").pathname, `/api/projects/${projectId}/jobs`);
     if (options.method === "GET") return json([{ ...transcription, provider_key: "transkun_v2", status: "running" }]);
     controller.abort();
@@ -412,7 +400,7 @@ test("reconciles a missing receipt even after the listener stops waiting", async
   await assert.rejects(importSong(new File(["RIFFxxxxWAVE"], "Song.wav"), controller.signal, noProgress, {
     onRevision,
   }), { name: "AbortError" });
-  assert.deepEqual(methods, ["POST", "POST", "POST", "GET"]);
+  assert.deepEqual(methods, ["POST", "POST", "GET"]);
   assert.deepEqual(onRevision.mock.calls[0].arguments, [{ projectId, sourceId, jobId }]);
 });
 
@@ -420,8 +408,7 @@ test("losing a receipt after stopping still reports the unconfirmed submission",
   const controller = new AbortController();
   const onRevision = t.mock.fn();
   const fetch = t.mock.method(globalThis, "fetch", async (path: string, options?: RequestInit) => {
-    if (path.endsWith("/projects")) return json({ id: projectId });
-    if (path.endsWith("/source-audio")) return json({ artifact_id: sourceId });
+    if (path.endsWith("/source-audio")) return json({ project_id: projectId, artifact_id: sourceId });
     assert.ok(new URL(path, "http://localhost").pathname.endsWith("/jobs"));
     if (options?.method === "GET") return json([]);
     controller.abort();
@@ -430,7 +417,7 @@ test("losing a receipt after stopping still reports the unconfirmed submission",
   await assert.rejects(importSong(new File(["RIFFxxxxWAVE"], "Song.wav"), controller.signal, noProgress, {
     onRevision,
   }), UnconfirmedSubmissionError);
-  assert.equal(fetch.mock.calls.filter(call => call.arguments[1]?.method === "POST").length, 3);
+  assert.equal(fetch.mock.calls.filter(call => call.arguments[1]?.method === "POST").length, 2);
   assert.equal(onRevision.mock.callCount(), 0);
 });
 
@@ -446,7 +433,6 @@ test("audio upload errors give safe next steps for unsupported and oversized rec
   ] as const;
   for (const [status, detail, expected] of cases) {
     const fetch = t.mock.method(globalThis, "fetch", async (path: string) => {
-      if (path.endsWith("/projects")) return json({ id: projectId });
       assert.ok(path.endsWith("/source-audio"));
       return Response.json({ detail }, { status });
     });
@@ -455,7 +441,7 @@ test("audio upload errors give safe next steps for unsupported and oversized rec
       assert.doesNotMatch(failure.message, /private|FFmpeg/);
       return true;
     });
-    assert.equal(fetch.mock.callCount(), 2);
+    assert.equal(fetch.mock.callCount(), 1);
     fetch.mock.restore();
   }
 });
@@ -469,28 +455,26 @@ test("audio import explains when Transkun is unavailable and submits no fallback
   const file = new File(["RIFFxxxxWAVE"], "Song.wav");
   for (const { status, detail } of errors) {
     const fetch = t.mock.method(globalThis, "fetch", async (path: string, options?: RequestInit) => {
-      if (path.endsWith("/projects")) return json({ id: projectId });
-      if (path.endsWith("/source-audio")) return json({ artifact_id: sourceId });
+      if (path.endsWith("/source-audio")) return json({ project_id: projectId, artifact_id: sourceId });
       if (options?.method === "GET") return json([]);
       assert.ok(path.endsWith("/jobs"));
       return Response.json({ detail }, { status });
     });
     await assert.rejects(importSong(file, freshSignal(), noProgress), /Transkun isn’t available on this server/);
-    assert.equal(fetch.mock.calls.filter(call => call.arguments[1]?.method === "POST").length, 3);
-    assert.equal(fetch.mock.callCount(), status === 503 ? 4 : 3);
+    assert.equal(fetch.mock.calls.filter(call => call.arguments[1]?.method === "POST").length, 2);
+    assert.equal(fetch.mock.callCount(), status === 503 ? 3 : 2);
     fetch.mock.restore();
   }
 });
 
 test("audio import does not accept a job using a different transcriber", async t => {
   const fetch = t.mock.method(globalThis, "fetch", async (path: string) => {
-    if (path.endsWith("/projects")) return json({ id: projectId });
-    if (path.endsWith("/source-audio")) return json({ artifact_id: sourceId });
+    if (path.endsWith("/source-audio")) return json({ project_id: projectId, artifact_id: sourceId });
     assert.ok(path.endsWith("/jobs"));
     return json({ ...transcription, provider_key: "basic_pitch_v2", status: "queued" });
   });
   await assert.rejects(importSong(new File(["RIFFxxxxWAVE"], "Song.wav"), freshSignal(), noProgress), /did not confirm Transkun/);
-  assert.equal(fetch.mock.callCount(), 3);
+  assert.equal(fetch.mock.callCount(), 2);
 });
 
 test("bar markers follow authored tempo and meter without moving note events", () => {
@@ -519,4 +503,23 @@ test("ambiguous meter change and missing initial tempo leave a seconds ruler", (
   assert.equal(parseMidiSong(midi([
     ...commonTime, ...note, ...endOfTrack,
   ]), "Untimed", "untimed").barStarts, undefined);
+});
+
+test("an original can open without submitting a job, reusing the retry key", async t => {
+  const key = crypto.randomUUID();
+  const requests: string[] = [];
+  t.mock.method(globalThis, "fetch", async (path: string, options: RequestInit) => {
+    requests.push(path);
+    if (path === "/api/recordings/source-audio") {
+      assert.equal(new Headers(options.headers).get("Idempotency-Key"), key);
+      return json({ project_id: projectId, artifact_id: sourceId });
+    }
+    assert.equal(path, `/api/projects/${projectId}/artifacts/${sourceId}`);
+    return json(originalArtifact);
+  });
+  const file = new File(["RIFFxxxxWAVE"], "Song.wav");
+  const song = await importSong(file, freshSignal(), noProgress, { importKey: key, originalOnly: true });
+  assert.deepEqual(song.recording, { projectId, sourceId });
+  assert.equal(requests.length, 2);
+  assert.equal(song.artifacts, undefined);
 });

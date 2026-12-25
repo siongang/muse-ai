@@ -2,7 +2,7 @@ import { rememberStudySubmission, updateStudyReceipt } from "./study-library";
 import { ApiClient } from "../../api-client/client";
 import { ApiError, type SourceAudioUploadResponse } from "../../api-client/types";
 import { MAX_STUDY_DURATION } from "./midi-song";
-import { FailedTranscriptionError, reopenStudyRevision, submitInitialStudyRevision, type StudyRevision } from "./study-reopen";
+import { FailedTranscriptionError, loadSource, reopenStudyRevision, submitInitialStudyRevision, type StudyRevision } from "./study-reopen";
 import type { Song } from "@/session/song";
 
 export { decodeNoteEvents } from "./study-reopen";
@@ -14,6 +14,10 @@ const YOUTUBE_DOWNLOAD_TIMEOUT = 180_000;
 
 type RecordingInput = { file: File; audio: ArrayBuffer; title: string } | { videoId: string };
 export type ImportTranscriptionEvents = {
+  importKey?: string;
+  songTitle?: string;
+  onSaved?: (projectId: string, sourceId: string) => void;
+  originalOnly?: boolean;
   onDownloadingYouTube?: () => void;
   onSubmitting?: () => void;
   onRevision?: (revision: StudyRevision) => void;
@@ -59,47 +63,45 @@ function youtubeDownloadError(error: ApiError) {
 
 export async function transcribeAudio(
   source: RecordingInput, signal: AbortSignal, progress: (message: string) => void,
-  { onDownloadingYouTube, onSubmitting, onRevision }: ImportTranscriptionEvents = {},
+  { importKey, originalOnly, songTitle, onSaved, onDownloadingYouTube, onSubmitting, onRevision }: ImportTranscriptionEvents = {},
 ): Promise<Song> {
   const deadline = AbortSignal.timeout(TRANSCRIPTION_TIMEOUT);
   const requestSignal = AbortSignal.any([signal, deadline]);
-  const options = { signal: requestSignal };
-  let stage: "project" | "source" | "submit" | "wait" = "project";
+  const options = { signal: requestSignal, headers: { "Idempotency-Key": importKey ?? crypto.randomUUID() } };
+  let stage: "source" | "submit" | "wait" = "source";
   const fromYouTube = "videoId" in source;
   let received: StudyRevision | undefined;
   try {
-    const title = fromYouTube ? `YouTube · ${source.videoId}` : source.title;
+    const title = songTitle || (fromYouTube ? `YouTube · ${source.videoId}` : source.title);
+    const query = songTitle ? `?title=${encodeURIComponent(songTitle)}` : "";
     progress(fromYouTube ? "Preparing YouTube import…" : "Uploading recording…");
-    const project = await api.post<{ id: string }>("/projects", { name: title.slice(0, 255) }, options);
-    requestSignal.throwIfAborted();
-    const projectPath = `/projects/${encodeURIComponent(project.id)}`;
-    const artifactsPath = `${projectPath}/artifacts`;
-    stage = "source";
     let upload: SourceAudioUploadResponse;
     if (fromYouTube) {
       onDownloadingYouTube?.();
       progress("Downloading YouTube audio…");
-      upload = await api.post<SourceAudioUploadResponse>(`${artifactsPath}/youtube-audio`, {
+      upload = await api.post<SourceAudioUploadResponse>(`/recordings/youtube-audio${query}`, {
         video_id: source.videoId,
       }, { ...options, timeout: YOUTUBE_DOWNLOAD_TIMEOUT });
     } else {
       upload = await api.uploadFile<SourceAudioUploadResponse>(
-        `${artifactsPath}/source-audio`, source.file, undefined, { ...options, timeout: 120_000 },
+        `/recordings/source-audio${query}`, source.file, undefined, { ...options, timeout: 120_000 },
       );
     }
     if (upload.duration && upload.duration > MAX_STUDY_DURATION) {
       throw new Error("Choose a recording up to 30 minutes long.");
     }
     requestSignal.throwIfAborted();
+    onSaved?.(upload.project_id, upload.artifact_id);
+    if (originalOnly) return await loadSource(upload.project_id, upload.artifact_id, requestSignal);
     stage = "submit";
     onSubmitting?.();
     // Once the POST starts, keep reading its receipt so stopping the local wait
     // cannot discard the IDs of a job the server has already accepted.
-    const revision = await submitInitialStudyRevision(project.id, upload.artifact_id, deadline);
+    const revision = await submitInitialStudyRevision(upload.project_id, upload.artifact_id, deadline);
     received = revision;
     const videoTitle = fromYouTube && typeof upload.filename === "string"
       ? upload.filename.replace(/\.[^.]+$/, "").replaceAll("_", " ").trim() : "";
-    rememberStudySubmission(revision, videoTitle || title);
+    rememberStudySubmission(revision, songTitle || videoTitle || title);
     onRevision?.(revision);
     stage = "wait";
     requestSignal.throwIfAborted();
@@ -109,7 +111,7 @@ export async function transcribeAudio(
     });
     if (song.artifacts) updateStudyReceipt(song.artifacts, "ready");
     if (fromYouTube) return song;
-    return { ...song, title: source.title, audio: source.audio };
+    return { ...song, title, audio: source.audio };
   } catch (error) {
     if (received && error instanceof FailedTranscriptionError) updateStudyReceipt(received, "failed");
     if (stage !== "submit") signal.throwIfAborted();
@@ -123,6 +125,10 @@ export async function transcribeAudio(
     if (error instanceof ApiError) {
       const message = stage === "source" ? (fromYouTube ? youtubeDownloadError(error) : uploadError(error)) : undefined;
       if (message) throw new Error(message);
+      if (stage === "source" && error.status === 409) throw new Error("The file changed. Choose it again to start a new import.");
+      if (stage === "source" && (error.status === 0 || error.status >= 500)) {
+        throw new Error("Couldn’t confirm the save. Check Songs or retry this import.");
+      }
       if (stage === "submit" && (error.status === 0 || error.status === 408 || error.status >= 500)) {
         throw new UnconfirmedSubmissionError();
       }

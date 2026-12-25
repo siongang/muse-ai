@@ -140,17 +140,16 @@ try {
   await page.route('**/api/**', async route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
-    if (request.method() === 'POST' && path === '/api/projects') {
+    if (request.method() === 'POST' && path === '/api/recordings/source-audio') {
+      assert.ok(request.headers()['idempotency-key']);
       projectCreations += 1;
-      return route.fulfill({ json: { id: projectId } });
-    }
-    if (request.method() === 'POST' && path === projectPath + '/artifacts/source-audio') {
       recordingUploads += 1;
       if (holdUpload) await holdUpload;
       if (uploadError) return route.fulfill(uploadError);
-      return route.fulfill({ json: { artifact_id: sourceId, duration } }).catch(() => {});
+      return route.fulfill({ json: { project_id: projectId, artifact_id: sourceId, duration } }).catch(() => {});
     }
-    if (request.method() === 'POST' && path === projectPath + '/artifacts/youtube-audio') {
+    if (request.method() === 'POST' && path === '/api/recordings/youtube-audio') {
+      projectCreations += 1;
       youtubeDownloads.push(request.postDataJSON());
       const downloadError = youtubeDownloadError;
       if (holdYouTubeDownload) await holdYouTubeDownload;
@@ -166,6 +165,9 @@ try {
       return route.fulfill({ json: job(submittedJobId, 'queued') });
     }
     if (request.method() === 'GET') {
+      if (path === '/api/recordings') return route.fulfill({
+        json: [{ project_id: projectId, artifact_id: sourceId, title, filename: title + '.wav' }],
+      });
       if (path === projectPath + '/jobs') return route.fulfill({ json: [] });
       if (path === downloadPath(sourceId)) {
         recordingReads += 1;
@@ -348,6 +350,7 @@ try {
   const submissionWarning = dialog.getByRole('alert').filter({ hasText: /Your last recording may still be processing/ });
   const storedReceipt = () => page.evaluate(() => sessionStorage.getItem('musicai:study:submitted-recording'));
   await button('Import song').click();
+  await dialog.getByRole('checkbox').check();
   await file('Invalid.mid', 'audio/midi', Buffer.from('invalid'));
   await dialog.getByRole('alert').filter({ hasText: /MIDI file is incomplete or invalid/ }).waitFor();
   await file('Local Piano.mid', 'audio/midi', midiFile(60));
@@ -355,6 +358,7 @@ try {
   assert.equal(submissions.length, 4);
 
   await button('Import song').click();
+  await dialog.getByRole('checkbox').check();
   uploadError = { status: 422, json: { detail: 'WebM uploads must contain only audio streams.' } };
   await recording();
   await dialog.getByRole('alert').filter({ hasText: /Export the audio by itself/ }).waitFor();
@@ -368,9 +372,10 @@ try {
   await dialogButton('Cancel import').click();
   finishUpload();
   holdUpload = undefined;
-  await dialog.getByText('Import cancelled.', { exact: true }).waitFor();
+  await dialog.getByText('Stopped waiting. Check Songs before importing again.', { exact: true }).waitFor();
   await closeImport();
   await button('Import song').click();
+  await dialog.getByRole('checkbox').check();
   assert.equal(await checkSubmitted.count(), 0);
   assert.equal(submissions.length, 4, 'Cancelling before job submission does not start Transkun');
 
@@ -385,6 +390,7 @@ try {
   holdSubmission = new Promise(resolve => { finishSubmission = resolve; });
   loseSubmissionResponse = true;
   await button('Import song').click();
+  await dialog.getByRole('checkbox').check();
   const submissionStarted = page.waitForRequest(request => request.url().endsWith('/jobs') && request.method() === 'POST');
   await recording();
   await submissionStarted;
@@ -393,6 +399,7 @@ try {
   finishSubmission();
   holdSubmission = undefined;
   await button('Import song').click();
+  await dialog.getByRole('checkbox').check();
   await submissionWarning.waitFor();
   await checkSubmitted.waitFor();
   assert.equal(await dialogButton('Retry').count(), 0);
@@ -402,12 +409,14 @@ try {
   await closeImport();
   const readsBeforeRefresh = jobsRead.length;
   await button('Import song').click();
+  await dialog.getByRole('checkbox').check();
   await submissionWarning.waitFor();
   await page.reload();
   await example.waitFor();
   const currentUrl = page.url();
   await page.setViewportSize({ width: 375, height: 812 });
   await button('Import song').click();
+  await dialog.getByRole('checkbox').check();
   await checkSubmitted.waitFor();
   assert.equal(await dialog.evaluate(element => {
     const bounds = element.getBoundingClientRect();
@@ -435,6 +444,7 @@ try {
   await page.goto(url);
   await example.waitFor();
   await button('Import song').click();
+  await dialog.getByRole('checkbox').check();
   await recording();
   const transcriptionFailed = dialog.getByRole('alert').filter({ hasText: 'Transcription failed.' });
   await transcriptionFailed.waitFor();
@@ -449,6 +459,7 @@ try {
   await page.reload();
   await example.waitFor();
   await button('Import song').click();
+  await dialog.getByRole('checkbox').check();
   await checkSubmitted.click();
   await transcriptionFailed.waitFor();
   await openRecording.waitFor();
@@ -486,6 +497,18 @@ try {
   await closeImport();
   assert.equal(new URL(page.url()).searchParams.has('import'), false);
 
+  const beforeOriginal = submissions.length;
+  await button('Import song').click();
+  await recording();
+  await button('Transcribe piano').waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('original'), sourceId);
+  await page.reload();
+  await button('Transcribe piano').waitFor();
+  await openSongs();
+  await page.locator('a[href*="original=' + sourceId + '"]').click();
+  await button('Transcribe piano').waitFor();
+  assert.equal(submissions.length, beforeOriginal, 'Opening an original does not submit transcription');
+
   console.log('Passed revision recovery, import cancellation, explicit reopening, upload validation and local MIDI.');
 
   const initialProjectCreations = projectCreations;
@@ -502,13 +525,14 @@ try {
   await page.goto(url);
   await example.waitFor();
   await button('Import song').click();
+  await dialog.getByRole('checkbox').check();
   await importLink('https://www.youtube.com/playlist?list=PL123');
   await dialog.getByRole('alert').filter({ hasText: /single video/ }).waitFor();
   assert.equal(projectCreations, initialProjectCreations, 'Invalid YouTube links do not create a project');
 
   let finishYouTubeDownload;
   holdYouTubeDownload = new Promise(resolve => { finishYouTubeDownload = resolve; });
-  const youtubeDownloadStarted = page.waitForRequest(request => request.url().endsWith('/artifacts/youtube-audio'));
+  const youtubeDownloadStarted = page.waitForRequest(request => request.url().endsWith('/recordings/youtube-audio'));
   await importLink(`https://youtu.be/${videoId}?si=fixture`);
   await youtubeDownloadStarted;
   await dialog.getByText('Downloading YouTube audio…', { exact: true }).waitFor();

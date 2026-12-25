@@ -9,33 +9,46 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { listProjects, createProject, putProjectTree } from "@/api-client";
-import { uploadProjectAudio } from "@/api-client/endpoints/audio";
+import { ApiClient, type ProjectListItemDTO, type ProjectDTO } from "@/api-client";
+import type { SourceAudioUploadResponse } from "@/api-client/types";
+import { recordingHref } from "@/features/study/study-reopen";
 import { apiProjectListItemToProjectListItem } from "@/adapters/project";
 import { sourceAudioToObject, createProjectTree } from "@/adapters/musical-object";
 import { openFilePicker, DropZone } from "@/features/audio-upload";
 import type { ProjectListItem, MusicalObject } from "@/types";
+
+const api = new ApiClient("/api");
+
+type ImportAttempt = {
+  key: string;
+  files: File[];
+  projectId?: string;
+  objects: MusicalObject[];
+};
 
 export default function StudioPage() {
   const router = useRouter();
   const [projects, setProjects] = useState<ProjectListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState<ImportAttempt>();
+  const [listFailed, setListFailed] = useState(false);
+  const [refresh, setRefresh] = useState(0);
   const [creating, setCreating] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    listProjects({ limit: 50, offset: 0 })
+    api.get<ProjectListItemDTO[]>("/projects?limit=50&offset=0")
       .then((dtos) => {
         if (!cancelled) {
           setProjects(dtos.map(apiProjectListItemToProjectListItem));
         }
       })
-      .catch((e) => {
+      .catch(() => {
         if (!cancelled) {
-          setError(e instanceof Error ? e.message : "Failed to load projects");
+          setListFailed(true);
         }
       })
       .finally(() => {
@@ -44,13 +57,13 @@ export default function StudioPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refresh]);
 
   const handleCreateProject = async () => {
     setCreating(true);
     setError(null);
     try {
-      const created = await createProject({ name: "New Project" });
+      const created = await api.post<ProjectDTO>("/projects", { name: "New Project" });
       router.push(`/project/${created.id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to create project");
@@ -60,80 +73,47 @@ export default function StudioPage() {
   };
 
   const handleUploadAudio = async () => {
-    setError(null);
-    const files = await openFilePicker({ multiple: true });
-    
-    if (files.length === 0) return;
-    
-    setUploading(true);
-    try {
-      // Create project with first file's name
-      const firstFileName = files[0].name.replace(/\.[^/.]+$/, ''); // Remove extension
-      setUploadProgress(`Creating project "${firstFileName}"...`);
-      
-      const created = await createProject({ name: firstFileName });
-      
-      // Upload all files to the project and build tree
-      const audioObjects: MusicalObject[] = [];
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        setUploadProgress(`Uploading ${file.name} (${i + 1}/${files.length})...`);
-        const response = await uploadProjectAudio(created.id, file);
-        
-        // Convert to AudioObject for tree
-        const audioObj = sourceAudioToObject(response);
-        audioObjects.push(audioObj);
-      }
-      
-      // Save tree to backend
-      setUploadProgress('Saving project...');
-      await putProjectTree(created.id, createProjectTree(audioObjects));
-      
-      // Navigate to project
-      router.push(`/project/${created.id}`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to upload audio");
-      setUploading(false);
-      setUploadProgress(null);
-    }
+    handleFilesDropped(await openFilePicker({ multiple: true }));
   };
 
-  const handleFilesDropped = async (files: File[]) => {
-    if (files.length === 0) return;
-    
+  function handleFilesDropped(files: File[]) {
+    if (files.length && !uploading) void saveFiles({ key: crypto.randomUUID(), files, objects: [] });
+  }
+
+  async function saveFiles(attempt: ImportAttempt) {
     setError(null);
+    setRetry(undefined);
     setUploading(true);
+    const { files, objects } = attempt;
     try {
-      // Create project with first file's name
-      const firstFileName = files[0].name.replace(/\.[^/.]+$/, '');
-      setUploadProgress(`Creating project "${firstFileName}"...`);
-      
-      const created = await createProject({ name: firstFileName });
-      
-      // Upload all files and build tree
-      const audioObjects: MusicalObject[] = [];
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        setUploadProgress(`Uploading ${file.name} (${i + 1}/${files.length})...`);
-        const response = await uploadProjectAudio(created.id, file);
-        
-        // Convert to AudioObject for tree
-        const audioObj = sourceAudioToObject(response);
-        audioObjects.push(audioObj);
+      while (objects.length < files.length) {
+        const file = files[objects.length];
+        setUploadProgress(`Saving ${objects.length + 1} of ${files.length} · ${file.name}`);
+        const endpoint = attempt.projectId
+          ? `/projects/${attempt.projectId}/artifacts/source-audio` : "/recordings/source-audio";
+        const result = await api.uploadFile<SourceAudioUploadResponse>(endpoint, file, undefined, {
+          timeout: 120_000, headers: { "Idempotency-Key": attempt.key },
+        });
+        attempt.projectId = result.project_id;
+        if (files.length === 1) {
+          router.push(recordingHref(result.project_id, result.artifact_id));
+          return;
+        }
+        objects.push(sourceAudioToObject({
+          artifactId: result.artifact_id, filename: result.filename, duration: result.duration ?? undefined,
+          sampleRate: result.sample_rate ?? undefined, channels: result.channels ?? undefined, format: result.format ?? undefined,
+        }));
       }
-      
-      // Save tree to backend
-      setUploadProgress('Saving project...');
-      await putProjectTree(created.id, createProjectTree(audioObjects));
-      
-      // Navigate to project
-      router.push(`/project/${created.id}`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to upload audio");
+      setUploadProgress("Saving project…");
+      await api.put(`/projects/${attempt.projectId}/tree`, createProjectTree(objects));
+      router.push(`/project/${attempt.projectId}`);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Couldn’t save this recording.");
+      setRetry(attempt);
       setUploading(false);
       setUploadProgress(null);
     }
-  };
+  }
 
   return (
     <div className="p-8">
@@ -212,17 +192,29 @@ export default function StudioPage() {
         <div>
           <div className="mb-6 flex items-center justify-between">
             <h2 className="text-xl font-semibold text-white">Recent Projects</h2>
+            <Link className="text-sm text-cyan-400" href="/study/projects">Saved songs →</Link>
           </div>
 
           {error && (
             <div className="mb-4 rounded-lg border border-red-900/50 bg-red-950/20 px-4 py-2 text-sm text-red-400">
-              {error}
+              <span role="alert">{error}</span>
+              {retry && <button className="ml-3 underline" onClick={() => void saveFiles(retry)}>Retry import</button>}
+              {retry?.projectId && <Link className="ml-3 underline" href={`/project/${retry.projectId}`}>Open saved files</Link>}
             </div>
           )}
 
           {loading ? (
             <div className="rounded-xl border border-zinc-900 bg-zinc-950 p-12 text-center text-zinc-500">
               Loading projects…
+            </div>
+          ) : listFailed ? (
+            <div role="alert" className="rounded-xl border border-zinc-800 p-6 text-zinc-300">
+              Couldn’t load recent projects.
+              <button type="button" className="ml-3 underline" onClick={() => {
+                setLoading(true);
+                setListFailed(false);
+                setRefresh(value => value + 1);
+              }}>Retry</button>
             </div>
           ) : projects.length === 0 ? (
             <div className="rounded-xl border border-zinc-900 bg-zinc-950 p-12">

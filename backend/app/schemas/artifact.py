@@ -49,3 +49,11 @@ class YouTubeAudioRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     video_id: str = Field(strict=True, min_length=11, max_length=11, pattern=r"^[A-Za-z0-9_-]{11}$")
+
+
+class RecordingSummary(BaseModel):
+    project_id: UUID
+    artifact_id: UUID
+    title: str
+    filename: str | None
+    created_at: datetime
