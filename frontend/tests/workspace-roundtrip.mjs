@@ -158,6 +158,22 @@ try {
   assert.ok(followed.start <= paused && paused < followed.start + followed.seconds);
   assert.equal(await position(), paused);
   assert.equal(await loop(), "true");
+  // Start a zoom and seek while there are still animation frames left.
+  await windowSlider.evaluate(async input => {
+    const button = document.querySelector('button[aria-label="Return to start"]');
+    const ruler = document.querySelector('[aria-label="Time ruler"]');
+    const rect = ruler.getBoundingClientRect();
+    const before = input.max;
+    ruler.dispatchEvent(new WheelEvent("wheel", {
+      bubbles: true, cancelable: true, deltaY: -370, clientX: rect.left + rect.width / 2,
+    }));
+    for (let i = 0; i < 10 && input.max === before; i++) await new Promise(requestAnimationFrame);
+    if (input.max === before) throw new Error("Zoom never began");
+    button.click();
+    for (let i = 0; i < 25; i++) await new Promise(requestAnimationFrame);
+  });
+  assert.equal(await position(), 0);
+  assert.equal((await viewport()).start, 0, "Wheel motion displaced the playhead after seek");
   assert.deepEqual(errors, []);
   console.log("Passed separate viewports, keyboard pan, zoom and follow without moving playback.");
 } finally {

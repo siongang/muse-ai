@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useReducer, useState } from "react";
 import { analyzeChords } from "./harmony";
 import { prepareNotes } from "./note-index";
 import { defaultZoom, keysAt } from "./passage";
@@ -11,12 +11,16 @@ import type { Note, Song } from "./song";
 // Mounted once per song. A view switch neither owns nor resets this state.
 export function useSongSession(song: Song, player: WorkspacePlayer, view: SongView = "practice") {
   const [views, setViews] = useState(() => initialViewports(defaultZoom(song), view, player.playing));
+  const [zoomReset, cancelZoom] = useReducer((n: number) => n + 1, 0);
   const [selection, setSelection] = useState<Note>();
   const { position } = player;
   const timeline = useMemo(() => prepareNotes(song), [song]);
   const chords = useMemo(() => analyzeChords(song), [song]);
   const active = activateView(views, view, player.playing, song.duration, position);
-  if (active !== views) setViews(active);
+  if (active !== views) {
+    setViews(active);
+    cancelZoom();
+  }
   const viewport = active[view];
   const following = viewport.pan === undefined;
   const passage = visiblePassage(viewport, song.duration, position);
@@ -37,6 +41,7 @@ export function useSongSession(song: Song, player: WorkspacePlayer, view: SongVi
   }
 
   function followPlayhead() {
+    cancelZoom();
     updateViewport(current => current.pan === undefined ? current : { zoom: current.zoom });
   }
 
@@ -56,8 +61,11 @@ export function useSongSession(song: Song, player: WorkspacePlayer, view: SongVi
   }
 
   return {
-    passage, zoomBy, seek, followPlayhead, following,
-    resetZoom: () => updateViewport(() => ({ zoom: defaultZoom(song) })),
+    passage, zoomBy, zoomReset, seek, followPlayhead, following,
+    resetZoom: () => {
+      cancelZoom();
+      updateViewport(() => ({ zoom: defaultZoom(song) }));
+    },
     timeline, chords, notes, selected, selectNote, scrollByTime, ...keysAt(following ? notes : timeline.between(position, position + 0.000001), position),
   };
 }
