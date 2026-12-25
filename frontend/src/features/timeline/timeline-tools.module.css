@@ -8,18 +8,9 @@
 .tools label span { padding: 3px 9px; font-size: var(--muse-size-sm); }
 .readout { font-size: var(--muse-size-sm); color: #eeeef1; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .readout b { margin-left: 7px; font-weight: var(--muse-weight-bold); font-size: var(--muse-size-lg); word-spacing: 4px; color: #cfebff; }
-.zoom { display: flex; flex: none; align-items: center; gap: var(--muse-space-1); margin-left: auto; }
-.zoom button {
-  width: 29px; height: 24px;
-  background: var(--muse-button);
-  border-radius: var(--muse-radius);
-  box-shadow: var(--muse-bevel);
-}
-.zoom span { text-align: center; min-width: 28px; }
+.zoom { margin-left: auto; font-variant-numeric: tabular-nums; }
 @container editor (max-width: 700px) { .readout { display: none; } }
 @container editor (max-width: 440px) {
   .tools { padding-inline: 5px; gap: 3px; }
-  .zoom button { width: 24px; }
-  .zoom { gap: var(--muse-space-half); }
   .tools label span { font-size: var(--muse-size-xs); line-height: 18px; padding: 3px 5px; }
 }

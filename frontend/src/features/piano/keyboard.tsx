@@ -16,7 +16,11 @@ function pianoKeys() {
 
 const keys = pianoKeys();
 
-export function Keyboard({ pressed, held }: { pressed: number[]; held: number[] }) {
+export function Keyboard({ pressed, held, onAudition }: {
+  pressed: number[];
+  held: number[];
+  onAudition?: (pitches: number[]) => void;
+}) {
   const down = new Set(pressed);
   const sustained = new Set(held.filter(pitch => !down.has(pitch)));
   const description = [
@@ -25,13 +29,25 @@ export function Keyboard({ pressed, held }: { pressed: number[]; held: number[] 
   ].filter(Boolean).join(". ");
 
   return (
-    <div className={styles.keyboard} role="img" aria-label={description || "Piano keyboard at rest"}>
+    <div className={styles.keyboard} role={onAudition ? "group" : "img"} aria-label={description || "Piano keyboard at rest"}>
       {keys.map(({ pitch, black, style, label }) => {
         const activity = down.has(pitch) ? "pressed" : sustained.has(pitch) ? "held" : undefined;
-        return (
-          <span key={pitch} className={black ? styles.black : styles.white} data-activity={activity} style={style}>
-            {(activity || pitch % 12 === 0) && label}
-          </span>
+        const className = black ? styles.black : styles.white;
+        const text = (activity || pitch % 12 === 0) && label;
+        return onAudition ? (
+          <button key={pitch} type="button" aria-label={pitchName(pitch)}
+            className={className} data-activity={activity} style={style}
+            onPointerDown={event => {
+              if (event.button === 0) onAudition([pitch]);
+            }}
+            onClick={event => {
+              // Keyboard and assistive clicks have no preceding pointer press.
+              if (event.detail === 0) onAudition([pitch]);
+            }}>
+            {text}
+          </button>
+        ) : (
+          <span key={pitch} className={className} data-activity={activity} style={style}>{text}</span>
         );
       })}
     </div>

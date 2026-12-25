@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import type { Song } from "@/session/song";
 import type { Chord } from "@/session/harmony";
 import type { PlaybackSource } from "@/session/player";
 import { timeLabel } from "@/session/format";
@@ -11,8 +12,10 @@ import { Icon } from "@/design-system/icons";
 import { IconButton, LevelSlider } from "@/design-system/primitives";
 import styles from "./piano-timeline.module.css";
 
-export type PianoTimelineProps = NoteLaneProps & {
+export type PianoTimelineProps = NoteLaneProps & Pick<Song, "bpm" | "tempoMap"> & {
   label?: string;
+  zoomBy?: (delta: number, anchor: number) => void;
+  scrollByTime?: (delta: number) => void;
   source: PlaybackSource;
   waveform?: Waveform;
   chords: Chord[];
@@ -25,6 +28,39 @@ export type PianoTimelineProps = NoteLaneProps & {
 };
 
 type WindowProps = Pick<PianoTimelineProps, "start" | "seconds" | "position" | "seek">;
+
+function timelineMarks({ start, seconds, bpm, tempoMap }: PianoTimelineProps) {
+  const musical = !!tempoMap?.length || !!bpm;
+  const marks = [];
+  let origin = 0;
+  let beat = 0;
+  let interval = bpm ? 60 / bpm : 2 ** Math.ceil(Math.log2(seconds / 8));
+  for (const change of tempoMap ?? []) {
+    if (change.time > start + seconds) break;
+    beat += (change.time - origin) / interval;
+    origin = change.time;
+    interval = change.microsecondsPerQuarter / 1e6;
+  }
+  // Keep the fractional beat across tempo changes, including changes mid-beat.
+  const changes = (tempoMap ?? []).filter(change => change.time > start && change.time <= start + seconds);
+  let index = Math.floor(beat + (start - origin) / interval);
+  let changeIndex = 0;
+  while (interval > 0 && marks.length < 256) {
+    const at = origin + (index - beat) * interval;
+    const change = changes[changeIndex];
+    if (change && at >= change.time) {
+      beat += (change.time - origin) / interval;
+      origin = change.time;
+      interval = change.microsecondsPerQuarter / 1e6;
+      changeIndex++;
+      continue;
+    }
+    if (at >= start + seconds) break;
+    marks.push({ index, at, left: (at - start) / seconds * 100, label: musical ? index + 1 : Number(at.toFixed(3)) + "s" });
+    index++;
+  }
+  return marks;
+}
 
 function TrackRail({ source, volume, setVolume, toggleMute, divider }: Pick<PianoTimelineProps,
   "source" | "volume" | "setVolume" | "toggleMute" | "divider">) {
@@ -71,22 +107,68 @@ function ChordRibbon({ chords, start, seconds, seek, position }: WindowProps & {
 
 export function PianoTimeline(props: PianoTimelineProps) {
   const { waveform, study, position, seek, start, seconds, chords, showChords } = props;
+  const tracks = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const element = tracks.current;
+    if (!element) return;
+    // React wheel handlers are passive, so cancel the browser scroll here.
+    function preventScroll(event: WheelEvent) {
+      if (!event.ctrlKey && !event.metaKey) event.preventDefault();
+    }
+    element.addEventListener("wheel", preventScroll, { passive: false });
+    return () => element.removeEventListener("wheel", preventScroll);
+  }, []);
+
+  const gesture = useRef({ frame: 0, remaining: 0, anchor: .5 });
+  const zoom = useRef(props.zoomBy);
+  useLayoutEffect(() => { zoom.current = props.zoomBy; });
+  useLayoutEffect(() => {
+    const state = gesture.current;
+    return () => cancelAnimationFrame(state.frame);
+  }, []);
+
+  function animateZoom() {
+    const state = gesture.current;
+    const step = Math.abs(state.remaining) < 1 ? state.remaining : state.remaining * .28;
+    state.remaining -= step;
+    zoom.current?.(step, state.anchor);
+    state.frame = state.remaining ? requestAnimationFrame(animateZoom) : 0;
+  }
+
+  const marks = timelineMarks(props);
   const showRibbon = showChords && chords.length > 0;
   const end = start + seconds;
   const time = Math.min(end, Math.max(position, start));
   return (
-    <section className={styles.timeline} data-study={study} data-chords={showRibbon} aria-label={props.label ?? "Timeline"}>
+    <section ref={tracks} onWheel={event => {
+      if (!props.scrollByTime || event.ctrlKey || event.metaKey) return;
+      if (!event.shiftKey && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+        const ruler = event.currentTarget.querySelector<HTMLElement>(`.${styles.ruler}`)?.getBoundingClientRect();
+        if (!ruler?.width || !props.zoomBy) return;
+        const state = gesture.current;
+        const delta = event.deltaY * (event.deltaMode === 0 ? 1 : 32);
+        if (state.remaining * delta < 0) state.remaining = 0;
+        state.remaining += delta;
+        state.anchor = Math.max(0, Math.min(1, (event.clientX - ruler.left) / ruler.width));
+        if (!state.frame) state.frame = requestAnimationFrame(animateZoom);
+        return;
+      }
+      const delta = event.deltaX || (event.shiftKey ? event.deltaY : 0);
+      const width = event.currentTarget.querySelector<HTMLElement>(`.${styles.ruler}`)?.clientWidth;
+      if (!delta || !width) return;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? width : 1;
+      props.scrollByTime(delta * unit * seconds / width);
+    }} className={styles.timeline} data-study={study} data-chords={showRibbon} aria-label={props.label ?? "Timeline"}>
       {showRibbon && <>
         <div className={styles.heading}>{study ? <Icon name="music" size={15}/> : "Chords"}</div>
         <ChordRibbon {...props}/>
       </>}
       <div className={styles.heading}>{study ? null : "Tracks"}</div>
       <div className={styles.ruler} role="group" aria-label="Time ruler">
-        {Array.from({ length: 8 }, (_, index) => {
-          const at = start + seconds * index / 8;
-          return <button type="button" key={index} disabled={at >= end} aria-label={"Seek to " + timeLabel(at, true)}
-            onClick={() => seek(at)}>{Number(at.toFixed(3))}s</button>;
-        })}
+        {marks.map(({ index, at, left, label }, i) => (
+          <button type="button" key={index} style={{ left: left + "%", width: ((marks[i + 1]?.left ?? 100) - left) + "%" }} data-even={index % 2 === 0}
+            aria-label={"Seek to " + timeLabel(at, true)} onClick={() => seek(at)}>{label}</button>
+        ))}
       </div>
       {study ? <div/> : <TrackRail {...props}/>}
       <div className={styles.lane}>
@@ -99,10 +181,15 @@ export function PianoTimeline(props: PianoTimelineProps) {
             {waveform.state === "loading" ? "Loading waveform…" : "Waveform unavailable"}
           </div>
         )}
+        {marks.map(mark => (
+          <div key={mark.index} aria-hidden="true" className={styles.beat} style={{ left: mark.left + "%" }}/>
+        ))}
         <input className={styles.seek} type="range" aria-label="Seek in timeline" min={start} max={end}
           value={time} step={.001} aria-valuetext={timeLabel(time, true)}
           onChange={event => seek(event.currentTarget.valueAsNumber)}/>
-        <div className={styles.playhead} aria-hidden="true" style={{ left: (time - start) / seconds * 100 + "%" }}/>
+        {position >= start && position <= end && (
+          <div className={styles.playhead} aria-hidden="true" style={{ left: (position - start) / seconds * 100 + "%" }}/>
+        )}
       </div>
     </section>
   );

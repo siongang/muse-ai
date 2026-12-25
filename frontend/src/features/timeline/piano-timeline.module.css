@@ -44,23 +44,23 @@
 }
 .chords button[aria-current=true] { background: var(--muse-active); color: #29221a; }
 .chords button:hover { background: #bee1ff; color: #15191e; }
-.ruler { display: flex; container-type: inline-size; }
+.ruler { position: relative; overflow: hidden; container-type: inline-size; }
 .ruler button {
   display: block;
   overflow: hidden;
-  width: 12.5%;
+  position: absolute; inset-block: 0;
   text-align: left;
-  padding: 0 0 4px 6px;
+  padding: 0 0 4px 4px;
   color: #e2e4e9;
   font-size: var(--muse-size-xs);
   white-space: nowrap;
   box-shadow: inset 1px 0 #fff3;
-  background: linear-gradient(90deg,#fff5 1px,transparent 1px) left bottom / 25% 5px repeat-x;
+
 }
 .ruler button:hover { background-color: #494a51; }
 .ruler button:disabled { opacity: .5; cursor: default; }
 @container (max-width: 480px) {
-  .ruler button:nth-child(even) { font-size: 0; }
+  .ruler button[data-even=false] { font-size: 0; }
 }
 @container (max-width: 235px) {
   .ruler button:not(:nth-child(4n+1)) { font-size: 0; }
@@ -106,11 +106,9 @@
 
 .lane { position: relative; }
 .grid, .seek, .roll, .empty { position: absolute; inset: 0; }
-.grid {
-  background: linear-gradient(90deg,#134a781e 1px,transparent 1px) left / 12.5% 100%,
-    linear-gradient(90deg,#134a7810 1px,transparent 1px) left / 3.125% 100%,
-    var(--muse-clip);
-}
+.grid { background: var(--muse-clip); }
+.beat { position: absolute; inset-block: 0; width: 1px; background: #134a7833; pointer-events: none; }
+.timeline[data-study=true] .beat { background: #ffffff20; }
 .grid canvas { display: block; width: 100%; height: 100%; color: var(--muse-clip-note); }
 .timeline[data-study=true] .grid canvas { color: var(--muse-study-note); }
 .empty {
@@ -170,10 +168,7 @@
   width: 14px; height: 16px; clip-path: polygon(0 0,100% 0,100% 60%,50% 100%,0 60%);
 }
 
-.timeline[data-study=true] .grid {
-  background: linear-gradient(90deg,#ffffff20 1px,transparent 1px) left / 12.5% 100%,
-    linear-gradient(90deg,#ffffff08 1px,transparent 1px) left / 3.125% 100%, var(--muse-study-grid);
-}
+.timeline[data-study=true] .grid { background: var(--muse-study-grid); }
 .pitch { position: absolute; width: 100%; transform: translateY(-50%); }
 .pitch[data-black=true] { background: #14171c47; }
 .pitch[data-down=true] { background: var(--muse-pitch-highlight); }
