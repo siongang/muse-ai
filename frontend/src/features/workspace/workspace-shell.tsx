@@ -33,7 +33,7 @@ type WorkspaceShellProps = {
 // The app mounts one surface. A design comparison can render two from the
 // same model without duplicating the player, analysis or panel preferences.
 export function useWorkspaceModel({ song, player, view }: Pick<WorkspaceShellProps, "song" | "player" | "view">) {
-  const session = useSongSession(song, player);
+  const session = useSongSession(song, player, view);
   const layout = useWorkspaceLayout(view);
   const { toggleMute } = useLevel(player.volume, player.setVolume);
   return { session, layout, toggleMute };
@@ -77,7 +77,7 @@ export function WorkspaceSurface({
         hasNotes={hasNotes} settings={settings} update={update} hasVideo={Boolean(video)} attachVideo={attachVideo}
         reset={() => { reset(); resetZoom(); }}/>
       <div className={styles.studio}>
-        <WorkspaceTransport waveform={waveform} song={song} player={player} toggleMute={toggleMute} start={start} seconds={seconds}/>
+        <WorkspaceTransport waveform={waveform} song={song} player={{ ...player, seek }} toggleMute={toggleMute} start={start} seconds={seconds}/>
         {feedback}
         <div className={styles.body}>
           <div className={styles.editor}>
@@ -98,7 +98,7 @@ export function WorkspaceSurface({
               <PassageStaff notes={notes} position={position} start={start} seconds={seconds} seek={seek} selectNote={selectNote}/>
               <Divider panel="staff" edge="bottom" resize={resize}/>
             </div>}
-            <PianoTimeline bpm={song.bpm} tempoMap={song.tempoMap} scrollByTime={session.scrollByTime} zoomBy={session.zoomBy} label={region && region + " · Timeline"} visible={notes} bounds={timeline.bounds} waveform={waveform} source={player.source}
+            <PianoTimeline bpm={song.bpm} tempoMap={song.tempoMap} followPlayhead={session.followPlayhead} scrollByTime={session.scrollByTime} zoomBy={session.zoomBy} label={region && region + " · Timeline"} visible={notes} bounds={timeline.bounds} waveform={waveform} source={player.source}
               chords={chords} study={study} position={position} start={start}
               seconds={seconds} seek={seek} selectNote={selectNote} selected={selected} showChords={showChords}
               names={settings.names} pedal={settings.pedal} toggleMute={toggleMute} volume={player.volume} setVolume={player.setVolume}

@@ -315,6 +315,16 @@ test('switches recording and transcribed piano on a single running loop', async 
   assert.equal(pianoVoice?.route?.gain.value, 0);
 });
 
+test('accepts exactly 50 ms while a malformed edit leaves the selected phrase intact', t => {
+  const { player } = fixture(t, midi);
+  player.seek(.4);
+  player.setPhrase({ start: 1.1, end: 1.15 });
+  player.setPhrase({ start: 1.1, end: 1.149 });
+  assert.deepEqual(player.getSnapshot().phrase, { start: 1.1, end: 1.15 });
+  assert.equal(player.getSnapshot().loop, false);
+  assert.equal(player.getSnapshot().position, .4);
+});
+
 test('auditions an exact selected phrase on the study clock', async t => {
   const { player, fake, tick } = fixture(t, midi);
   player.seek(.37);

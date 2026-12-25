@@ -24,6 +24,10 @@ Open original recordings in Practice by project and artifact ID. Use the project
 
 ## Shared song session
 
+[Viewport state](../frontend/src/session/viewports.ts) belongs to the song session. Practice and Study keep separate zoom and pan settings. On entry, keep the saved window when it contains the playhead. Otherwise reveal the current position without seeking or changing the zoom. Starting playback or seeking resumes follow in the active view. A wheel gesture ends at a view switch.
+
+Focus the timeline for keyboard controls. Left and right pan by a quarter window, plus and minus zoom, and Home follows the playhead. Sliders and notes retain their own keyboard actions. Run `WORKSPACE_URL=http://localhost:3000/workspace node tests/workspace-roundtrip.mjs` from `frontend` against a production build to exercise playback and view switching.
+
 One session owns project and source identity, selected result revisions, source time, playback status, speed, mix, selected passage and armed loop. Practice and Study can each retain a viewport, panel sizes, visible hints and focus. On entry, reveal the current passage without seeking. A view change must never restart pending playback, submit a second job or reset the mix.
 
 - Muting, soloing and restoring a backing mix affect audio only. Hiding keys, chords, staff or video affects presentation only. A display change never switches original audio to MIDI.

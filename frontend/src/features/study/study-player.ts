@@ -4,6 +4,7 @@ import { loadAcousticPiano, type AcousticPianoBank } from '../audio-engine/adapt
 import { createAudition, pianoBank, type PianoBank } from './piano-sound';
 import { decodeRecording, prepareStudySource } from './player-source';
 import type { PianoSound, PlaybackSource as StudyAudioSource } from '@/session/player';
+import { parsePassageSelection } from '../../session/passage-selection';
 import type { PhraseRange, Song } from '@/session/song';
 import { measureWaveform, type Waveform } from '@/session/waveform';
 
@@ -340,8 +341,7 @@ export class StudyPlayer {
 
   setPhrase = (phrase: PhraseRange | null): void => {
     if (this.abort.signal.aborted) return;
-    if (phrase && (!Number.isFinite(phrase.start) || !Number.isFinite(phrase.end) ||
-        phrase.start < 0 || phrase.end > this.song.duration || phrase.end - phrase.start < 0.05)) return;
+    if (phrase && !parsePassageSelection(phrase.start, phrase.end, this.song.duration)) return;
     this.update({ phrase });
     if (this.loaded && this.snapshot.loop) this.refreshLoop();
   };

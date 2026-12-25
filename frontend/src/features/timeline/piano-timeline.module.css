@@ -12,6 +12,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+.timeline:focus-visible { position: relative; outline: none; }
+.timeline:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--muse-focus);
+  z-index: 5;
+  pointer-events: none;
+}
 .timeline[data-study=true] { --rail: var(--axis, 38px); }
 .timeline[data-chords=true] { grid-template-rows: 27px 30px minmax(0, 1fr); }
 .timeline button { cursor: pointer; min-width: 0; }

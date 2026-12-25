@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import type { Song } from "@/session/song";
 import type { Chord } from "@/session/harmony";
 import type { PlaybackSource } from "@/session/player";
@@ -15,6 +15,7 @@ import styles from "./piano-timeline.module.css";
 export type PianoTimelineProps = NoteLaneProps & Pick<Song, "bpm" | "tempoMap"> & {
   label?: string;
   zoomBy?: (delta: number, anchor: number) => void;
+  followPlayhead?: () => void;
   scrollByTime?: (delta: number) => void;
   source: PlaybackSource;
   waveform?: Waveform;
@@ -108,6 +109,7 @@ function ChordRibbon({ chords, start, seconds, seek, position }: WindowProps & {
 export function PianoTimeline(props: PianoTimelineProps) {
   const { waveform, study, position, seek, start, seconds, chords, showChords } = props;
   const tracks = useRef<HTMLElement>(null);
+  const shortcuts = useId();
   useLayoutEffect(() => {
     const element = tracks.current;
     if (!element) return;
@@ -124,8 +126,12 @@ export function PianoTimeline(props: PianoTimelineProps) {
   useLayoutEffect(() => { zoom.current = props.zoomBy; });
   useLayoutEffect(() => {
     const state = gesture.current;
-    return () => cancelAnimationFrame(state.frame);
-  }, []);
+    // Never apply the tail of a wheel gesture to the other view.
+    return () => {
+      cancelAnimationFrame(state.frame);
+      state.frame = state.remaining = 0;
+    };
+  }, [study]);
 
   function animateZoom() {
     const state = gesture.current;
@@ -140,25 +146,45 @@ export function PianoTimeline(props: PianoTimelineProps) {
   const end = start + seconds;
   const time = Math.min(end, Math.max(position, start));
   return (
-    <section ref={tracks} onWheel={event => {
-      if (!props.scrollByTime || event.ctrlKey || event.metaKey) return;
-      if (!event.shiftKey && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
-        const ruler = event.currentTarget.querySelector<HTMLElement>(`.${styles.ruler}`)?.getBoundingClientRect();
-        if (!ruler?.width || !props.zoomBy) return;
+    <section ref={tracks} tabIndex={props.followPlayhead ? 0 : undefined}
+      aria-describedby={props.followPlayhead ? shortcuts : undefined}
+      onKeyDown={event => {
+        if (!props.followPlayhead || event.target !== event.currentTarget || event.altKey || event.metaKey || event.ctrlKey) return;
+        const anchor = position >= start && position < end ? (position - start) / seconds : 0.5;
+        switch (event.key) {
+          case "ArrowLeft": props.scrollByTime?.(-seconds / 4); break;
+          case "ArrowRight": props.scrollByTime?.(seconds / 4); break;
+          case "+":
+          case "=": props.zoomBy?.(-400 * Math.LN2, anchor); break;
+          case "-": props.zoomBy?.(400 * Math.LN2, anchor); break;
+          case "Home": props.followPlayhead(); break;
+          default: return;
+        }
+        event.preventDefault();
         const state = gesture.current;
-        const delta = event.deltaY * (event.deltaMode === 0 ? 1 : 32);
-        if (state.remaining * delta < 0) state.remaining = 0;
-        state.remaining += delta;
-        state.anchor = Math.max(0, Math.min(1, (event.clientX - ruler.left) / ruler.width));
-        if (!state.frame) state.frame = requestAnimationFrame(animateZoom);
-        return;
-      }
-      const delta = event.deltaX || (event.shiftKey ? event.deltaY : 0);
-      const width = event.currentTarget.querySelector<HTMLElement>(`.${styles.ruler}`)?.clientWidth;
-      if (!delta || !width) return;
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? width : 1;
-      props.scrollByTime(delta * unit * seconds / width);
-    }} className={styles.timeline} data-study={study} data-chords={showRibbon} aria-label={props.label ?? "Timeline"}>
+        cancelAnimationFrame(state.frame);
+        state.frame = state.remaining = 0;
+      }}
+      onWheel={event => {
+        if (!props.scrollByTime || event.ctrlKey || event.metaKey) return;
+        if (!event.shiftKey && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+          const ruler = event.currentTarget.querySelector<HTMLElement>(`.${styles.ruler}`)?.getBoundingClientRect();
+          if (!ruler?.width || !props.zoomBy) return;
+          const state = gesture.current;
+          const delta = event.deltaY * (event.deltaMode === 0 ? 1 : 32);
+          if (state.remaining * delta < 0) state.remaining = 0;
+          state.remaining += delta;
+          state.anchor = Math.max(0, Math.min(1, (event.clientX - ruler.left) / ruler.width));
+          if (!state.frame) state.frame = requestAnimationFrame(animateZoom);
+          return;
+        }
+        const delta = event.deltaX || (event.shiftKey ? event.deltaY : 0);
+        const width = event.currentTarget.querySelector<HTMLElement>(`.${styles.ruler}`)?.clientWidth;
+        if (!delta || !width) return;
+        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? width : 1;
+        props.scrollByTime(delta * unit * seconds / width);
+      }} className={styles.timeline} data-study={study} data-chords={showRibbon} aria-label={props.label ?? "Timeline"}>
+      {props.followPlayhead && <span id={shortcuts} hidden>Left and right pan. Plus and minus zoom. Home follows the playhead.</span>}
       {showRibbon && <>
         <div className={styles.heading}>{study ? <Icon name="music" size={15}/> : "Chords"}</div>
         <ChordRibbon {...props}/>
