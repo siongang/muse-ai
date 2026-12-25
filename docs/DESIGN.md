@@ -105,3 +105,11 @@ Use matching viewport sizes and the same fixture across variants. Show normal an
 - Earlier design evidence (held local path `design-evidence/README.md`) and `/design-specimens` are historical/unapproved. Their checks remain useful evidence of what was implemented, not visual approval.
 
 The first [MUS-48](https://linear.app/music-ai-platform/issue/MUS-48) review compared Colored clips, Warm lanes and Quiet grid with identical authored stereo peaks and simulated controls. The user chose to carry the Studio clip treatment into Practice. Original shows dark waveform ink on the blue clip. MIDI shows the piano roll. The overview follows the same choice. Study keeps the roll when notes exist. The Audio Only and Transcribed stories use silent sample peaks. Review real recordings separately, including quiet passages, before extending this treatment to multiple stems.
+
+## Passage selection comparison
+
+[MUS-52](https://linear.app/music-ai-platform/issue/MUS-52) starts with free-time selection. In [Workspace → Shell → Passage Controls](../frontend/src/features/workspace/workspace-shell.stories.tsx), compare the [existing workspace](research/passage-controls/images/range-original-1280.png), [A · Time fields](research/passage-controls/images/range-a-1280.png) and [B · Ruler](research/passage-controls/images/range-b-1280.png). Both use the silent After Hours example with the playhead at 2.62 s, an active 2–6 s loop and a 4–8 s selection.
+
+In A, type the boundaries or take the visible window. B adds a ruler where dragging makes a selection and either handle changes an endpoint. The blue band with handles marks the selection, the amber line underneath marks the active loop and a white vertical line tracks playback. Edit either boundary, switch views and confirm the loop stays put. Only Play loop applies the new range. Focus the timeline and press Home to return to the playhead without seeking.
+
+Both choices are Storybook previews awaiting review. The fixture uses seconds and makes no beat or snap claims. Count-in and groove controls have their own review.

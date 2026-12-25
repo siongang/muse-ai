@@ -5,19 +5,24 @@ import { previewWaveform } from "../timeline/waveform.fixture";
 import { exampleSong } from "@/session/example";
 import type { WorkspaceView } from "./layout";
 import type { WorkspacePlayer } from "@/session/player";
-import { WorkspaceShell } from "./workspace-shell";
+import { SegmentedControl } from "@/design-system/segmented-control";
+import type { PhraseRange } from "@/session/song";
+import passageStyles from "../timeline/passage-editor.module.css";
+import { PassageEditor } from "../timeline/passage-editor";
+import { useWorkspaceModel, WorkspaceSurface, WorkspaceShell } from "./workspace-shell";
 import { ComparisonCanvas } from "./practice-comparison";
 
 const example = exampleSong();
 const transcribed = { ...example, kind: "audio" as const };
 const songs = { midi: example, transcribed, recording: { ...transcribed, notes: [] } };
 
-function usePreview(initialView: WorkspaceView, media: keyof typeof songs) {
+function usePreview(initialView: WorkspaceView, media: keyof typeof songs, initialLoop?: PhraseRange) {
   const song = songs[media];
   const [view, switchView] = useState(initialView);
   const [position, seek] = useState(2.62);
   const [volume, setVolume] = useState(0.8);
-  const [loop, setLoop] = useState(false);
+  const [loop, setLoop] = useState(Boolean(initialLoop));
+  const [range, setRange] = useState(initialLoop);
   const [playing, setPlaying] = useState(false);
   const [pianoSound, setSound] = useState<WorkspacePlayer["pianoSound"]>("electric");
   const [source, setSource] = useState<WorkspacePlayer["source"]>(song.kind === "audio" ? "recording" : "midi");
@@ -31,10 +36,14 @@ function usePreview(initialView: WorkspaceView, media: keyof typeof songs) {
       const now = performance.now();
       const delta = (now - previous) / 1000;
       previous = now;
-      seek(time => loop ? (time + delta) % song.duration : Math.min(time + delta, song.duration));
+      seek(time => {
+        if (!loop) return Math.min(time + delta, song.duration);
+        const { start, end } = range ?? { start: 0, end: song.duration };
+        return start + (Math.max(0, time - start) + delta) % (end - start);
+      });
     }, 40);
     return () => clearInterval(timer);
-  }, [running, song.duration, loop]);
+  }, [running, song.duration, loop, range]);
 
   const player: WorkspacePlayer = {
     position, seek, volume, setVolume, loop, pianoSound, source, setSource,
@@ -48,7 +57,13 @@ function usePreview(initialView: WorkspaceView, media: keyof typeof songs) {
     },
     setPianoSound: async sound => setSound(sound),
   };
-  return { song, player, view, switchView };
+  function playLoop(next: PhraseRange) {
+    setRange(next);
+    setLoop(true);
+    seek(next.start);
+    setPlaying(true);
+  }
+  return { song, player, view, switchView, playLoop, range: loop ? range ?? { start: 0, end: song.duration } : null };
 }
 
 function ShellExample({ initialView, media }: { initialView: WorkspaceView; media: keyof typeof songs }) {
@@ -173,5 +188,54 @@ export const Transcribed: Story = {
     await expect(canvas.getByRole("img", { name: "Full recording waveform" })).toBeVisible();
     await fireEvent.change(level, { target: { value: "0.8" } });
     await fireEvent.change(playhead, { target: { value: "2.62" } });
+  },
+};
+
+function PassageComparison() {
+  const [mode, setMode] = useState("ruler");
+  const { range, playLoop, ...props } = usePreview("practice", "midi", { start: 2, end: 6 });
+  const model = useWorkspaceModel(props);
+  const { session } = model;
+  return <div className={passageStyles.preview}><WorkspaceSurface {...props} model={model} preview feedback={<>
+    <div className={passageStyles.switcher}>
+      <SegmentedControl label="Passage controls" value={mode} onChange={setMode}
+        options={[{ value: "time", label: "A · Time fields" }, { value: "ruler", label: "B · Ruler" }]}/>
+      <span>
+        {mode === "time" ? "Enter seconds to select a passage." : "Drag across the ruler or enter seconds."} Play loop replaces the active loop.
+      </span>
+    </div>
+    <PassageEditor initial={{ start: 4, end: 8 }} visible={session.passage} ruler={mode === "ruler"}
+      duration={props.song.duration} position={props.player.position} loop={range}
+      follow={session.followPlayhead} playLoop={playLoop}/>
+  </>}/></div>;
+}
+
+export const PassageControls: Story = {
+  render: () => <PassageComparison/>,
+};
+
+export const PassageEditing: Story = {
+  ...PassageControls,
+  tags: ["!dev"],
+  play: async ({ canvas, userEvent }) => {
+    const start = canvas.getByRole("textbox", { name: "Start in seconds" });
+    const end = canvas.getByRole("textbox", { name: "End in seconds" });
+    const apply = canvas.getByRole("button", { name: "Play loop" });
+    const cursor = canvas.getByRole("slider", { name: "Seek through song" });
+    await fireEvent.change(start, { target: { value: "9" } });
+    await expect(apply).toBeDisabled();
+    await expect(canvas.getByRole("alert")).toBeVisible();
+    await fireEvent.change(end, { target: { value: "11.5" } });
+    await userEvent.click(canvas.getByRole("radio", { name: "A · Time fields" }));
+    await userEvent.click(canvas.getByRole("radio", { name: "Study" }));
+    await expect(canvas.getByRole("textbox", { name: "Start in seconds" })).toHaveValue("9");
+    await expect(cursor).toHaveValue("2.62");
+    await expect(canvas.getByText("Loop 00:02.00 – 00:06.00")).toBeVisible();
+    await userEvent.click(apply);
+    await userEvent.click(canvas.getByRole("button", { name: "Pause" }));
+    await expect(canvas.getByText("Loop 00:09.00 – 00:11.50")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Use window" }));
+    await expect(start).toHaveValue("8");
+    await expect(canvas.getByText("Loop 00:09.00 – 00:11.50")).toBeVisible();
   },
 };
