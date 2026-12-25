@@ -210,7 +210,7 @@ function ProjectWorkspace({ children, projectId }: Readonly<{ children: React.Re
     return (
       <div className="flex h-screen flex-col items-center justify-center gap-4 bg-black text-zinc-400">
         <p>{error}</p>
-        <Link href="/studio" className="text-cyan-400 hover:text-cyan-300">
+        <Link href="/studio/projects" className="text-cyan-400 hover:text-cyan-300">
           Back to Studio
         </Link>
       </div>
@@ -230,7 +230,7 @@ function ProjectWorkspace({ children, projectId }: Readonly<{ children: React.Re
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
-          <Link href="/studio" className="flex items-center transition-opacity hover:opacity-70">
+          <Link href="/studio/projects" className="flex items-center transition-opacity hover:opacity-70">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600">
               <svg className="h-5 w-5 text-white" fill="currentColor" viewBox="0 0 20 20">
                 <path d="M18 3a1 1 0 00-1.196-.98l-10 2A1 1 0 006 5v9.114A4.369 4.369 0 005 14c-1.657 0-3 .895-3 2s1.343 2 3 2 3-.895 3-2V7.82l8-1.6v5.894A4.37 4.37 0 0015 12c-1.657 0-3 .895-3 2s1.343 2 3 2 3-.895 3-2V3z" />

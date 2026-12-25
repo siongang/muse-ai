@@ -57,3 +57,8 @@
   .brand label span { padding-inline: var(--muse-space-2); font-size: var(--muse-size-sm); }
   .import { padding: 0 5px; }
 }
+
+@media (max-width: 580px) {
+  .header { grid-template-columns: minmax(0, 1fr); }
+  .tools { justify-self: start; flex-wrap: wrap; min-width: 0; }
+}
