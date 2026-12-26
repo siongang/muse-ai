@@ -94,6 +94,13 @@ try {
   await switchTo("Practice");
   assert.equal(await selectedNote.getAttribute("aria-label"), label);
   assert.equal(await loop(), "false");
+  // Only the end of the opening loop is visible after a quarter-window pan.
+  await timeline.press("ArrowRight");
+  assert.equal((await viewport()).start, 2);
+  await button("Loop").click();
+  assert.equal(await position(), 0);
+  assert.equal((await viewport()).start, 0, "Arming left the loop start offscreen");
+  await button("Loop").click();
   const marker = role("group", "Loop range");
   const edge = name => role("slider", "Loop " + name);
   const time = async name => Number(await edge(name).getAttribute("aria-valuenow"));

@@ -85,8 +85,10 @@ export function WorkspaceSurface({
         reset={() => { reset(); resetZoom(); }}/>
       <div className={styles.studio}>
         <WorkspaceTransport waveform={waveform} song={song} player={{ ...player, seek, toggleLoop: () => {
-          if (!player.loop && player.phrase && (player.phrase.end <= start || player.phrase.start >= start + seconds)) {
-            session.followPlayhead();
+          if (!player.loop && player.phrase) {
+            const range = player.phrase;
+            const cue = position >= range.start && position < range.end ? position : range.start;
+            if (cue < start || cue >= start + seconds) session.followPlayhead();
           }
           player.toggleLoop();
         } }} toggleMute={toggleMute} start={start} seconds={seconds}/>
