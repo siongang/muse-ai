@@ -4,6 +4,18 @@ Scope after workspace separation: descriptions of the mixed working tree and pia
 
 Current code owns exact fields through FastAPI OpenAPI, app/schemas, app/capabilities and app/artifacts/schemas.py. This guide consolidates former schema, workflow and frontend migration documents. [Component contracts](COMPONENTS.md) describe planned consumers.
 
+## Create and reopen a recording
+
+On a private host, POST a multipart `file` to `/api/recordings/source-audio` or the existing authorized video ID payload to `/api/recordings/youtube-audio`. Supply a random UUID in `Idempotency-Key` and optionally a `title` query parameter (255 characters maximum). Conversion precedes the transaction that inserts the project and source artifact. HTTP 201 returns the source receipt with both IDs. Analysis is optional.
+
+Reuse the key on retry. While the project exists, the same filename and bytes or same video ID return the original receipt and retain the first saved title. A different source returns 409. A new import uses a fresh key. This key covers the first recording only. For a multitrack project, send a different optional UUID in `Idempotency-Key` for each subsequent `POST /api/projects/{project_id}/artifacts/source-audio`. Reusing a track key with the same filename and bytes returns that artifact. Different content returns 409. A blank `POST /api/projects` can also supply its own key. The first project created for that key wins. Without a key these two endpoints retain their original create-on-each-request behavior.
+
+`GET /api/projects` includes a nullable `original` object with `artifact_id`, `filename` and `duration` in seconds. A project created through the recordings API with exactly one original and no mixer snapshot opens in Practice. Blank, legacy and multi-source projects open in the project editor. Deploy the API before the Studio frontend. No database migration is required.
+
+If a multitrack import stops before its first tree save, `GET /api/projects/{project_id}/tree` reconstructs the original and any additional tracks saved with import keys. This read does not persist a snapshot. A saved tree, including an intentionally empty one, always takes precedence.
+
+`GET /api/recordings?offset=0&limit=25` lists original audio artifacts newest first (maximum 100 per page). The private host has a shared library. Require project authorization before public access. Open `/workspace?recording=<project UUID>&original=<artifact UUID>` without a job. Existing Study links still select an exact job and result. Browser history of transcriptions remains local.
+
 ## Upload and results
 
 1. Create or select an existing project with the project API.

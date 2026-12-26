@@ -8,7 +8,9 @@ import shutil
 import logging
 from pathlib import Path
 from typing import Optional, List, Dict, Any
-from uuid import UUID
+from uuid import UUID, uuid5
+
+from sqlalchemy.exc import IntegrityError
 
 from sqlalchemy.orm import Session
 
@@ -36,10 +38,17 @@ class ProjectService:
         key: str = "C",
         time_signature: Optional[Dict[str, int]] = None,
         description: Optional[str] = None,
+        creation_key: UUID | None = None,
     ) -> Project:
         """Create a new project."""
         ts = time_signature or {"numerator": 4, "denominator": 4}
+        project_id = uuid5(UUID("230ca9c3-8df7-4da3-832c-5bb34fdb9de3"), str(creation_key)) if creation_key else None
+        if project_id:
+            previous = self.get_project(project_id)
+            if previous:
+                return previous
         project = Project(
+            id=project_id,
             name=name,
             tempo=tempo,
             key=key,
@@ -47,7 +56,14 @@ class ProjectService:
             description=description,
         )
         self.db.add(project)
-        self.db.commit()
+        try:
+            self.db.commit()
+        except IntegrityError:
+            self.db.rollback()
+            previous = self.get_project(project_id) if project_id else None
+            if previous:
+                return previous
+            raise
         self.db.refresh(project)
         logger.debug(f"Created project: {project.id} name={name}")
         return project
@@ -64,11 +80,39 @@ class ProjectService:
         """List projects, newest first."""
         return (
             self.db.query(Project)
-            .order_by(Project.updated_at.desc())
+            .order_by(Project.updated_at.desc(), Project.id.desc())
             .limit(limit)
             .offset(offset)
             .all()
         )
+
+    def original_recordings(self, projects: List[Project]) -> dict[UUID, dict]:
+        """Resolve one saved recording per row without opening each project separately."""
+        candidates = [p.id for p in projects if not p.tree_snapshot]
+        if not candidates:
+            return {}
+        rows = self.db.query(Artifact.project_id, Artifact.id, Artifact.artifact_metadata).filter(
+            Artifact.project_id.in_(candidates),
+            Artifact.type == ArtifactType.AUDIO_FILE.value,
+            Artifact.parent_artifact_id.is_(None),
+            Artifact.producing_job_id.is_(None),
+        )
+        originals = {}
+        seen = set()
+        for project_id, artifact_id, metadata in rows:
+            # An extra source can arrive before the multitrack snapshot does.
+            if project_id in seen:
+                originals.pop(project_id, None)
+                continue
+            seen.add(project_id)
+            extra = (metadata or {}).get("extra") or {}
+            if extra.get("import_fingerprint"):
+                originals[project_id] = {
+                    "artifact_id": artifact_id,
+                    "filename": extra.get("filename"),
+                    "duration": metadata.get("duration_seconds"),
+                }
+        return originals
 
     def update_project(
         self,
@@ -145,11 +189,46 @@ class ProjectService:
         return True
 
     def get_tree(self, project_id: UUID) -> Optional[Dict[str, Any]]:
-        """Get object tree snapshot for a project. Returns None if no tree or project not found."""
+        """A saved snapshot, including an explicitly empty one, always wins."""
         project = self.get_project(project_id)
-        if not project:
+        if project is None:
             return None
-        return project.tree_snapshot
+        if project.tree_snapshot is not None:
+            return project.tree_snapshot
+
+        # A batch can be interrupted between uploading its tracks and the first
+        # tree PUT. Reconstruct only the keyed imports, without writing on GET.
+        sources = self.db.query(Artifact).filter_by(
+            project_id=project_id, type=ArtifactType.AUDIO_FILE.value,
+            parent_artifact_id=None, producing_job_id=None,
+        ).order_by(Artifact.created_at, Artifact.id)
+        original = None
+        tracks = []
+        for source in sources:
+            metadata = source.artifact_metadata or {}
+            extra = metadata.get("extra") or {}
+            if extra.get("import_fingerprint"):
+                original = source
+            elif extra.get("track_fingerprint"):
+                tracks.append(source)
+
+        objects = {}
+        if original is not None and tracks:
+            for source in [original, *tracks]:
+                metadata = source.artifact_metadata
+                key = str(source.id)
+                objects[key] = {
+                    "id": key, "type": "audio", "parent_id": None,
+                    "name": metadata["extra"]["filename"],
+                    "created_at": source.created_at, "updated_at": source.created_at,
+                    "metadata": {
+                        "duration": metadata.get("duration_seconds"),
+                        "sampleRate": metadata.get("sample_rate"),
+                        "channels": metadata.get("channels"),
+                        "format": metadata["extra"].get("original_format"),
+                    },
+                }
+        return {"objects": objects, "root_id": None}
 
     def set_tree(self, project_id: UUID, tree: Dict[str, Any]) -> Optional[Project]:
         """Set object tree snapshot for a project. Returns updated project or None."""

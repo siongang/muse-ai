@@ -6,7 +6,7 @@ import { updateStudyReceipt } from "./study-library";
 import type { Song } from "@/session/song";
 import { Icon } from "@/design-system/icons";
 import {
-  FailedTranscriptionError, MissingStudyRevisionError, parseStudyRevision, reopenStudyRevision, studyRevisionHref, type StudyRevision,
+  FailedTranscriptionError, MissingStudyRevisionError, parseStudyRevision, recordingHref, reopenStudyRevision, studyRevisionHref, type StudyRevision,
 } from "./study-reopen";
 import { UnconfirmedSubmissionError } from "./transcribe-audio";
 import styles from "./study.module.css";
@@ -42,6 +42,10 @@ export function ImportDialog({ open, onClose, onSong }: {
   onSong: (song: Song, failure?: FailedTranscriptionError) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const importKey = useRef<string>("");
+  const [songTitle, setSongTitle] = useState("");
+  const [saved, setSaved] = useState("");
+  const [transcribe, setTranscribe] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const request = useRef<{ controller: AbortController; submitting: boolean } | null>(null);
   const [lastSource, setLastSource] = useState<File | string | null>(null);
@@ -90,6 +94,9 @@ export function ImportDialog({ open, onClose, onSong }: {
     setError("");
     setNotice("");
     setUrl("");
+    setTranscribe(false);
+    setSongTitle("");
+    setSaved("");
     setRecovered(undefined);
     setLastSource(null);
     onClose();
@@ -101,7 +108,7 @@ export function ImportDialog({ open, onClose, onSong }: {
     onSong(song, failure);
   }
 
-  async function start(source: File | string | StudyRevision) {
+  async function start(source: File | string | StudyRevision, retry = false) {
     if (request.current) return;
 
     const revision = typeof source === "string" || source instanceof File ? undefined : source;
@@ -116,11 +123,17 @@ export function ImportDialog({ open, onClose, onSong }: {
     setError("");
     setNotice("");
     setRecovered(undefined);
+    setSaved("");
     let confirmed = revision;
     try {
       if (typeof source === "string" || source instanceof File) {
+        if (!retry) importKey.current = crypto.randomUUID();
         setLastSource(source);
         const song = await importSong(source, controller.signal, onProgress, {
+          importKey: importKey.current, originalOnly: !transcribe, songTitle: songTitle.trim(),
+          onSaved(projectId, sourceId) {
+            if (!controller.signal.aborted) setSaved(recordingHref(projectId, sourceId));
+          },
           onDownloadingYouTube() {
             setDownloadingYouTube(true);
           },
@@ -140,7 +153,7 @@ export function ImportDialog({ open, onClose, onSong }: {
             if (!controller.signal.aborted) setWaitingForResult(true);
           },
         });
-        if (!controller.signal.aborted) openResult(song);
+        if (!controller.signal.aborted) openResult(song.kind === "midi" && songTitle.trim() ? { ...song, title: songTitle.trim() } : song);
       } else {
         setLastSource(null);
         const deadline = AbortSignal.timeout(75 * 60_000);
@@ -201,7 +214,12 @@ export function ImportDialog({ open, onClose, onSong }: {
           <Icon name="close" />
         </button>
       </header>
-      <p className={styles.dialogIntro}>Open a MIDI file, a solo piano recording, or a YouTube video.</p>
+      <p className={styles.dialogIntro}>Save a recording to Songs or open a MIDI file locally.</p>
+      <div className={styles.urlForm}>
+        <label htmlFor="song-title">Song name (optional)</label>
+        <div><input id="song-title" placeholder="Use the file or video title" maxLength={255}
+          disabled={busy} value={songTitle} onChange={event => setSongTitle(event.currentTarget.value)} /></div>
+      </div>
       <input
         ref={picker}
         type="file"
@@ -242,6 +260,11 @@ export function ImportDialog({ open, onClose, onSong }: {
           <button type="submit" className={styles.solidButton} aria-label="Import from link" disabled={!url.trim() || busy}><Icon name="link" /> Open</button>
         </div>
       </form>
+      <label className={styles.transcribeOption}>
+        <input type="checkbox" checked={transcribe} disabled={busy}
+          onChange={event => setTranscribe(event.currentTarget.checked)} />
+        Transcribe solo piano during import
+      </label>
       <p className={styles.importHint}>MIDI up to 4 MB is read in your browser. The server processes audio up to 50 MB. Files can be up to 30 minutes long. Only import YouTube audio you have permission to download.</p>
       {(progress || error || notice) && (
         <div className={styles.importFeedback}>
@@ -252,11 +275,17 @@ export function ImportDialog({ open, onClose, onSong }: {
               if (stoppingWait) setLastSource(null);
               setNotice(submissionPending ? "Stopped waiting. The server hasn’t confirmed the submission yet."
                 : waitingForResult ? "Stopped waiting. Transcription can continue in the background."
-                : downloadingYouTube ? "Stopped waiting for the YouTube download." : "Import cancelled.");
+                : downloadingYouTube ? "Stopped waiting for the YouTube download." : "Stopped waiting. Check Songs before importing again.");
             }}>{stoppingWait ? "Stop waiting" : "Cancel import"}</button>
           ) : lastSource && !busy ? (
-            <button type="button" className={styles.outlineButton} onClick={() => { if (lastSource) void start(lastSource); }}>Retry</button>
+            <button type="button" className={styles.outlineButton} onClick={() => { if (lastSource) void start(lastSource, true); }}>Retry</button>
           ) : null}
+        </div>
+      )}
+      {saved && !busy && !recovered && (error || submissionWarning) && (
+        <div className={styles.importFeedback}>
+          <p>The original is saved in Songs.</p>
+          <a className={styles.outlineButton} href={saved}>Open original</a>
         </div>
       )}
       {submissionWarning && (

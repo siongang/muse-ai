@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Icon, MuseMark } from "@/design-system/icons";
-import { NewProjectPreview, type Flow } from "./new-project-preview";
+import { ProjectColumns, ProjectHeader, ProjectSidebar, ProjectTools, type Section } from "./project-controls";
+import { Icon } from "@/design-system/icons";
+import { NewProjectDialog, type Flow } from "./new-project-dialog";
 import { ActionButton, IconButton, ToggleButton } from "@/design-system/primitives";
 import { ProjectCard, ProjectRow, ProjectStar } from "./project-items";
 import { Cover } from "./project-covers";
@@ -23,12 +24,8 @@ const demos = [
   ["Orbit", "Fusion", "MIDI", "3:31"],
   ["Side B", "Funk", "Audio", "4:02"],
 ];
-const sections = ["Projects", "Demo projects", "Notifications"] as const;
-const sectionIcons = { Projects: "waveform", "Demo projects": "music", Notifications: "bell" } as const;
-
 const layouts = ["A", "B", "C"] as const;
 type Layout = typeof layouts[number];
-type Section = typeof sections[number];
 const examples = [...demos, ...projects];
 const review = {
   A: "Demo shelf", B: "Compact list", C: "Cover grid",
@@ -83,21 +80,8 @@ export function HomeReview({ initial = "A", palette, flow, compareFlows = false,
         <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
     </>;
   }
-  const toolbar = <div className={s.tools}>
-    <label className={s.search}><Icon name="search"/><input type="search" value={query} placeholder="Search projects" aria-label="Search projects" onChange={e => setQuery(e.target.value)}/></label>
-    <label className={s.sort}><Icon name="sort"/><select value={sort} onChange={e => setSort(e.target.value)} aria-label="Sort projects">
-      <option>Last updated</option><option>Name</option><option>Oldest first</option>
-    </select><Icon name="down"/></label>
-  </div>;
   return <><div className={s.shell} data-layout={layout} data-palette={layout === "A" ? color : undefined}>
-    <aside className={s.sidebar}>
-      <div className={s.brand}><MuseMark/>Muse</div>
-      <nav aria-label="Studio">
-        {sections.map(item => <button key={item} aria-current={section === item ? "page" : undefined} onClick={() => navigate(item)}>
-          <Icon name={sectionIcons[item]}/><span>{item}</span>
-        </button>)}
-      </nav>
-      <button className={s.download} onClick={() => setPanel("download")}><Icon name="download"/><span>Download for Mac</span></button>
+    <ProjectSidebar section={section} navigate={navigate} onDownload={() => setPanel("download")}>
       {flow ? null : palette ? <div className={s.review}>
         <span>Colour preview</span>
         <div className={s.palettes} role="group" aria-label="Compare colours">
@@ -109,16 +93,10 @@ export function HomeReview({ initial = "A", palette, flow, compareFlows = false,
         <div role="group" aria-label="Compare home layouts">{layouts.map(item => <ToggleButton key={item} pressed={layout === item}
           title={review[item]} onPressedChange={() => { setLayout(item); setSection("Projects"); main.current?.scrollTo(0,0); }}>{item}</ToggleButton>)}</div>
       </div>}
-    </aside>
+    </ProjectSidebar>
     <main className={s.main} ref={main}>
       <div className={s.content}>
-        <header className={s.heading}>
-          <h1>{section}</h1>
-          {!inbox && <div className={s.actions}>
-            <ActionButton onClick={() => setCreation("import")}><Icon name="import" size={17}/>Import</ActionButton>
-            <ActionButton tone="primary" className={s.primary} onClick={() => setCreation("new")}><Icon name="plus" size={19}/>New project</ActionButton>
-          </div>}
-        </header>
+        <ProjectHeader section={section} setCreation={setCreation}/>
         {inbox ? <div className={s.empty}><Icon name="bell"/>No notifications yet</div> : <>
           {layout === "A" && !demo && !query && !favorites && <section className={s.demos}>
             <div className={s.subhead}><h2>Demo projects</h2><button onClick={() => navigate("Demo projects")}>View all <Icon name="right" size={15}/></button></div>
@@ -134,7 +112,7 @@ export function HomeReview({ initial = "A", palette, flow, compareFlows = false,
                 <ToggleButton pressed={!favorites} onPressedChange={() => setFavorites(false)}>All projects</ToggleButton>
                 <ToggleButton pressed={favorites} onPressedChange={() => setFavorites(true)}>Starred</ToggleButton>
               </div>}
-              {toolbar}
+              <ProjectTools query={query} setQuery={setQuery} sort={sort} setSort={setSort}/>
             </div>
             {!items.length ? <div className={s.empty}>No matching projects<button className={s.reset} onClick={() => navigate(section)}>Show all</button></div> :
               gallery ? <div className={s.grid}>{items.map(i =>
@@ -145,7 +123,7 @@ export function HomeReview({ initial = "A", palette, flow, compareFlows = false,
                 </article>
               )}</div> : <div className={s.split}>
                 <div className={s.table}>
-                  <div className={s.legend}><span>Project</span><span>Format</span><span>Duration</span><span>Updated</span></div>
+                  <ProjectColumns/>
                   {items.map(i => <ProjectRow key={i} cover={i}
                     name={examples[i][0]} artist={examples[i][1]} format={examples[i][2]}
                     duration={examples[i][3]} updated={examples[i][4]}
@@ -168,7 +146,7 @@ export function HomeReview({ initial = "A", palette, flow, compareFlows = false,
         <><h2>Download for Mac</h2><p>The Mac app isn’t available yet.</p></>}
     </dialog>
   </div>
-  {creation && <NewProjectPreview initial={creation === "import" ? "B" : selectedFlow}
+  {creation && <NewProjectDialog initial={creation === "import" ? "B" : selectedFlow}
     startWithFile={creation === "import"} compare={compareFlows} onDismiss={next => {
     if (creation === "new") setSelectedFlow(next);
     setCreation(null);

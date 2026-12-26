@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status as http_status
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, Request, UploadFile, status as http_status
 from sqlalchemy.orm import Session
 
 from app.artifacts.service import ArtifactService
@@ -13,6 +13,7 @@ from app.schemas.artifact import (
     ArtifactMetadataResponse,
     ArtifactResponse,
     SourceAudioUploadResponse,
+    RecordingSummary,
     YouTubeAudioRequest,
 )
 from app.services.audio_conversion_service import AudioConversionService
@@ -20,12 +21,15 @@ from app.services.project_service import ProjectService
 from app.services.source_audio_ingest import (
     SourceAudioIngestError,
     ingest_source_audio,
+    list_recordings,
+    recording_id,
     ingest_youtube_audio,
 )
 from app.storage.local_storage import LocalStorage
 from app.storage.durable import get_durable_storage
 from app.storage.media_response import media_response
 
+recordings = APIRouter(prefix="/recordings", tags=["recordings"])
 router = APIRouter(tags=["project-artifacts"])
 
 
@@ -68,10 +72,73 @@ def _to_response(artifact) -> ArtifactResponse:
     )
 
 
+@recordings.get("", response_model=list[RecordingSummary])
+def recordings_index(
+    offset: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=100),
+    artifact_service: ArtifactService = Depends(get_artifact_service),
+):
+    return list_recordings(artifact_service, offset, limit)
+
+
+@recordings.post("/source-audio", response_model=SourceAudioUploadResponse, status_code=http_status.HTTP_201_CREATED)
+def create_recording(
+    file: UploadFile = File(...),
+    idempotency_key: UUID = Header(),
+    title: str | None = Query(None, max_length=255),
+    artifact_service: ArtifactService = Depends(get_artifact_service),
+    storage: LocalStorage = Depends(get_storage),
+    conversion_service: AudioConversionService = Depends(get_conversion_service),
+):
+    try:
+        return ingest_source_audio(
+            project_id=recording_id(idempotency_key),
+            new_project=True,
+            title=title,
+            file=file.file,
+            filename=file.filename or "",
+            file_size=file.size,
+            artifact_service=artifact_service,
+            storage=storage,
+            conversion_service=conversion_service,
+        )
+    except SourceAudioIngestError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+
+@recordings.post("/youtube-audio", response_model=SourceAudioUploadResponse, status_code=http_status.HTTP_201_CREATED)
+def create_youtube_recording(
+    body: YouTubeAudioRequest,
+    idempotency_key: UUID = Header(),
+    title: str | None = Query(None, max_length=255),
+    artifact_service: ArtifactService = Depends(get_artifact_service),
+    storage: LocalStorage = Depends(get_storage),
+    conversion_service: AudioConversionService = Depends(get_conversion_service),
+):
+    if os.getenv("MUSICAI_YOUTUBE_IMPORT") != "1":
+        raise HTTPException(
+            status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="YouTube audio import is disabled on this server. Import the original audio or a MIDI file.",
+        )
+    try:
+        return ingest_youtube_audio(
+            project_id=recording_id(idempotency_key),
+            new_project=True,
+            title=title,
+            video_id=body.video_id,
+            artifact_service=artifact_service,
+            storage=storage,
+            conversion_service=conversion_service,
+        )
+    except SourceAudioIngestError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+
 @router.post("/source-audio", response_model=SourceAudioUploadResponse, status_code=http_status.HTTP_201_CREATED)
 def upload_source_audio(
     project_id: UUID,
     file: UploadFile = File(...),
+    idempotency_key: UUID | None = Header(None),
     artifact_service: ArtifactService = Depends(get_artifact_service),
     project_service: ProjectService = Depends(get_project_service),
     storage: LocalStorage = Depends(get_storage),
@@ -81,6 +148,7 @@ def upload_source_audio(
     try:
         return ingest_source_audio(
             project_id=project_id,
+            track_key=idempotency_key,
             file=file.file,
             filename=file.filename or "",
             file_size=file.size,

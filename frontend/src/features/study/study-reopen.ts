@@ -113,7 +113,7 @@ type Artifact = {
   type: string;
   parent_artifact_id: string | null;
   producing_job_id: string | null;
-  metadata?: { duration_seconds?: number; extra?: { filename?: unknown; youtube_title?: unknown } };
+  metadata?: { duration_seconds?: number; extra?: { filename?: unknown; youtube_title?: unknown; recording_title?: unknown } };
 };
 
 function assertRevision(revision: StudyRevision) {
@@ -199,7 +199,13 @@ async function loadJob(revision: StudyRevision, signal: AbortSignal) {
   return readStudyData<Job>(`${projectPath(revision.projectId)}/jobs/${revision.jobId}`, signal);
 }
 
-async function loadSource(projectId: string, sourceId: string, signal: AbortSignal): Promise<Song> {
+export function recordingHref(projectId: string, sourceId: string) {
+  if (!uuid.test(projectId) || !uuid.test(sourceId)) throw new Error(invalidLink);
+  return `/workspace?recording=${projectId}&original=${sourceId}`;
+}
+
+export async function loadSource(projectId: string, sourceId: string, signal: AbortSignal): Promise<Song> {
+  if (!uuid.test(projectId) || !uuid.test(sourceId)) throw new Error(invalidLink);
   const artifact = await readStudyData<Artifact>(artifactPath(projectId, sourceId), signal);
   if (artifact.id !== sourceId || artifact.project_id !== projectId || artifact.type !== "audio_file" ||
     artifact.parent_artifact_id != null || artifact.producing_job_id != null) {
@@ -209,13 +215,14 @@ async function loadSource(projectId: string, sourceId: string, signal: AbortSign
   if (!isTime(duration) || duration === 0 || duration > MAX_STUDY_DURATION) {
     throw new Error("This recording has an unsupported duration.");
   }
-  const { filename, youtube_title: youtubeTitle } = artifact.metadata?.extra ?? {};
+  const { filename, youtube_title: youtubeTitle, recording_title: title } = artifact.metadata?.extra ?? {};
   const filenameTitle = typeof filename === "string" && !/[/\\]/.test(filename)
     ? filename.replace(/\.[^.]+$/, "").trim() : "";
   return {
     id: sourceId,
     kind: "audio",
-    title: (typeof youtubeTitle === "string" && youtubeTitle.trim()) || filenameTitle || "Piano recording",
+    recording: { projectId, sourceId },
+    title: (typeof title === "string" && title.trim()) || (typeof youtubeTitle === "string" && youtubeTitle.trim()) || filenameTitle || "Piano recording",
     duration,
     notes: [],
     audioUrl: `/api${downloadPath(projectId, sourceId)}`,

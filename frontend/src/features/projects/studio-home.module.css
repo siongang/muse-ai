@@ -257,3 +257,14 @@ button:hover > .art svg { transform: scale(1.045); }
   .art svg, .shell button { transition: none; }
   button:hover > .art svg { transform: none; }
 }
+
+.message, .songs {
+  display: flex;
+  align-items: center;
+  gap: var(--muse-space-3);
+  padding-block: var(--muse-space-5);
+  font-size: var(--muse-size-md);
+  color: var(--sub);
+}
+.songs { color: var(--muse-blue); width: fit-content; gap: var(--muse-space-1); }
+.songs:hover { text-decoration: underline; }

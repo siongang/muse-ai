@@ -40,8 +40,10 @@ class ArtifactService:
         parent_artifact_id: UUID | None = None,
         metadata: ArtifactMetadata | None = None,
         file_size_bytes: int | None = None,
+        artifact_id: UUID | None = None,
     ) -> Artifact:
         artifact = Artifact(
+            id=artifact_id,
             type=artifact_type.value,
             project_id=project_id,
             storage_path=storage_path,

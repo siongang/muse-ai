@@ -492,3 +492,5 @@
 @media (prefers-reduced-motion: reduce) {
   .workspace *, .workspace *::before, .workspace *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+.transcribeOption { display: flex; gap: 8px; align-items: center; margin-top: 16px; font-size: 13px; }

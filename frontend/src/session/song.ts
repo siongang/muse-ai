@@ -26,6 +26,7 @@ export type Song = {
   audio?: ArrayBuffer;
   audioUrl?: string;
   midiUrl?: string;
+  recording?: { projectId: string; sourceId: string };
   artifacts?: {
     projectId: string;
     sourceId: string;
