@@ -80,7 +80,12 @@ export function WorkspaceSurface({
         hasNotes={hasNotes} canStudy={hasNotes || !!studyReady} settings={settings} update={update} hasVideo={Boolean(video)} attachVideo={attachVideo}
         reset={() => { reset(); resetZoom(); }}/>
       <div className={styles.studio}>
-        <WorkspaceTransport waveform={waveform} song={song} player={{ ...player, seek }} toggleMute={toggleMute} start={start} seconds={seconds}/>
+        <WorkspaceTransport waveform={waveform} song={song} player={{ ...player, seek, toggleLoop: () => {
+          if (!player.loop && player.phrase && (player.phrase.end <= start || player.phrase.start >= start + seconds)) {
+            session.followPlayhead();
+          }
+          player.toggleLoop();
+        } }} toggleMute={toggleMute} start={start} seconds={seconds}/>
         {feedback}
         <div className={styles.body}>
           <div className={styles.editor}>
@@ -100,6 +105,9 @@ export function WorkspaceSurface({
             </div>}
             <PianoTimeline bpm={song.bpm} tempoMap={song.tempoMap} zoomReset={session.zoomReset} followPlayhead={session.followPlayhead} scrollByTime={session.scrollByTime} zoomBy={session.zoomBy} label={region && region + " · Timeline"} visible={notes} bounds={timeline.bounds} waveform={waveform} source={player.source}
               fitSong={session.fitSong} duration={song.duration}
+              loopControl={player.phrase && player.setPhrase ? {
+                range: player.phrase, active: player.loop, duration: song.duration, change: player.setPhrase,
+              } : undefined}
               chords={chords} study={study} position={position} start={start}
               seconds={seconds} seek={seek} seekInView={session.seekInView} selectNote={selectNote} selected={selected} showChords={showChords}
               names={settings.names} pedal={settings.pedal} toggleMute={toggleMute} volume={player.volume} setVolume={player.setVolume}

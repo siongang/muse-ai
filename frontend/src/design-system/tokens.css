@@ -67,9 +67,11 @@
   --muse-transport-button: linear-gradient(#fafafa, #dedee1);
   --muse-display: linear-gradient(#23252b, #2d3037);
   --muse-display-text: #d8e6f4;
-  --muse-loop: linear-gradient(#7561ad, #64499d);
+  --muse-loop: var(--muse-active);
+  --muse-loop-idle: #94a0b0;
   --muse-ruler-face: #242529;
   --muse-ruler-label-height: 18px;
+  --muse-ruler-loop-height: 12px;
 
   /* The playhead stays distinct from sounding notes and the visible passage. */
   --muse-playhead: white;

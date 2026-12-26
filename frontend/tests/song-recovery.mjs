@@ -554,6 +554,21 @@ try {
   await page.mouse.move(track.x + track.width / 2, track.y + track.height / 2, { steps: 4 });
   await page.mouse.up();
   assert.ok(Math.abs(Number(await seek.inputValue()) - duration / 2) < .05);
+  const startHandle = page.getByRole('slider', { name: 'Loop start' });
+  const endHandle = page.getByRole('slider', { name: 'Loop end' });
+  await startHandle.press('Shift+ArrowRight');
+  await endHandle.press('Shift+ArrowLeft');
+  assert.equal(await startHandle.getAttribute('aria-valuenow'), '0.5');
+  assert.equal(await endHandle.getAttribute('aria-valuenow'), '3.5');
+  await button('Loop').click();
+  assert.equal(Number(await seek.inputValue()), .5, 'An armed recording loop cues the start');
+  await seek.fill('3.3');
+  await button('Play').click();
+  await button('Pause').waitFor();
+  await page.waitForFunction(input => input.valueAsNumber >= .5 && input.valueAsNumber < 1, await seek.elementHandle());
+  await button('Pause').click();
+  await button('Loop').click();
+  assert.equal(await endHandle.getAttribute('aria-valuenow'), '3.5');
   assert.equal(submissions.length, beforeOriginal, 'Opening an original does not submit transcription');
 
   console.log('Passed revision recovery, import cancellation, explicit reopening, upload validation and local MIDI.');

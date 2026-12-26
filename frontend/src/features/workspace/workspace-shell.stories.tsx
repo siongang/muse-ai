@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { expect, fireEvent, within } from "storybook/test";
 import { previewWaveform } from "../timeline/waveform.fixture";
+import { initialLoopRange } from "@/session/loop-range";
 import { exampleSong } from "@/session/example";
 import type { WorkspaceView } from "./layout";
 import type { WorkspacePlayer } from "@/session/player";
@@ -17,12 +18,15 @@ function usePreview(initialView: WorkspaceView, media: keyof typeof songs) {
   const [view, switchView] = useState(initialView);
   const [position, seek] = useState(2.62);
   const [volume, setVolume] = useState(0.8);
+  const [phrase, setPhrase] = useState(() => initialLoopRange(song));
   const [loop, setLoop] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [pianoSound, setSound] = useState<WorkspacePlayer["pianoSound"]>("electric");
   const [source, setSource] = useState<WorkspacePlayer["source"]>(song.kind === "audio" ? "recording" : "midi");
 
-  const running = playing && position < song.duration;
+  const running = playing && (loop || position < song.duration);
+  const start = phrase?.start ?? 0;
+  const end = phrase?.end ?? song.duration;
   // Only animate the playhead. Storybook never opens an audio device.
   useEffect(() => {
     if (!running) return;
@@ -31,16 +35,23 @@ function usePreview(initialView: WorkspaceView, media: keyof typeof songs) {
       const now = performance.now();
       const delta = (now - previous) / 1000;
       previous = now;
-      seek(time => loop ? (time + delta) % song.duration : Math.min(time + delta, song.duration));
+      seek(time => {
+        if (!loop) return Math.min(time + delta, song.duration);
+        if (time < start || time >= end) return start;
+        return start + (time - start + delta) % (end - start);
+      });
     }, 40);
     return () => clearInterval(timer);
-  }, [running, song.duration, loop]);
+  }, [running, song.duration, loop, start, end]);
 
   const player: WorkspacePlayer = {
-    position, seek, volume, setVolume, loop, pianoSound, source, setSource,
+    position, seek, volume, setVolume, loop, phrase, setPhrase, pianoSound, source, setSource,
     waveform: song.kind === "audio" ? previewWaveform : undefined,
     playing: running, starting: false, soundLoading: false,
-    toggleLoop: () => setLoop(!loop),
+    toggleLoop: () => {
+      if (!loop && (position < start || position >= end)) seek(start);
+      setLoop(!loop);
+    },
     pause: () => setPlaying(false),
     toggle: () => {
       if (position >= song.duration) { seek(0); setPlaying(true); }
@@ -79,10 +90,22 @@ type Story = StoryObj<typeof meta>;
 export const Practice: Story = {
   play: async ({ canvas, userEvent }) => {
     const loop = canvas.getByRole("button", { name: "Loop" });
+    const marker = canvas.getByRole("group", { name: "Loop range" });
+    const left = canvas.getByRole("slider", { name: "Loop start" });
+    const right = canvas.getByRole("slider", { name: "Loop end" });
+    await expect(marker).toHaveAttribute("data-active", "false");
+    left.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(left).toHaveAttribute("aria-valuenow", "0.05");
+    right.focus();
+    await userEvent.keyboard("{Shift>}{ArrowLeft}{/Shift}");
+    await expect(right).toHaveAttribute("aria-valuenow", "3.5");
     await userEvent.click(loop);
+    await expect(marker).toHaveAttribute("data-active", "true");
     const chords = canvas.getByRole("button", { name: "Chords" });
     await userEvent.click(chords);
     await userEvent.click(canvas.getByRole("radio", { name: "Study" }));
+    await expect(canvas.getByRole("slider", { name: "Loop end" })).toHaveAttribute("aria-valuenow", "3.5");
     await expect(chords).toHaveAttribute("aria-pressed", "true");
     await expect(canvas.getByRole("complementary", { name: "Inspector" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Loop" })).toHaveAttribute("aria-pressed", "true");

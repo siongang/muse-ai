@@ -1,5 +1,6 @@
 import { AudioEngine, type PreparedTransportSession } from '../audio-engine/core';
-import { minimumLoopSeconds } from '../audio-engine/core/clock';
+import { MIN_LOOP_SECONDS } from '@/session/loop-range';
+import { enterLoop, minimumLoopSeconds } from '../audio-engine/core/clock';
 import { loadAcousticPiano, type AcousticPianoBank } from '../audio-engine/adapters/acoustic-piano';
 import { createAudition, pianoBank, type PianoBank } from './piano-sound';
 import { decodeRecording, prepareStudySource } from './player-source';
@@ -341,7 +342,10 @@ export class StudyPlayer {
   setPhrase = (phrase: PhraseRange | null): void => {
     if (this.abort.signal.aborted) return;
     if (phrase && (!Number.isFinite(phrase.start) || !Number.isFinite(phrase.end) ||
-        phrase.start < 0 || phrase.end > this.song.duration || phrase.end - phrase.start < 0.05)) return;
+        phrase.start < 0 || phrase.end > this.song.duration ||
+        phrase.end - phrase.start + Number.EPSILON * phrase.end < MIN_LOOP_SECONDS)) return;
+    const previous = this.snapshot.phrase;
+    if (previous?.start === phrase?.start && previous?.end === phrase?.end) return;
     this.update({ phrase });
     if (this.loaded && this.snapshot.loop) this.refreshLoop();
   };
@@ -360,15 +364,18 @@ export class StudyPlayer {
     if (this.abort.signal.aborted) return;
     const loop = !this.snapshot.loop;
     this.update({ loop });
-    if (this.loaded) this.refreshLoop();
+    if (this.loaded) this.refreshLoop(loop);
+    else if (loop) this.update({ position: enterLoop(this.snapshot.position, this.snapshot.phrase) });
   };
 
-  private refreshLoop(): void {
+  private refreshLoop(arming = false): void {
     const resume = this.snapshot.playing || this.snapshot.starting;
     const position = this.clampPosition(this.engine.getCurrentTime());
     if (resume) this.pause();
     this.applyLoop();
-    this.seek(position);
+    // Arming cues a paused cursor outside the range. Editing a paused range
+    // leaves that cursor untouched until the clock enters the loop on Play.
+    this.seek(arming ? enterLoop(position, this.snapshot.phrase) : position);
     if (resume) void this.start();
   }
 
