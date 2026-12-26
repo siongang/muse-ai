@@ -214,7 +214,7 @@ export function ImportDialog({ open, onClose, onSong }: {
           <Icon name="close" />
         </button>
       </header>
-      <p className={styles.dialogIntro}>Save a recording to Songs or open a MIDI file locally.</p>
+      <p className={styles.dialogIntro}>Save a recording or open a MIDI file locally.</p>
       <div className={styles.urlForm}>
         <label htmlFor="song-title">Song name (optional)</label>
         <div><input id="song-title" placeholder="Use the file or video title" maxLength={255}
@@ -275,7 +275,7 @@ export function ImportDialog({ open, onClose, onSong }: {
               if (stoppingWait) setLastSource(null);
               setNotice(submissionPending ? "Stopped waiting. The server hasn’t confirmed the submission yet."
                 : waitingForResult ? "Stopped waiting. Transcription can continue in the background."
-                : downloadingYouTube ? "Stopped waiting for the YouTube download." : "Stopped waiting. Check Songs before importing again.");
+                : downloadingYouTube ? "Stopped waiting for the YouTube download." : "Stopped waiting. Check Projects before importing again.");
             }}>{stoppingWait ? "Stop waiting" : "Cancel import"}</button>
           ) : lastSource && !busy ? (
             <button type="button" className={styles.outlineButton} onClick={() => { if (lastSource) void start(lastSource, true); }}>Retry</button>
@@ -284,7 +284,7 @@ export function ImportDialog({ open, onClose, onSong }: {
       )}
       {saved && !busy && !recovered && (error || submissionWarning) && (
         <div className={styles.importFeedback}>
-          <p>The original is saved in Songs.</p>
+          <p>The original is saved in Projects.</p>
           <a className={styles.outlineButton} href={saved}>Open original</a>
         </div>
       )}

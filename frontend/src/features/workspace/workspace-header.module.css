@@ -53,7 +53,7 @@
 @media(max-width: 455px) {
   .tool { padding-inline: 7px; gap: var(--muse-space-half); font-size: var(--muse-size-sm); }
   .tools { gap: var(--muse-space-1); }
-  .tool svg:first-child, .brand > span { display: none; }
+  .tool svg:first-child:not(:only-child), .brand > span { display: none; }
   .brand label span { padding-inline: var(--muse-space-2); font-size: var(--muse-size-sm); }
   .import { padding: 0 5px; }
 }

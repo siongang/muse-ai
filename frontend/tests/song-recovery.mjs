@@ -165,6 +165,7 @@ try {
       return route.fulfill({ json: job(submittedJobId, 'queued') });
     }
     if (request.method() === 'GET') {
+      if (path === '/api/projects') return route.fulfill({ json: [] });
       if (path === '/api/recordings') return route.fulfill({
         json: [{ project_id: projectId, artifact_id: sourceId, title, filename: title + '.wav' }],
       });
@@ -192,6 +193,12 @@ try {
   const download = page.getByRole('link', { name: 'Download MIDI', exact: true });
   const retry = button('Retry transcription');
   const openNotes = button('Open notes');
+  const study = page.getByRole('radio', { name: 'Study', exact: true });
+  const practice = page.getByRole('radio', { name: 'Practice', exact: true });
+  async function assertPracticeOnly() {
+    assert.ok(await study.isDisabled(), 'Study needs piano notes');
+    assert.ok(await practice.isChecked(), 'Recordings without notes stay in Practice');
+  }
   const selectedJobId = () => new URL(page.url()).searchParams.get('jobId');
 
   async function waitForPlaybackPast(position) {
@@ -237,6 +244,7 @@ try {
   await page.goto(studyUrl(failedId));
   await heading.waitFor();
   await retry.waitFor();
+  await assertPracticeOnly();
   assert.equal(selectedJobId(), failedId);
   assert.equal(submissions.length, 0, 'Opening a failed revision does not submit a job');
   await playOriginal(5);
@@ -247,6 +255,7 @@ try {
   const beforeRetry = Number(await seek.inputValue());
   await retry.click();
   await page.getByText('Waiting for transcription…', { exact: true }).waitFor();
+  await assertPracticeOnly();
   await assertUninterrupted(beforeRetry);
   assert.equal(await retry.count(), 0);
   assert.deepEqual(submissions, [{
@@ -297,7 +306,11 @@ try {
   await openNotes.waitFor();
   assert.equal(await download.count(), 0, 'A retry that finishes before the first poll still needs explicit selection');
   await assertUninterrupted(beforeFastRetry);
-  await openNotes.click();
+  assert.ok(await study.isEnabled());
+  assert.ok(await practice.isChecked(), 'Completion should not switch views during playback');
+  await button('Dismiss recording notice').click();
+  await study.check();
+  await page.getByRole('group', { name: 'Piano notes' }).waitFor();
   await assertResult(newerId, 'E4');
 
   submittedJobId = emptyId;
@@ -311,12 +324,14 @@ try {
   jobStatuses.set(emptyId, 'succeeded');
   const emptyNotice = page.getByText('No piano notes detected. You can still play the recording.', { exact: true });
   await emptyNotice.waitFor();
+  await assertPracticeOnly();
   assert.equal(await openNotes.count(), 0, 'Empty results offer no notes to open');
   await assertUninterrupted(beforeEmptyRetry);
 
   const beforeEmptyPlay = recordingReads;
   await page.goto(studyUrl(emptyId));
   await emptyNotice.waitFor();
+  await assertPracticeOnly();
   assert.equal(selectedJobId(), emptyId);
   assert.equal(await page.getByRole('group', { name: 'Playback source' }).count(), 0);
   await playOriginal();
@@ -355,6 +370,7 @@ try {
   await dialog.getByRole('alert').filter({ hasText: /MIDI file is incomplete or invalid/ }).waitFor();
   await file('Local Piano.mid', 'audio/midi', midiFile(60));
   await page.getByRole('heading', { name: 'Local Piano', level: 1, exact: true }).waitFor();
+  assert.ok(await study.isEnabled(), 'Local MIDI already has notes');
   assert.equal(submissions.length, 4);
 
   await button('Import song').click();
@@ -372,7 +388,7 @@ try {
   await dialogButton('Cancel import').click();
   finishUpload();
   holdUpload = undefined;
-  await dialog.getByText('Stopped waiting. Check Songs before importing again.', { exact: true }).waitFor();
+  await dialog.getByText('Stopped waiting. Check Projects before importing again.', { exact: true }).waitFor();
   await closeImport();
   await button('Import song').click();
   await dialog.getByRole('checkbox').check();
@@ -469,6 +485,7 @@ try {
   await openRecording.click();
   await heading.waitFor();
   await retry.waitFor();
+  await assertPracticeOnly();
   assert.equal(selectedJobId(), failedId);
   assert.equal(submissions.length, beforeFailedImport + 1, 'Opening the original recording does not submit a job');
   await playOriginal();
@@ -479,9 +496,15 @@ try {
   assert.equal(submissions.length, beforeFailedImport + 2, 'Only an explicit retry submits a new job for the same source');
   assert.deepEqual(submissions.at(-1), submissions.at(-2));
 
-  const openSongs = () => page.getByRole('link', { name: 'Songs', exact: true }).click();
+  const openSavedRecordings = async () => {
+    const home = page.getByRole('link', { name: 'Back to projects' });
+    await home.waitFor();
+    assert.equal(await page.getByRole('link', { name: 'Songs', exact: true }).count(), 0);
+    await home.click();
+    await page.getByRole('link', { name: 'Saved recordings and transcriptions' }).click();
+  };
   const savedRow = jobId => page.locator('a[href*="jobId=' + jobId + '"]');
-  await openSongs();
+  await openSavedRecordings();
   await savedRow(retryId).waitFor();
   await page.reload();
   await savedRow(retryId).waitFor();
@@ -491,7 +514,7 @@ try {
   await savedRow(retryId).click();
   await assertResult(retryId, 'C4');
   assert.equal(submissions.length, beforeFailedImport + 2, 'A library link reopens the exact revision without resubmitting');
-  await openSongs();
+  await openSavedRecordings();
   await page.getByRole('link', { name: 'New song' }).click();
   await dialog.waitFor();
   await closeImport();
@@ -504,9 +527,33 @@ try {
   assert.equal(new URL(page.url()).searchParams.get('original'), sourceId);
   await page.reload();
   await button('Transcribe piano').waitFor();
-  await openSongs();
+  await openSavedRecordings();
   await page.locator('a[href*="original=' + sourceId + '"]').click();
   await button('Transcribe piano').waitFor();
+  await assertPracticeOnly();
+  const waveform = page.getByRole('img', { name: 'Recording waveform', exact: true });
+  await waveform.waitFor();
+  assert.equal((await waveform.boundingBox()).height, 96);
+  await button('C4').click();
+  await page.keyboard.press('Space');
+  await waitForPlaybackPast(.1);
+  await page.keyboard.press('Space');
+  await button('Play').waitFor();
+  const timeline = page.getByRole('region', { name: 'Timeline' });
+  const windowSlider = page.getByRole('slider', { name: 'Seek in timeline' });
+  for (let step = 0; step < 5; step++) await timeline.press('-');
+  assert.equal(Number(await windowSlider.getAttribute('max')), duration);
+  assert.equal(Number(await windowSlider.getAttribute('min')), 0);
+  await seek.fill('4');
+  const head = await page.getByTitle('Drag playhead').boundingBox();
+  const track = await waveform.boundingBox();
+  await page.mouse.click(track.x + track.width / 3, track.y + track.height / 2);
+  assert.equal(Number(await seek.inputValue()), 4, 'Clicking the waveform must not seek');
+  await page.mouse.move(head.x + head.width / 2, head.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(track.x + track.width / 2, track.y + track.height / 2, { steps: 4 });
+  await page.mouse.up();
+  assert.ok(Math.abs(Number(await seek.inputValue()) - duration / 2) < .05);
   assert.equal(submissions.length, beforeOriginal, 'Opening an original does not submit transcription');
 
   console.log('Passed revision recovery, import cancellation, explicit reopening, upload validation and local MIDI.');
@@ -525,6 +572,9 @@ try {
   await page.goto(url);
   await example.waitFor();
   await button('Import song').click();
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('checkbox').press('Space');
+  assert.equal(await dialog.getByRole('checkbox').isChecked(), false, 'Space stays inside import controls');
   await dialog.getByRole('checkbox').check();
   await importLink('https://www.youtube.com/playlist?list=PL123');
   await dialog.getByRole('alert').filter({ hasText: /single video/ }).waitFor();

@@ -46,6 +46,39 @@ test("pan and anchored zoom stay bounded, with no spurious detachment on short s
   assert.equal(zoomViewport(view, 40, 0, NaN, 0), view);
   assert.equal(zoomViewport(view, 40, 0, 20, NaN), view);
   assert.equal(panViewport(view, 40, 0, NaN), view);
-  assert.deepEqual(zoomViewport(view, 40, 40, 1000, 0), { zoom: 16, pan: 24 });
+  assert.deepEqual(zoomViewport(view, 40, 40, 1000, 0), { zoom: 40, pan: 0 });
   assert.deepEqual(zoomViewport(view, 40, 0, -1000, 1), { zoom: 1, pan: 7 });
+});
+
+test("zoom out stops exactly at the full clip for subsecond, fractional and long recordings", () => {
+  for (const duration of [0.5, 1, 4.25, 16, 16.125, 241.734, 1800]) {
+    for (const anchor of [0, 0.42, 1]) {
+      const position = duration * 0.85;
+      const full = zoomViewport({ zoom: 1 }, duration, position, 4000, anchor);
+      const { start, seconds } = visiblePassage(full, duration, position);
+      assert.equal(start, 0);
+      assert.equal(seconds, duration);
+      assert.equal(zoomViewport(full, duration, position, 40, anchor), full);
+      assert.equal(panViewport(full, duration, position, 60), full);
+      assert.equal(panViewport(full, duration, position, -60), full);
+    }
+  }
+});
+
+test("wheel steps cross 16 seconds smoothly, preserve the pointer time and reverse at full zoom", () => {
+  const duration = 130;
+  const anchor = 0.25;
+  let view = { zoom: 8, pan: 58 };
+  for (let i = 1; i <= 16; i++) {
+    const next = zoomViewport(view, duration, 60, 100 * Math.LN2, anchor);
+    assert.ok(Math.abs(next.zoom - 8 * 2 ** (i / 4)) < 1e-10);
+    const { start, seconds } = visiblePassage(next, duration, 60);
+    assert.ok(start >= 0 && start + seconds <= duration);
+    if (start + seconds < duration) assert.ok(Math.abs(start + anchor * seconds - 60) < 1e-10);
+    view = { zoom: next.zoom, pan: start };
+  }
+  const fitted = zoomViewport(view, duration, 60, 100, anchor);
+  assert.deepEqual(fitted, { zoom: duration, pan: 0 });
+  const closer = zoomViewport(fitted, duration, 60, -400 * Math.LN2, anchor);
+  assert.deepEqual(closer, { zoom: 65, pan: 16.25 });
 });

@@ -33,6 +33,7 @@ export function useSongSession(song: Song, player: WorkspacePlayer, view: SongVi
   }
 
   function scrollByTime(delta: number) {
+    cancelZoom();
     updateViewport(current => panViewport(current, song.duration, position, delta));
   }
 
@@ -45,27 +46,34 @@ export function useSongSession(song: Song, player: WorkspacePlayer, view: SongVi
     updateViewport(current => current.pan === undefined ? current : { zoom: current.zoom });
   }
 
+  function seekInView(time: number) {
+    setSelection(undefined);
+    player.seek(time);
+  }
+
   function seek(time: number) {
     followPlayhead();
-    player.seek(time);
+    seekInView(time);
   }
 
   const { start, seconds } = passage;
   const notes = useMemo(() => timeline.between(start, start + seconds), [timeline, start, seconds]);
-  const selected = !player.playing && selection?.start === position ? selection : undefined;
-
-  function selectNote(note: Note) {
+  function goToNote(note: Note) {
     player.pause();
-    setSelection(note);
     seek(note.start);
+    setSelection(note);
   }
 
   return {
     passage, zoomBy, zoomReset, seek, followPlayhead, following,
+    fitSong: () => {
+      cancelZoom();
+      updateViewport(() => ({ zoom: song.duration }));
+    },
     resetZoom: () => {
       cancelZoom();
       updateViewport(() => ({ zoom: defaultZoom(song) }));
     },
-    timeline, chords, notes, selected, selectNote, scrollByTime, ...keysAt(following ? notes : timeline.between(position, position + 0.000001), position),
+    timeline, chords, notes, selected: selection, selectNote: setSelection, goToNote, seekInView, scrollByTime, ...keysAt(following ? notes : timeline.between(position, position + 0.000001), position),
   };
 }

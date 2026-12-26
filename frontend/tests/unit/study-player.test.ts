@@ -322,7 +322,7 @@ test('auditions an exact selected phrase on the study clock', async t => {
   assert.equal(player.getSnapshot().position, .37);
   assert.equal(player.getSnapshot().loop, false);
   player.auditionPhrase();
-  await nextTurn();
+  await waitForStart(player);
   assert.equal(player.getSnapshot().position, .63);
   assert.equal(player.getSnapshot().playing, true);
   fake.currentTime = .68;

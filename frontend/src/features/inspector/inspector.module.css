@@ -7,6 +7,8 @@
   background: var(--muse-panel);
   color: #eff1f3;
 }
+/* Keep the resize target inside the inspector so the ruler owns its last pixel. */
+.inspector > [role=separator][data-edge=left] { left: 0; justify-items: start; }
 .inspector header {
   height: 38px; flex: none; padding: 0 11px 0 18px; display: flex; align-items: center;
   justify-content: space-between; font-weight: var(--muse-weight-label); background: var(--muse-tool-bar);
