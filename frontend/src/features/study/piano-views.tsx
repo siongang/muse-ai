@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { pitchName, type Chord } from "./harmony";
-import type { KeyRegion } from "./key-analysis";
-import type { Note, PhraseRange, Song } from "./song";
-import { isBlack, timeLabel } from "./study-format";
-import { Icon } from "./study-icons";
+import { pitchName, type Chord } from "@/session/harmony";
+import type { KeyRegion } from "@/session/key-analysis";
+import type { Note, PhraseRange, Song } from "@/session/song";
+import { isBlack, timeLabel } from "@/session/format";
+import { Icon } from "@/design-system/icons";
 import { useDuetBars } from "./use-duet-bars";
 import workspaceStyles from "./study.module.css";
 import styles from "./piano-views.module.css";

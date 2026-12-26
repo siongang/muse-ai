@@ -1,4 +1,4 @@
-import { applyPedal, type Note, type Pedal, type Song } from "./song";
+import { applyPedal, type Note, type Pedal, type Song } from "@/session/song";
 
 export const MAX_MIDI_BYTES = 4 * 1024 * 1024;
 export const MAX_STUDY_NOTES = 25_000;

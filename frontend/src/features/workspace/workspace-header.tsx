@@ -1,0 +1,115 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { SegmentedControl } from "@/design-system/segmented-control";
+import { Icon, MuseMark } from "@/design-system/icons";
+import { IconButton, ToggleButton } from "@/design-system/primitives";
+import type { PanelSettings, WorkspaceView } from "./layout";
+import styles from "./workspace-header.module.css";
+
+const modes = [
+  { value: "practice", label: "Practice" },
+  { value: "study", label: "Study" },
+];
+
+type Options = {
+  view: WorkspaceView;
+  settings: PanelSettings;
+  update: (change: Partial<PanelSettings>) => void;
+  reset: () => void;
+  hasNotes: boolean;
+  hasVideo: boolean;
+  attachVideo?: (file: File | null) => void;
+};
+
+function ViewOptions({ view, settings, update, reset, hasNotes, hasVideo, attachVideo }: Options) {
+  const panelId = useId();
+  const menu = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus();
+  };
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: Event) => {
+      if (!menu.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+
+  function option(key: Exclude<keyof PanelSettings, "staff">, label: string) {
+    return <label><input type="checkbox" checked={settings[key]} disabled={key !== "video" && !hasNotes}
+      onChange={() => update({ [key]: !settings[key] })}/>{label}</label>;
+  }
+
+  return (
+    <div ref={menu} className={styles.disclosure}>
+      <button className={styles.tool} ref={trigger} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
+        <Icon name="stage" size={16}/>View<Icon name="right" size={13}/>
+      </button>
+      {attachVideo && <input hidden type="file" accept="video/*" ref={picker} aria-label="Local performance video"
+        onChange={e => {
+          const file = e.target.files?.[0];
+          if (file) { attachVideo(file); update({ video: true }); }
+          e.target.value = "";
+        }}/>}
+      <div id={panelId} hidden={!open} className={styles.menu} role="group" aria-label="View options">
+        <strong>{view === "study" ? "Study" : "Practice"} panels</strong>
+        {view === "practice" && <label>Staff
+          <select aria-label="Staff" value={settings.staff} disabled={!hasNotes}
+            onChange={e => update({ staff: e.currentTarget.value as PanelSettings["staff"] })}>
+            <option value="chord">Chord</option><option value="passage">Passage</option><option value="off">Off</option>
+          </select>
+        </label>}
+        {option("keys", "Keyboard")}
+        {view === "study" && option("inspector", "Inspector")}
+        {view === "practice" && hasVideo && option("video", "Video")}
+        <strong>Piano roll</strong>
+        {option("names", "Note names")}
+        {option("pedal", "Pedal tails")}
+        {view === "practice" && attachVideo && (
+          hasVideo
+            ? <button onClick={() => { attachVideo(null); close(); }}>Remove video</button>
+            : <button onClick={() => { close(); picker.current?.click(); }}>Attach local video…</button>
+        )}
+        <button onClick={() => { reset(); close(); }}>Reset layout</button>
+      </div>
+    </div>
+  );
+}
+
+export function WorkspaceHeader({ title, switchView, onImport, ...props }: Options & {
+  title: string;
+  switchView: (view: WorkspaceView) => void;
+  onImport?: () => void;
+}) {
+  return (
+    <header className={styles.header}>
+      <div className={styles.brand}>
+        <span><MuseMark/>Muse</span>
+        <SegmentedControl label="Workspace" options={modes} value={props.view}
+          onChange={mode => switchView(mode === "study" ? "study" : "practice")}/>
+      </div>
+      <h1 className={styles.title} title={title}>{title}</h1>
+      <div className={styles.tools}>
+        {props.hasNotes && <ToggleButton className={styles.tool} pressed={props.settings.chords}
+          onPressedChange={chords => props.update({ chords })}>
+          <Icon name="music" size={16}/>Chords
+        </ToggleButton>}
+        <ViewOptions {...props}/>
+        {onImport && <IconButton className={styles.import} icon="import" label="Import song" onClick={onImport} />}
+      </div>
+    </header>
+  );
+}

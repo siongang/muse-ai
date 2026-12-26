@@ -453,3 +453,18 @@ export function analyzeChords(song: Song): Chord[] {
   return transcribedSource ? stabilizeTranscribedChords(stable, chordEvidence, frames)
     : stable.filter(chord => chord.end - chord.start >= MIN_CHORD_SECONDS);
 }
+
+export function chordAt(chords: readonly Chord[], position: number) {
+  const active = chordIndexAt(chords, position);
+  // Bridge brief gaps with a labeled reminder, without extending a detected interval.
+  const upcoming = active < 0 ? chords.findIndex(chord => chord.start > position) : -1;
+  const previous = (upcoming < 0 ? chords.length : upcoming) - 1;
+  const recent = previous >= 0 && position - chords[previous].end <= 1;
+  const index = active >= 0 ? active : recent ? previous : upcoming;
+  const chord = index >= 0 ? chords[index] : undefined;
+  let nextIndex = index + 1;
+  while (nextIndex < chords.length && chords[nextIndex].symbol === chord?.symbol) nextIndex++;
+  const next = chord && nextIndex < chords.length ? chords[nextIndex] : undefined;
+  const status = active >= 0 ? "Estimated chord" : recent ? "Last estimate" : "Upcoming estimate";
+  return { chord, next, status };
+}

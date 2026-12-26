@@ -1,7 +1,7 @@
 import { rememberStudyRetry, updateStudyReceipt } from "./study-library";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { exampleSong } from "./example";
-import type { Song } from "./song";
+import { exampleSong } from "@/session/example";
+import type { Song } from "@/session/song";
 import {
   FailedTranscriptionError, MissingStudyRevisionError, parseStudyRevision, reopenStudyRevision, retryStudyRevision,
   studyRevisionHref, type StudyRevision,
@@ -17,6 +17,7 @@ type Notice = {
 function selectRevision(revision?: StudyRevision) {
   const current = new URL(window.location.href);
   const next = new URL(revision ? studyRevisionHref(revision) : "/study", current.origin);
+  if (current.pathname === "/workspace") next.pathname = "/workspace";
   for (const key of ["view", "keys"]) {
     const value = current.searchParams.get(key);
     if (value) next.searchParams.set(key, value);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pianoBank } from '../../src/features/study/piano-sound';
 import { prepareStudySource } from '../../src/features/study/player-source';
-import { applyPedal, type Song } from '../../src/features/study/song';
+import { applyPedal, type Song } from '../../src/session/song';
 
 function createContext() {
   const allocations: AudioBuffer[] = [];

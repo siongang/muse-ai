@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Icon } from "../../src/features/study/study-icons";
+import { Icon } from "../../src/design-system/icons";
 import styles from "./landing.module.css";
 
 export default function PianoPreview() {

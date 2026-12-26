@@ -3,7 +3,7 @@ import { test, type TestContext } from 'node:test';
 import type { AcousticPianoBank } from '../../src/features/audio-engine/adapters/acoustic-piano';
 import { pianoBank } from '../../src/features/study/piano-sound';
 import { prepareStudySource } from '../../src/features/study/player-source';
-import type { Song } from '../../src/features/study/song';
+import type { Song } from '../../src/session/song';
 import { StudyPlayer } from '../../src/features/study/study-player';
 
 const midi: Song = {
@@ -32,9 +32,9 @@ function waitForStart(player: StudyPlayer): Promise<void> {
   });
 }
 
-function buffer(_channels: number, length: number, sampleRate: number): AudioBuffer {
+function buffer(numberOfChannels: number, length: number, sampleRate: number): AudioBuffer {
   const samples = new Float32Array(length);
-  return { sampleRate, length, duration: length / sampleRate, getChannelData: () => samples } as unknown as AudioBuffer;
+  return { numberOfChannels, sampleRate, length, duration: length / sampleRate, getChannelData: () => samples } as unknown as AudioBuffer;
 }
 
 function fixture(
@@ -102,6 +102,75 @@ function fixture(
 
   return { player, fake, original, resume, plays, tick: () => { if (frame) frame(); else interval(); } };
 }
+
+test('measures audio without notes before Play and reuses its decoded buffer', async t => {
+  const { player, fake, original, plays } = fixture(t, { ...recording, notes: [] });
+  original.getChannelData(0)[96] = .625;
+  const pending = player.prepareWaveform();
+  assert.equal(player.getSnapshot().waveform?.state, 'loading');
+  await pending;
+  const waveform = player.getSnapshot().waveform;
+  assert.ok(waveform?.state === 'ready');
+  assert.ok(waveform.peaks.includes(.625));
+  assert.equal(plays.length, 0);
+  player.toggle();
+  await waitForStart(player);
+  assert.equal(plays[0].clip, original);
+  assert.equal(fake.decodeAudioData.mock.calls.length, 1);
+});
+
+test('shares an in-flight recording download with Play and source switches', async t => {
+  const { player, fake } = fixture(t, { ...recording, audio: undefined, audioUrl: '/api/recording.wav' });
+  let release!: (response: Response) => void;
+  const response = new Promise<Response>(resolve => { release = resolve; });
+  const fetchAudio = t.mock.method(globalThis, 'fetch', () => response);
+  const pending = player.prepareWaveform();
+  player.toggle();
+  await nextTurn();
+  assert.equal(fetchAudio.mock.calls.length, 1);
+  player.setSource('midi');
+  release(new Response(new ArrayBuffer(44)));
+  await Promise.all([pending, waitForStart(player)]);
+  assert.equal(player.getSnapshot().source, 'midi');
+  assert.equal(player.getSnapshot().waveform?.state, 'ready');
+  player.setSource('recording');
+  assert.equal(player.getSnapshot().playing, true);
+  assert.equal(fake.decodeAudioData.mock.calls.length, 1);
+});
+
+test('recovers a failed waveform decode when Play retries the recording', async t => {
+  const { player, fake } = fixture(t, recording);
+  fake.decodeAudioData.mock.mockImplementationOnce(async () => { throw new Error('Transient decode error'); });
+  await player.prepareWaveform();
+  assert.equal(player.getSnapshot().waveform?.state, 'unavailable');
+  assert.equal(player.getSnapshot().error, null);
+  player.toggle();
+  await waitForStart(player);
+  await nextTurn();
+  assert.equal(player.getSnapshot().playing, true);
+  assert.equal(player.getSnapshot().waveform?.state, 'ready');
+  assert.equal(fake.decodeAudioData.mock.calls.length, 2);
+});
+
+test('keeps a decoded recording playable when waveform measurement fails', async t => {
+  const { player, fake, original, plays } = fixture(t, recording);
+  t.mock.method(original, 'getChannelData', () => { throw new Error('No sample access'); });
+  await player.prepareWaveform();
+  assert.equal(player.getSnapshot().waveform?.state, 'unavailable');
+  player.toggle();
+  await waitForStart(player);
+  assert.equal(player.getSnapshot().error, null);
+  assert.equal(plays[0].clip, original);
+  assert.equal(fake.decodeAudioData.mock.calls.length, 1);
+});
+
+test('skips a waveform request for a session disposed during mount', async t => {
+  const { player, fake } = fixture(t, recording);
+  const pending = player.prepareWaveform();
+  player.dispose();
+  await pending;
+  assert.equal(fake.decodeAudioData.mock.calls.length, 0);
+});
 
 test('seeks while starting, plays the original buffer, and completes at the source duration', async t => {
   const { player, fake, resume, plays, original, tick } = fixture(t, recording, 'suspended');

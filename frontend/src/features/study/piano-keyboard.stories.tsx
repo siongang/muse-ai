@@ -1,7 +1,7 @@
 import { useState, type ComponentProps } from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { expect, fn } from "storybook/test";
-import { pitchName } from "./harmony";
+import { pitchName } from "@/session/harmony";
 import { PianoKeyboard } from "./piano-views";
 import styles from "./study.module.css";
 
@@ -33,7 +33,8 @@ function KeyboardExample(args: ComponentProps<typeof PianoKeyboard>) {
 }
 
 const meta = {
-  title: "Music/Piano keyboard",
+  title: "Legacy/Piano keyboard",
+  tags: ["legacy"],
   component: PianoKeyboard,
   parameters: {
     controls: { include: ["full", "variant", "Start with 88 keys", "Layout"] },

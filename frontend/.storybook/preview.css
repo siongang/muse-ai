@@ -11,3 +11,5 @@ body.sb-show-main {
   font: 14px/1.4 var(--font-geist-sans), sans-serif;
   padding: clamp(12px, 3vw, 24px);
 }
+
+.muse-preview[data-shell] { padding: 0; }

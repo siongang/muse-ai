@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../src/design-system/tokens.css";
 
 :root {
   --background: #ffffff;

@@ -2,6 +2,9 @@ import { addons } from "storybook/manager-api";
 import { create } from "storybook/theming";
 
 addons.setConfig({
+  layoutCustomisations: {
+    showPanel: (state, fallback) => state.storyId?.startsWith("workspace-shell--") ? false : fallback,
+  },
   theme: create({
     base: "dark",
     brandTitle: "Muse",

@@ -2,7 +2,7 @@ import { ApiClient } from "../../api-client/client";
 import { ApiError } from "../../api-client/types";
 import { DEFAULT_POLL_INTERVAL } from "../../api-client/config";
 import { MAX_STUDY_DURATION, MAX_STUDY_NOTES } from "./midi-song";
-import { applyPedal, type Pedal, type Song } from "./song";
+import { applyPedal, type Pedal, type Song } from "@/session/song";
 
 const INVALID_NOTES = "The transcription returned invalid note data.";
 
@@ -129,7 +129,7 @@ export function parseStudyRevision(url: URL, expectedOrigin = globalThis.locatio
     throw new Error(invalidLink);
   }
   const legacy = /^\/piano\/([^/]+)\/([^/]+)\/?$/.exec(url.pathname);
-  const study = /^\/study\/?$/.test(url.pathname);
+  const study = /^\/(?:study|workspace)\/?$/.test(url.pathname);
   if (!legacy && !study) {
     if (url.pathname.startsWith("/piano/")) throw new Error(invalidLink);
     return null;

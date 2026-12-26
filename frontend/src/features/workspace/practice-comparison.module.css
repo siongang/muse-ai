@@ -1,0 +1,123 @@
+@value toolbar, controls, display as clockFace, sound, overview from "../transport/transport.module.css";
+@value studio from "./workspace.module.css";
+@value heading, chords, ruler, rail, level, instrument from "../timeline/piano-timeline.module.css";
+@value tools as rollTools, readout as rollReadout from "../timeline/timeline-tools.module.css";
+@value chord, detail from "../harmony/chord-guide.module.css";
+@value keyboard from "../piano/keyboard.module.css";
+@value group from "../../design-system/segmented-control.module.css";
+
+.comparison {
+  background: #121316;
+  min-height: 100svh;
+  color: #f1f2f4;
+  padding: 0 16px 12px;
+  container: comparison / inline-size;
+}
+.bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  min-height: 60px;
+  border-bottom: 1px solid #ffffff16;
+}
+.bar h1 { font-weight: 620; letter-spacing: -.025em; font-size: 16px; }
+.bar h1 span { color: #aaaeb7; font-weight: 450; }
+.bar label span { font-size: 12px; }
+.sync { display: flex; gap: 6px; justify-self: end; align-items: center; color: #b9bec8; font-size: 12px; }
+.sync svg { color: #9dd1ff; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.grid[data-mode=both] { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.label { display: flex; align-items: center; height: 46px; gap: 9px; font-weight: 550; font-size: 14px; }
+.label span { display: grid; place-items: center; width: 22px; height: 22px; font: 600 12px system-ui; border-radius: 6px; color: #e0e3e9; background: #35373e; }
+.current, .modern { min-width: 0; }
+.frame { border-radius: 12px; box-shadow: 0 0 0 1px #ffffff18; overflow: clip; }
+.frame [data-muse-theme] { height: max(615px, 100svh - 84px); }
+.grid:not([data-mode=both]) { padding-top: 12px; }
+@container comparison (min-width: 760px) {
+  .grid[data-mode=both] .frame { zoom: var(--fit, 1); }
+  .grid[data-mode=both] .frame [data-muse-theme] {
+    --height: max(635px, (100svh - 118px) / var(--fit, 1));
+    --size-dock: calc(var(--height) * .32);
+    --size-rail: 18%;
+    height: var(--height);
+    padding-inline: 1.5%;
+  }
+}
+@container comparison (max-width: 759px) {
+  .grid[data-mode=both] { grid-template-columns: minmax(0,1fr); }
+  .bar { display: flex; justify-content: center; }
+  .bar h1, .sync { display: none; }
+  .frame [data-muse-theme] { height: max(615px, 100svh - 84px); }
+}
+@media(max-width: 650px) {
+  .frame [data-muse-theme] { height: auto; min-height: max(615px, 100svh - 84px); }
+  .comparison { padding-inline: 6px; }
+  .bar label span { padding-inline: 8px; }
+}
+
+/* B is scoped to this Storybook canvas. The same components draw both panes. */
+.modern [data-muse-theme] {
+  --muse-canvas: #171a20;
+  --muse-guide: #20242c;
+  --muse-panel: #242932;
+  --muse-recess: #0e1116;
+  --muse-control: #292e37;
+  --muse-raised: #354458;
+  --muse-blue: #9bcbff;
+  --muse-active: #ffcf78;
+  --muse-window: #ffcf781c;
+  --muse-tool-bar: #2a303a;
+  --muse-button: #393f4b;
+  --muse-transport: #d3d8df;
+  --muse-transport-ink: #222832;
+  --muse-transport-button: #f4f6fa;
+  --muse-display: #212733;
+  --muse-display-text: #f4f8ff;
+  --muse-bevel: inset 0 0 0 1px #ffffff0a;
+  --muse-loop: #6550aa;
+  --muse-radius: 7px;
+  --muse-radius-group: 10px;
+  --muse-separator: #ffffff13;
+  --muse-weight-medium: 520;
+  --muse-track: #2b313c;
+  --muse-clip: #a4d3ff;
+  --muse-clip-note: #214972;
+  --muse-clip-tail: #295d8c55;
+  --muse-key-white: linear-gradient(#dfe4ea,#fafbfc 32%);
+  --muse-key-white-pressed: #95ccff;
+  --muse-key-black: linear-gradient(#171b22,#252a32);
+  --muse-key-black-pressed: #56aaff;
+  letter-spacing: -.01em;
+}
+.modern .studio { box-shadow: 0 0 0 1px #ffffff0d; border-color: transparent; border-radius: 13px; }
+.modern .group, .modern .toolbar, .modern .clockFace, .modern .sound select,
+.modern .rollTools, .modern .rail { box-shadow: none; }
+.modern .toolbar { border-bottom-color: #a5b1bf; }
+.modern .controls { gap: 8px; }
+.modern .controls button:is([aria-label="Play"],[aria-label="Pause"]) {
+  background: #202835; color: white; border-radius: 50%; width: 36px; height: 36px;
+}
+.modern .controls button[aria-label="Play"] svg { margin-left: 2px; }
+.modern .clockFace { border-radius: 10px; }
+.modern .clockFace strong { font-weight: 530; letter-spacing: -.02em; }
+.modern .clockFace div:last-child strong { color: #c2cede; font-weight: 420; }
+.modern .clockFace small { letter-spacing: .13em; }
+.modern .sound input { accent-color: #263447; }
+.modern .overview { background: #272f3b; color: #a2cbf9; border-color: #ffffff0a; }
+.modern .chord strong { font-weight: 600; }
+.modern .chord span:first-child { font-size: 11px; font-weight: 570; letter-spacing: .1em; text-transform: uppercase; }
+.modern .detail { border-color: #ffffff17; }
+.modern .detail b { color: #e2edff; }
+.modern .keyboard { border-color: #485669; box-shadow: 0 0 0 2px #101319; }
+.modern .keyboard span { box-shadow: inset 0 -2px #121a2330; }
+.modern .rollReadout { color: #bcc4cf; }
+.modern .rollReadout b { color: #e7f2ff; font-weight: 520; }
+.modern .heading, .modern .ruler { background: #252a33; color: #c8d1dd; }
+.modern .chords { background: #191e25; }
+.modern .chords button:not([aria-current=true]):not(:hover) { background: #343e4b; color: #e2e9f2; box-shadow: inset 1px 0 #ffffff1a; }
+.modern .instrument small { background: #223d59; color: #acd8ff; font-weight: 600; padding-inline: 6px; }
+.modern .level button { box-shadow: none; }
+.modern .level input { accent-color: #acd6ff; }
+@media(prefers-reduced-motion:no-preference) {
+  .modern header button, .modern .toolbar button, .modern label span { transition: background-color .13s, color .13s; }
+}

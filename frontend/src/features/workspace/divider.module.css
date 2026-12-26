@@ -1,0 +1,3 @@
+@media (max-width: 650px) {
+  .divider[role="separator"] { display: none; }
+}

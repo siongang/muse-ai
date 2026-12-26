@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { exampleSong } from '../../src/features/study/example';
-import { analyzeChords, pitchName } from '../../src/features/study/harmony';
-import type { Note, Song } from '../../src/features/study/song';
+import { exampleSong } from '../../src/session/example';
+import { analyzeChords, pitchName } from '../../src/session/harmony';
+import type { Note, Song } from '../../src/session/song';
 
 function notes(pitches: number[], start: number, end: number, soundEnd = end): Note[] {
   return pitches.map(pitch => ({ id: `${pitch}-${start}`, pitch, start, end, soundEnd, velocity: 70 }));

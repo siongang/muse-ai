@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { importSong } from "./import-song";
 import { updateStudyReceipt } from "./study-library";
-import type { Song } from "./song";
-import { Icon } from "./study-icons";
+import type { Song } from "@/session/song";
+import { Icon } from "@/design-system/icons";
 import {
   FailedTranscriptionError, MissingStudyRevisionError, parseStudyRevision, reopenStudyRevision, studyRevisionHref, type StudyRevision,
 } from "./study-reopen";

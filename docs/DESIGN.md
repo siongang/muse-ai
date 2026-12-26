@@ -94,10 +94,10 @@ Use matching viewport sizes and the same fixture across variants. Show normal an
 
 ## Current decision record
 
-- Practice and Study are the two song views. The timeline anchors Practice. The exact typography, colors, clip geometry and panel proportions are open for comparison.
+- Practice and Study are the two song views. The timeline anchors Practice. Keep **A · Current** as the Studio baseline. In the [MUS-22](https://linear.app/music-ai-platform/issue/MUS-22) Practice comparison at `254f761`, the user preferred A and prioritized reusable components and shared foundations. **B · Modern** remains a Storybook experiment. The [Studio tokens](../frontend/src/design-system/tokens.css) define the silver transport, dark panels, blue note lanes, amber highlights and keyboard states. Keep new visual variants in Storybook for comparison.
 - The old studio, first token specimens and card-based piano shell remain historical references. The earlier song study review covers the piano MVP.
 
 - On 16 December the user rejected the [first song study pass](research/song-study/README.md#first-review) for its prominent grid, oversized controls and chord cells, awkward gaps in the readout and palette. The user accepted the [second Stage and Roll pass](research/song-study/README.md#second-review) for the piano MVP. Playhead overlap and chord panel jitter remain open under [MUS-51](https://linear.app/music-ai-platform/issue/MUS-51).
 - Earlier design evidence (held local path `design-evidence/README.md`) and `/design-specimens` are historical/unapproved. Their checks remain useful evidence of what was implemented, not visual approval.
 
-The first waveform review compared Colored clips, Warm lanes and Quiet grid with identical authored stereo peaks and simulated controls. MUS-48 records the comparison. Refine the preferred details with the user before production integration.
+The first [MUS-48](https://linear.app/music-ai-platform/issue/MUS-48) review compared Colored clips, Warm lanes and Quiet grid with identical authored stereo peaks and simulated controls. The user chose to carry the Studio clip treatment into Practice. Original shows dark waveform ink on the blue clip. MIDI shows the piano roll. The overview follows the same choice. Study keeps the roll when notes exist. The Audio Only and Transcribed stories use silent sample peaks. Review real recordings separately, including quiet passages, before extending this treatment to multiple stems.

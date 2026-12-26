@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { analyzeChords, chordIndexAt } from '../../src/features/study/harmony';
-import type { Song } from '../../src/features/study/song';
+import { analyzeChords, chordIndexAt } from '../../src/session/harmony';
+import type { Song } from '../../src/session/song';
 
 function voicing(pitches: number[], start: number, end: number, soundEnd = end, velocity = 80): Song['notes'] {
   return pitches.map(pitch => ({ id: `${pitch}-${start}`, pitch, start, end, soundEnd, velocity }));
