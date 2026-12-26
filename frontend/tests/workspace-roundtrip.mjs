@@ -86,6 +86,8 @@ try {
   assert.ok(label);
   await switchTo("Study");
   assert.equal(await selectedNote.getAttribute("aria-label"), label);
+  assert.equal(await chords.getByRole("button").first().innerText(), "Fmaj7");
+  assert.match(await chords.getByRole("button").nth(3).innerText(), /Dm7\s+ii7/);
   const roll = await notes.boundingBox();
   await page.mouse.click(roll.x + roll.width * .43, roll.y + 5);
   assert.equal(await position(), 0, "Clicking the piano roll moved playback");

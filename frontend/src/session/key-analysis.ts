@@ -114,3 +114,19 @@ export function estimateKeys(song: Pick<Song, 'notes' | 'duration'>, chords: Cho
   }
   return regions;
 }
+
+// Only label scale roots supported by the local key. Preserve the chord's
+// quality and extensions. An inversion changes the bass, not the root degree.
+export function romanDegree(chord: Chord, key: KeyRegion) {
+  const root = TONICS.indexOf(chord.root);
+  const tonic = TONICS.indexOf(key.tonic);
+  if (root < 0 || tonic < 0) return;
+  const scale = key.mode === "major" ? MAJOR : MINOR;
+  const degree = scale.indexOf((root - tonic + 12) % 12);
+  if (degree < 0) return;
+  const numeral = ["I", "II", "III", "IV", "V", "VI", "VII"][degree];
+  const suffix = chord.symbol.slice(chord.root.length).split("/")[0];
+  const minor = chord.intervals.includes("♭3");
+  const extension = suffix.replace(/^dim/, "°").replace(/^m7♭5/, "ø7").replace(/^m(?!aj)/, "");
+  return (minor ? numeral.toLowerCase() : numeral) + extension;
+}

@@ -6,6 +6,8 @@ import type { Chord } from "@/session/harmony";
 import type { PlaybackSource } from "@/session/player";
 import { timeLabel } from "@/session/format";
 import type { Waveform } from "@/session/waveform";
+import type { StudyHarmony, StudyTiming } from "@/session/study-context";
+import { studyMarks } from "./study-marks";
 import type { LoopControl } from "./loop-marker";
 import { TimeRuler } from "./time-ruler";
 import { timelineMarks } from "./timeline-marks";
@@ -27,6 +29,8 @@ export type PianoTimelineProps = NoteLaneProps & Pick<Song, "bpm" | "tempoMap"> 
   source: PlaybackSource;
   waveform?: Waveform;
   chords: Chord[];
+  timing?: StudyTiming;
+  harmony?: StudyHarmony;
   showChords: boolean;
   seek: (time: number) => void;
   seekInView?: (time: number) => void;
@@ -58,21 +62,58 @@ function TrackRail({ source, volume, setVolume, toggleMute, divider }: Pick<Pian
   );
 }
 
-function ChordRibbon({ chords, start, seconds, seek, position }: WindowProps & { chords: Chord[] }) {
+function ChordRibbon({ chords, start, seconds, seek, position, study, harmony }:
+  WindowProps & Pick<PianoTimelineProps, "chords" | "study" | "harmony">) {
   const end = start + seconds;
   const visible = useMemo(() => chords.filter(c => c.end > start && c.start < end), [chords, start, end]);
+  const ribbon = useRef<HTMLDivElement>(null);
+  const description = useId();
+  useLayoutEffect(() => {
+    // Both sizes keep their intrinsic width. Changing which one is visible
+    // never resizes the observed boxes or changes the chord's time span.
+    const observer = new ResizeObserver(entries => {
+      const buttons = new Set(entries.map(({ target }) => target.closest("button")!));
+      const fits = Array.from(buttons, button => {
+        const [full, compact] = button.children;
+        const width = button.getBoundingClientRect().width;
+        const fit = full.getBoundingClientRect().width <= width ? "full"
+          : compact.getBoundingClientRect().width <= width ? "compact" : "marker";
+        return { button, fit };
+      });
+      for (const { button, fit } of fits) button.dataset.fit = fit;
+    });
+    ribbon.current!.querySelectorAll("button, button > *").forEach(element => observer.observe(element));
+    return () => observer.disconnect();
+  }, [visible]);
+
   return (
-    <div className={styles.chords} role="group" aria-label="Chord timeline">
+    <div ref={ribbon} className={styles.chords} role="group" aria-label="Chord timeline">
       {visible.map(chord => {
         const from = Math.max(start, chord.start);
+        const left = (from - start) / seconds * 100;
+        const width = (Math.min(end, chord.end) - from) / seconds * 100;
+        const center = left + width / 2;
+        const degree = harmony?.labels.get(chord);
         const label = chord.symbol + " at " + timeLabel(chord.start, true);
+        const detailId = degree ? description + "-" + chord.start : undefined;
         return (
-          <button type="button" key={chord.start} aria-label={label} title={label}
-            aria-current={position >= chord.start && position < chord.end}
-            style={{ left: (from - start) / seconds * 100 + "%", width: (Math.min(end, chord.end) - from) / seconds * 100 + "%" }}
-            onClick={() => seek(chord.start)}>
-            {chord.symbol}
-          </button>
+          <div key={chord.start}>
+            <button type="button" aria-label={label} aria-describedby={detailId}
+              aria-current={position >= chord.start && position < chord.end}
+              style={{ left: left + "%", width: width + "%" }}
+              onClick={() => seek(chord.start)}>
+              <span className={styles.fullChord}>
+                <strong>{chord.symbol}</strong>
+                {study && <span>{degree?.numeral}</span>}
+              </span>
+              <strong className={styles.compactChord}>{chord.symbol}</strong>
+            </button>
+            <span className={styles.chordHint} aria-hidden="true"
+              style={{ left: center + "%", transform: "translateX(-" + center + "%)" }}>
+              {chord.symbol}{degree && " · " + degree.numeral}
+            </span>
+            {degree && <span hidden id={detailId}>{degree.numeral} in {degree.key}</span>}
+          </div>
         );
       })}
     </div>
@@ -116,6 +157,9 @@ export function PianoTimeline(props: PianoTimelineProps) {
 
   const { bpm, tempoMap } = props;
   const marks = useMemo(() => timelineMarks({ start, seconds, bpm, tempoMap }), [start, seconds, bpm, tempoMap]);
+  const { timing, harmony } = props;
+  const { grid, ruler, bands } = useMemo(() => studyMarks(start, seconds, marks, timing, harmony),
+    [start, seconds, marks, timing, harmony]);
   const anchor = position >= start && position < start + seconds ? (position - start) / seconds : .5;
   function stepZoom(direction: "in" | "out") {
     stopZoom();
@@ -163,8 +207,21 @@ export function PianoTimeline(props: PianoTimelineProps) {
         if (!delta || !width) return;
         const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? width : 1;
         props.scrollByTime(delta * unit * seconds / width);
-      }} className={styles.timeline} data-study={study} data-waveform={!!waveform} data-chords={showRibbon} data-loop-marker={!!props.loopControl} aria-label={props.label ?? "Timeline"}>
+      }} className={styles.timeline} data-study={study} data-waveform={!!waveform} data-chords={showRibbon} data-context={bands.length > 0} data-loop-marker={!!props.loopControl} aria-label={props.label ?? "Timeline"}>
       {props.followPlayhead && <span id={shortcuts} hidden>Left and right pan. Plus and minus zoom. Home follows the playhead.</span>}
+      {bands.length > 0 && <>
+        <div className={styles.heading} aria-hidden="true"/>
+        <div className={styles.context} role="group" aria-label="Key and tempo">
+          {bands.map(band => (
+            <div key={band.start} data-key={!!band.key}
+              title={[band.key && "Estimated key · " + band.key, band.tempo].filter(Boolean).join(" · ")}
+              style={{ left: (band.start - start) / seconds * 100 + "%", width: (band.end - band.start) / seconds * 100 + "%" }}>
+              {band.key && <strong>{band.key}</strong>}
+              {band.tempo && <span>{band.tempo}</span>}
+            </div>
+          ))}
+        </div>
+      </>}
       {showRibbon && <>
         <div className={styles.heading} aria-hidden="true"><Icon name="music" size={15}/></div>
         <ChordRibbon {...props}/>
@@ -184,7 +241,7 @@ export function PianoTimeline(props: PianoTimelineProps) {
         </div>
       ) : <div className={styles.heading} aria-hidden="true"/>}
       <TimeRuler key={String(study)} className={styles.ruler} start={start} seconds={seconds}
-        position={position} marks={marks} loopControl={props.loopControl} stopZoom={stopZoom} seek={props.seekInView ?? seek}/>
+        position={position} marks={ruler} loopControl={props.loopControl} stopZoom={stopZoom} seek={props.seekInView ?? seek}/>
       {study ? <div/> : <TrackRail {...props}/>}
       <div className={styles.lane}>
         {!waveform ? <NoteLane {...props}/> : waveform.state === "ready" ? (
@@ -196,7 +253,7 @@ export function PianoTimeline(props: PianoTimelineProps) {
             {waveform.state === "loading" ? "Loading waveform…" : "Waveform unavailable"}
           </div>
         )}
-        {marks.map(mark => (
+        {grid.map(mark => (
           <div key={mark.at} aria-hidden="true" className={styles.beat} style={{ left: mark.left + "%" }}/>
         ))}
       </div>

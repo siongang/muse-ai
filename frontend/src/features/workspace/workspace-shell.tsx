@@ -1,6 +1,7 @@
 "use client";
 
-import { type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
+import { studyHarmony, studyTiming, type Measure } from "@/session/study-context";
 import { useLevel } from "@/design-system/primitives";
 import { useSongSession } from "@/session/use-song-session";
 import type { WorkspacePlayer } from "@/session/player";
@@ -20,6 +21,7 @@ import styles from "./workspace.module.css";
 
 type WorkspaceShellProps = {
   song: Song;
+  measures?: readonly Measure[];
   player: WorkspacePlayer;
   view: WorkspaceView;
   switchView: (view: WorkspaceView) => void;
@@ -49,7 +51,7 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
 }
 
 export function WorkspaceSurface({
-  song, player, switchView, onImport, feedback, video, attachVideo, onTranscribe, studyReady, model, region,
+  song, measures, player, switchView, onImport, feedback, video, attachVideo, onTranscribe, studyReady, model, region,
 }: WorkspaceShellProps & { model: ReturnType<typeof useWorkspaceModel>; region?: string }) {
   const Root = region ? "section" : "main";
   const { position } = player;
@@ -62,6 +64,8 @@ export function WorkspaceSurface({
     ? player.waveform ?? { state: "loading" as const } : undefined;
   const showKeys = settings.keys;
   const showChords = hasNotes && settings.chords;
+  const harmony = useMemo(() => study && showChords ? studyHarmony(song, chords) : undefined, [study, showChords, song, chords]);
+  const timing = useMemo(() => study ? studyTiming(song, measures) : undefined, [study, song, measures]);
   const showPassage = hasNotes && settings.staff === "passage";
   const showHarmony = !study && hasNotes && (settings.staff === "chord" || showChords);
   const showVideo = !study && settings.video && video;
@@ -108,14 +112,14 @@ export function WorkspaceSurface({
               loopControl={player.phrase && player.setPhrase ? {
                 range: player.phrase, active: player.loop, duration: song.duration, change: player.setPhrase,
               } : undefined}
-              chords={chords} study={study} position={position} start={start}
+              chords={chords} harmony={harmony} timing={timing} study={study} position={position} start={start}
               seconds={seconds} seek={seek} seekInView={session.seekInView} selectNote={selectNote} selected={selected} showChords={showChords}
               names={settings.names} pedal={settings.pedal} toggleMute={toggleMute} volume={player.volume} setVolume={player.setVolume}
               divider={<Divider panel="rail" edge="right" resize={resize}/>}/>
             {study && keyboard}
           </div>
           {showInspector && <Inspector label={region && region + " · Inspector"} notes={timeline.notes} lastIndex={timeline.lastIndexAt(position)}
-            selected={selected} chords={showChords ? chords : undefined} position={position} seek={seek}
+            selected={selected} harmony={harmony} chords={showChords ? chords : undefined} position={position} seek={seek}
             selectNote={session.goToNote} divider={<Divider panel="inspector" edge="left" resize={resize}/>}
             close={() => update({ inspector: false })}/>}
         </div>
