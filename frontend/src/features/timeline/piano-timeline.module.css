@@ -1,6 +1,6 @@
 .timeline {
   position: relative;
-  --chord-height: 27px;
+  --chord-height: 38px;
   --ruler-height: 30px;
   --rail: var(--axis, 226px);
   --lane-height: calc(2 * var(--muse-track-height));
@@ -34,12 +34,14 @@
   z-index: 5;
   pointer-events: none;
 }
-.timeline[data-study=true] { --rail: var(--axis, 38px); }
+.timeline[data-study=true] { --rail: var(--axis, 38px); --chord-height: 60px; }
 .timeline[data-study=true][data-waveform=false] {
   --lane-height: minmax(120px, 1fr);
 }
 .timeline[data-waveform=true] { --lane-height: var(--muse-track-height); }
 .timeline[data-chords=true] { grid-template-rows: var(--chord-height) var(--ruler-height) var(--lane-height); }
+.timeline[data-context=true] { grid-template-rows: 34px var(--ruler-height) var(--lane-height); }
+.timeline[data-context=true][data-chords=true] { grid-template-rows: 34px var(--chord-height) var(--ruler-height) var(--lane-height); }
 .timeline button { cursor: pointer; min-width: 0; }
 .timeline :is(button,input):focus-visible { outline: 2px solid white; outline-offset: -2px; z-index: 4; }
 
@@ -54,20 +56,83 @@
 .timeline[data-study=true] .heading { justify-content: center; padding: 0; }
 .chords { position: relative; background: #292a2e; border-bottom: 1px solid var(--muse-separator); }
 .chords button {
-  display: block;
   position: absolute;
-  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  top: 3px;
+  height: calc(100% - 6px);
+  padding: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
+  text-align: left;
   white-space: nowrap;
-  background: #45484e;
-  color: #eef2f8;
-  box-shadow: inset 1px 0 #80848c;
+  background: var(--muse-control);
+  color: var(--muse-text);
+  box-shadow: inset 0 1px #ffffff1f, inset -1px 0 var(--muse-separator);
+  border-radius: var(--muse-radius);
   font-size: var(--muse-size-sm);
   font-weight: var(--muse-weight-label);
 }
-.chords button[aria-current=true] { background: var(--muse-active); color: #29221a; }
-.chords button:hover { background: #bee1ff; color: #15191e; }
+.fullChord, .compactChord {
+  position: absolute;
+  width: max-content;
+  visibility: hidden;
+  padding-inline: var(--muse-space-2);
+}
+.compactChord { padding-inline: var(--muse-space-1); }
+.chords button[data-fit=full] .fullChord, .chords button[data-fit=compact] .compactChord { visibility: visible; }
+.chordHint {
+  position: absolute;
+  z-index: 6;
+  top: 50%;
+  translate: 0 -50%;
+  width: max-content;
+  max-width: 100%;
+  padding: var(--muse-space-half) var(--muse-space-2);
+  border-radius: var(--muse-radius-small);
+  box-shadow: 0 0 0 1px var(--muse-focus), 0 2px 6px #0006;
+  background: var(--muse-recess);
+  color: var(--muse-text);
+  font-size: var(--muse-size-md);
+  font-weight: var(--muse-weight-bold);
+  pointer-events: none;
+  visibility: hidden;
+}
+.chords button:not([data-fit=full]):is(:hover,:focus-visible) + .chordHint { visibility: visible; }
+.fullChord { left: 0; }
+.fullChord strong { font-size: var(--muse-size-lg); letter-spacing: -.03em; }
+.timeline[data-study=true] .fullChord strong { font-size: clamp(14px, 1.28vw, 20px); }
+.fullChord > span { display: block; min-height: 1lh; color: var(--muse-blue); margin-top: var(--muse-space-half); }
+.chords button[aria-current=true] {
+  background: var(--muse-active);
+  color: #29221a;
+  box-shadow: inset 0 0 0 2px white;
+}
+.chords button[aria-current=true] .fullChord > span { color: #58401d; }
+.chords button:hover { filter: brightness(1.2); }
+.context { position: relative; background: #292a2e; }
+.context > div {
+  --accent: var(--muse-blue);
+  position: absolute;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--accent) 12%, var(--muse-control));
+  border-top: 2px solid var(--accent);
+  box-shadow: inset -1px 0 var(--muse-separator);
+  font-size: var(--muse-size-sm);
+  color: var(--muse-text);
+}
+.context > div[data-key=true] { --accent: #b1d2c1; }
+.context strong, .context span {
+  padding-inline: var(--muse-space-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.context strong { color: var(--accent); }
+.context span { margin-left: auto; }
 .ruler {
   background: var(--muse-ruler-face);
   overflow: hidden;

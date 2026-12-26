@@ -116,6 +116,13 @@ try {
       metadata: { duration_seconds: duration, extra: { filename: title + '.wav' } },
     }],
   ]);
+  const timingMidi = results.get(retryId).midiId;
+  fixtures.set(artifactPath(id(51)), {
+    ...artifact(id(51), 'bar_map', id(50)), parent_artifact_id: timingMidi, metadata: { model_provider_key: 'duet' },
+  });
+  fixtures.set(downloadPath(id(51)), {
+    schema_version: 1, measures: [{ number: 1, start: 0, end: 2, meter: '4/4' }],
+  });
   const midiDownloads = new Map();
   for (const [jobId, { noteEventsId, midiId, pitch }] of results) {
     fixtures.set(artifactPath(noteEventsId), artifact(noteEventsId, 'note_events', jobId));
@@ -169,7 +176,10 @@ try {
       if (path === '/api/recordings') return route.fulfill({
         json: [{ project_id: projectId, artifact_id: sourceId, title, filename: title + '.wav' }],
       });
-      if (path === projectPath + '/jobs') return route.fulfill({ json: [] });
+      if (path === projectPath + '/jobs') return route.fulfill({ json: [{
+        project_id: projectId, job_id: id(50), status: 'succeeded', capability: 'bar_timing', provider_key: 'duet',
+        input: { input_artifact_id: timingMidi }, output: { artifact_ids: [id(51)] },
+      }] });
       if (path === downloadPath(sourceId)) {
         recordingReads += 1;
         return route.fulfill({ contentType: 'audio/wav', body: wav });
@@ -235,6 +245,9 @@ try {
     await page.getByRole('group', { name: 'Piano notes' })
       .getByRole('button', { name: noteName + ' at 00:00.00', exact: true }).waitFor();
     assert.equal(await download.getAttribute('href'), downloadPath(midiId));
+    const tempo = page.getByText('4/4 · ♩ ≈ 120', { exact: true });
+    if (jobId === retryId) await tempo.waitFor();
+    else assert.equal(await tempo.count(), 0, 'Timing belongs to the selected MIDI revision');
     const query = new URL(page.url()).searchParams;
     for (const [key, value] of Object.entries({ projectId, jobId, sourceId, noteEventsId, midiId })) {
       assert.equal(query.get(key), value, key + ' identifies the selected result');

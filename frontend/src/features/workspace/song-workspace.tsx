@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useDuetBars } from "../study/use-duet-bars";
 import { useStudySong } from "../study/use-study-song";
 import { usePlayer } from "../study/use-player";
 import { ImportDialog } from "../study/import-dialog";
@@ -11,6 +12,7 @@ import styles from "./workspace.module.css";
 
 export function SongWorkspace({ initialView, initialImport = false }: { initialView: WorkspaceView; initialImport?: boolean }) {
   const { song, openSong, readySong, notice, actOnNotice, dismissNotice } = useStudySong();
+  const measures = useDuetBars(song);
   const player = usePlayer(song, { waveform: true, adjustableLoop: true });
   const { toggle } = player;
   const [view, setView] = useState(initialView);
@@ -61,7 +63,7 @@ export function SongWorkspace({ initialView, initialImport = false }: { initialV
 
   return (
     <>
-      <WorkspaceShell key={song.id} song={song} player={player} view={view} switchView={switchView}
+      <WorkspaceShell key={song.id} song={song} measures={measures} player={player} view={view} switchView={switchView}
         feedback={feedback} studyReady={!!readySong} onTranscribe={transcribe} video={video?.songId === song.id ? video.file : undefined}
         attachVideo={file => setVideo(file ? { file, songId: song.id } : undefined)}
         onImport={() => { player.pause(); setImporting(true); }}/>

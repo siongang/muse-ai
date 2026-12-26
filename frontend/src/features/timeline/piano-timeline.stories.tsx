@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
-import { expect, fireEvent, fn, within } from "storybook/test";
+import { expect, fireEvent, fn, waitFor, within } from "storybook/test";
 import { useLevel } from "@/design-system/primitives";
 import { previewWaveform } from "./waveform.fixture";
 import { exampleSong } from "@/session/example";
@@ -101,3 +101,34 @@ export const Unavailable: Story = {
 };
 
 // Repeat a single symbol at different widths to isolate how the ribbon fits text.
+const dense = [[0, .2], [1, 1.78], [2, 5], [9.8, 10]].map(([start, end]) => ({ ...chords[3], start, end }));
+export const DenseChords: Story = {
+  args: {
+    study: true, seconds: 10, chords: dense,
+    harmony: { keys: [], labels: new Map(dense.map(chord => [chord, { numeral: "ii7", key: "C major" }])) },
+  },
+  render: args => <div style={{ width: 538 }}><Example {...args}/></div>,
+  play: async ({ canvas, userEvent }) => {
+    const ribbon = canvas.getByRole("group", { name: "Chord timeline" });
+    const [first, compact, full, last] = within(ribbon).getAllByRole("button");
+    await waitFor(() => expect(full.innerText).toContain("ii7"));
+    await expect(first.innerText).toBe("");
+    await expect(compact.innerText).toBe("Dm7");
+    await expect(last.innerText).toBe("");
+    await expect(first.getBoundingClientRect().width).toBeCloseTo(10, 0);
+    await userEvent.click(compact);
+    await userEvent.tab({ shift: true });
+    await expect(first).toHaveFocus();
+    const hint = first.nextElementSibling!;
+    await expect(hint).toBeVisible();
+    await expect(hint).toHaveTextContent("Dm7 · ii7");
+    await expect(hint.getBoundingClientRect().left).toBeGreaterThanOrEqual(ribbon.getBoundingClientRect().left);
+    await userEvent.click(full);
+    await userEvent.tab();
+    await expect(last).toHaveFocus();
+    await expect(last.nextElementSibling).toBeVisible();
+    await expect(last.nextElementSibling!.getBoundingClientRect().right).toBeLessThanOrEqual(ribbon.getBoundingClientRect().right);
+    await userEvent.keyboard("{Enter}");
+    await expect(last).toHaveAttribute("aria-current", "true");
+  },
+};
