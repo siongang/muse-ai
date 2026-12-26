@@ -475,11 +475,11 @@ test('switches a playing loop to the acoustic bank at its current held-note offs
   const { player, fake, plays, tick } = fixture(t, midi, 'running', async () => ({ get: () => acoustic }));
   player.toggleLoop();
   player.toggle();
-  await nextTurn();
+  await waitForStart(player);
   fake.currentTime = 1.55;
   tick();
   assert.equal(await player.setPianoSound('acoustic'), true);
-  await nextTurn();
+  await waitForStart(player);
 
   const snapshot = player.getSnapshot();
   assert.equal(snapshot.playing, true);
@@ -502,7 +502,7 @@ test('keeps Original playing when the acoustic bank fails, then retries and reus
     return { get: () => acoustic };
   });
   player.toggle();
-  await nextTurn();
+  await waitForStart(player);
   const originalStarts = () => plays.filter(play => play.clip === original).length;
   const starts = originalStarts();
   assert.equal(await player.setPianoSound('acoustic'), false);
@@ -516,7 +516,7 @@ test('keeps Original playing when the acoustic bank fails, then retries and reus
   assert.equal(originalStarts(), starts);
   assert.equal(fake.decodeAudioData.mock.calls.length, 1);
   player.setSource('midi');
-  await nextTurn();
+  await waitForStart(player);
   assert.equal(player.getSnapshot().playing, true);
   assert.equal(player.getSnapshot().source, 'midi');
   assert.ok(plays.some(play => play.clip === acoustic));
