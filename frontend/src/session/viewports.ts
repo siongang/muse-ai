@@ -44,7 +44,7 @@ export function panViewport(viewport: Viewport, duration: number, position: numb
 export function zoomViewport(viewport: Viewport, duration: number, position: number, delta: number, anchor: number): Viewport {
   if (!Number.isFinite(delta) || !Number.isFinite(anchor) || duration <= zoomLevels[0]) return viewport;
   const { start, seconds } = visiblePassage(viewport, duration, position);
-  const zoom = Math.max(zoomLevels[0], Math.min(duration, zoomLevels[zoomLevels.length - 1], seconds * Math.exp(delta / 400)));
+  const zoom = Math.max(zoomLevels[0], Math.min(duration, seconds * Math.exp(delta / 400)));
   if (zoom === seconds) return viewport;
   const pan = start + (seconds - zoom) * Math.max(0, Math.min(1, anchor));
   return { zoom, pan: clampStart(pan, duration, zoom) };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import styles from "./panel-divider.module.css";
 
 export type PanelDividerProps = {
@@ -14,6 +14,7 @@ export type PanelDividerProps = {
 /** Place directly inside a positioned pane. Its layout owns the size limits. */
 export function PanelDivider({ label, edge, onResize, className }: PanelDividerProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const hint = useId();
   const offset = useRef(0);
   const vertical = edge === "left" || edge === "right";
   const direction = edge === "top" || edge === "left" ? -1 : 1;
@@ -47,7 +48,7 @@ export function PanelDivider({ label, edge, onResize, className }: PanelDividerP
       aria-orientation={vertical ? "vertical" : "horizontal"}
       aria-valuemin={0}
       aria-valuenow={0}
-      title={label + " · Double-click or press Home to reset"}
+      aria-describedby={hint}
       onDoubleClick={() => onResize()}
       onKeyDown={event => {
         if (event.key === "Home") {
@@ -73,6 +74,8 @@ export function PanelDivider({ label, edge, onResize, className }: PanelDividerP
           onResize(Math.max(0, offset.current + direction * event[coordinate]));
         }
       }}
-    />
+    >
+      <span hidden id={hint}>Use the arrow keys to resize. Double-click or press Home to reset.</span>
+    </div>
   );
 }

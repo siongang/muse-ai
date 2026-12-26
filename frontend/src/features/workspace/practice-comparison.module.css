@@ -1,7 +1,6 @@
 @value toolbar, controls, display as clockFace, sound, overview from "../transport/transport.module.css";
 @value studio from "./workspace.module.css";
-@value heading, chords, ruler, rail, level, instrument from "../timeline/piano-timeline.module.css";
-@value tools as rollTools, readout as rollReadout from "../timeline/timeline-tools.module.css";
+@value heading, chords, ruler, rail, level, instrument, sourceIcon, tools from "../timeline/piano-timeline.module.css";
 @value chord, detail from "../harmony/chord-guide.module.css";
 @value keyboard from "../piano/keyboard.module.css";
 @value group from "../../design-system/segmented-control.module.css";
@@ -74,7 +73,7 @@
   --muse-display: #212733;
   --muse-display-text: #f4f8ff;
   --muse-bevel: inset 0 0 0 1px #ffffff0a;
-  --muse-loop: #6550aa;
+  --muse-loop: var(--muse-active);
   --muse-radius: 7px;
   --muse-radius-group: 10px;
   --muse-separator: #ffffff13;
@@ -91,7 +90,7 @@
 }
 .modern .studio { box-shadow: 0 0 0 1px #ffffff0d; border-color: transparent; border-radius: 13px; }
 .modern .group, .modern .toolbar, .modern .clockFace, .modern .sound select,
-.modern .rollTools, .modern .rail { box-shadow: none; }
+.modern .rail { box-shadow: none; }
 .modern .toolbar { border-bottom-color: #a5b1bf; }
 .modern .controls { gap: 8px; }
 .modern .controls button:is([aria-label="Play"],[aria-label="Pause"]) {
@@ -110,14 +109,30 @@
 .modern .detail b { color: #e2edff; }
 .modern .keyboard { border-color: #485669; box-shadow: 0 0 0 2px #101319; }
 .modern .keyboard span { box-shadow: inset 0 -2px #121a2330; }
-.modern .rollReadout { color: #bcc4cf; }
-.modern .rollReadout b { color: #e7f2ff; font-weight: 520; }
 .modern .heading, .modern .ruler { background: #252a33; color: #c8d1dd; }
 .modern .chords { background: #191e25; }
 .modern .chords button:not([aria-current=true]):not(:hover) { background: #343e4b; color: #e2e9f2; box-shadow: inset 1px 0 #ffffff1a; }
-.modern .instrument small { background: #223d59; color: #acd8ff; font-weight: 600; padding-inline: 6px; }
-.modern .level button { box-shadow: none; }
-.modern .level input { accent-color: #acd6ff; }
+.modern .tools, .modern .rail { box-shadow: inset 0 -1px #101216, inset -1px 0 #111418; }
+.modern .tools, .modern .ruler { background: #21242a; }
+.modern .tools button { background: #31353d; box-shadow: inset 0 0 0 1px #ffffff0a; }
+.modern .rail { background: #292c32; box-shadow: inset 3px 0 var(--muse-blue), inset 0 -1px #14151a; }
+.modern .instrument { column-gap: var(--muse-space-3); row-gap: var(--muse-space-2); }
+.modern .instrument strong { font-size: var(--muse-size-md); }
+.modern .sourceIcon {
+  color: var(--muse-blue);
+  background: #191c21;
+  border: 1px solid #41454e;
+  box-shadow: none;
+  width: 34px;
+  height: 34px;
+}
+.modern .level { gap: var(--muse-space-2); }
+.modern .level button { order: 2; background: transparent; color: var(--muse-text-secondary); box-shadow: none; }
+.modern .level button[aria-pressed=true] { color: var(--muse-active); background: #42382a; }
+.modern .level input::-webkit-slider-runnable-track { height: 4px; background: #12151b; box-shadow: none; }
+.modern .level input::-webkit-slider-thumb { width: 10px; height: 10px; margin-top: -3px; background: var(--muse-blue); }
+.modern .level input::-moz-range-track { height: 4px; background: #12151b; }
+.modern .level input::-moz-range-thumb { width: 10px; height: 10px; background: var(--muse-blue); }
 @media(prefers-reduced-motion:no-preference) {
   .modern header button, .modern .toolbar button, .modern label span { transition: background-color .13s, color .13s; }
 }

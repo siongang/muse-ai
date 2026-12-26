@@ -14,6 +14,7 @@ html:has(.workspace) {
   display: flex;
   flex-direction: column;
   padding-inline: max(1.5vw, (100vw - 1680px) / 2);
+  padding-bottom: var(--muse-space-3);
 }
 .workspace[data-view=study] { --axis: 38px; }
 :where(.workspace) button { display: flex; align-items: center; justify-content: center; cursor: pointer; }
@@ -56,9 +57,7 @@ html:has(.workspace) {
 .harmony + .keyboard { height: clamp(64px, var(--size-keyboard, 41%), calc(100% - 108px)); }
 .staff { position: relative; height: clamp(135px, var(--size-staff, 22svh), 45svh); flex: none; background: #232528; }
 .video { position: relative; background: #0c0c0c; }
-.status, .feedback { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.status { min-height: 38px; justify-content: space-between; color: var(--muse-text-muted); font-size: var(--muse-size-sm); padding: 0 4px; }
-.status kbd { margin-right: var(--muse-space-1); border: 1px solid #525357; border-radius: var(--muse-radius-small); padding: 1px 5px; }
+.feedback { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .feedback { background: #35373a; padding: 6px 12px; border-bottom: 1px solid #141415; }
 .feedback button { padding: var(--muse-space-1); color: var(--muse-blue); }
 .feedback [role=alert] { color: var(--muse-alert); }
@@ -78,9 +77,5 @@ html:has(.workspace) {
   .editor { flex: 1 0 auto; overflow-y: visible; min-height: 60svh; }
   .dock[data-split=true] { height: auto; grid-template-columns: 1fr; grid-template-rows: var(--dock-height) auto; }
   .video { aspect-ratio: 16/9; max-height: 260px; width: 100%; }
-  .editor > section:last-of-type { min-height: 235px; }
   .keyboard { padding: var(--muse-space-2); }
-  .status { font-size: var(--muse-size-xs); }
-  .status kbd { display: none; }
-  .status span:has(kbd) { display: none; }
 }

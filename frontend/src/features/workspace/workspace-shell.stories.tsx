@@ -53,11 +53,11 @@ function usePreview(initialView: WorkspaceView, media: keyof typeof songs) {
 
 function ShellExample({ initialView, media }: { initialView: WorkspaceView; media: keyof typeof songs }) {
   const props = usePreview(initialView, media);
-  return <WorkspaceShell preview {...props}/>;
+  return <WorkspaceShell {...props}/>;
 }
 
-function ComparisonExample() {
-  const props = usePreview("practice", "midi");
+function ComparisonExample({ media }: { media: keyof typeof songs }) {
+  const props = usePreview("practice", media);
   return <ComparisonCanvas {...props}/>;
 }
 
@@ -65,7 +65,10 @@ const meta = {
   title: "Workspace/Shell",
   component: ShellExample,
   tags: ["!autodocs"],
-  parameters: { workspaceShell: true, layout: "fullscreen" },
+  parameters: {
+    workspaceShell: true, layout: "fullscreen",
+    docs: { description: { component: "Silent transport preview with sample recording peaks." } },
+  },
   args: { initialView: "practice", media: "midi" },
   render: args => <ShellExample key={args.initialView + args.media} {...args}/>,
 } satisfies Meta<typeof ShellExample>;
@@ -93,7 +96,7 @@ export const Practice: Story = {
 
 export const PracticeComparison: Story = {
   name: "Practice comparison",
-  render: () => <ComparisonExample/>,
+  render: args => <ComparisonExample key={args.media} media={args.media}/>,
   play: async ({ canvas, userEvent }) => {
     const a = within(canvas.getByRole("region", { name: "Current Studio" }));
     const b = within(canvas.getByRole("region", { name: "Modern Studio" }));
@@ -110,6 +113,27 @@ export const PracticeComparison: Story = {
   },
 };
 
+export const RecordingComparison: Story = {
+  name: "Recording track comparison",
+  args: { media: "recording" },
+  render: args => <ComparisonExample key={args.media} media={args.media}/>,
+  play: async ({ canvas, userEvent }) => {
+    const a = within(canvas.getByRole("region", { name: "Current Studio" }));
+    const b = within(canvas.getByRole("region", { name: "Modern Studio" }));
+    const slider = b.getByRole("slider", { name: "Seek in timeline" });
+    await userEvent.click(a.getByRole("button", { name: "Fit whole song" }));
+    await expect(slider).toHaveAttribute("max", String(example.duration));
+    await expect(b.getByRole("button", { name: "Zoom out" })).toBeDisabled();
+    await userEvent.click(b.getByRole("button", { name: "Zoom in" }));
+    await userEvent.click(a.getByRole("button", { name: "Zoom in" }));
+    const start = Number(slider.getAttribute("min"));
+    const end = Number(slider.getAttribute("max"));
+    await expect(end - start).toBeCloseTo(8);
+    await expect((2.62 - start) / (end - start)).toBeCloseTo(2.62 / example.duration);
+    await expect(slider).toHaveValue("2.62");
+  },
+};
+
 export const Study: Story = {
   args: { initialView: "study" },
   play: async ({ canvas, userEvent }) => {
@@ -122,15 +146,26 @@ export const Study: Story = {
 };
 
 export const AudioOnly: Story = {
-  args: { media: "recording" },
+  args: { media: "recording", initialView: "study" },
   play: async ({ canvas, userEvent }) => {
+    const practice = canvas.getByRole("radio", { name: "Practice" });
+    const study = canvas.getByRole("radio", { name: "Study" });
+    await expect(study).toBeDisabled();
+    await expect(practice).toBeChecked();
+    await userEvent.click(study);
+    practice.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(practice).toBeChecked();
     await expect(canvas.queryByRole("button", { name: "Chords" })).toBeNull();
     await expect(canvas.getByRole("img", { name: "Full recording waveform" })).toBeVisible();
     await expect(canvas.getByRole("img", { name: "Recording waveform" })).toBeVisible();
     await expect(canvas.queryByRole("button", { name: "MIDI" })).toBeNull();
     const overview = canvas.getByRole("slider", { name: "Seek through song" });
-    await userEvent.click(canvas.getByRole("button", { name: "Seek to 00:03.00" }));
-    await expect(overview).toHaveValue("3");
+    const ruler = canvas.getByRole("group", { name: "Time ruler" });
+    const box = ruler.getBoundingClientRect();
+    await fireEvent.pointerDown(ruler, { button: 0, isPrimary: true, clientX: box.left + box.width * 3.25 / 8 });
+    await fireEvent.pointerUp(ruler, { button: 0, isPrimary: true, clientX: box.left + box.width * 3.25 / 8 });
+    await expect(overview).toHaveValue("3.25");
     await userEvent.click(canvas.getByRole("button", { name: "Return to start" }));
     await expect(overview).toHaveValue("0");
   },

@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
-import { expect, fn, within } from "storybook/test";
+import { expect, fireEvent, fn, within } from "storybook/test";
 import { useLevel } from "@/design-system/primitives";
 import { previewWaveform } from "./waveform.fixture";
 import { exampleSong } from "@/session/example";
@@ -77,19 +77,27 @@ export const Study: Story = {
 
 export const RecordingOnly: Story = {
   args: { source: "recording", visible: [], chords: [] },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     await expect(canvas.getByRole("img", { name: "Recording waveform" })).toBeVisible();
     await expect(canvas.queryByRole("group", { name: "Piano notes" })).toBeNull();
-    await userEvent.click(canvas.getByRole("button", { name: "Seek to 00:03.00" }));
-    await expect(canvas.getByRole("slider", { name: "Seek in timeline" })).toHaveValue("3");
+    const ruler = canvas.getByRole("group", { name: "Time ruler" });
+    const box = ruler.getBoundingClientRect();
+    await fireEvent.pointerDown(ruler, { button: 0, isPrimary: true, clientX: box.left + box.width * 3.25 / 8 });
+    await fireEvent.pointerUp(ruler, { button: 0, isPrimary: true, clientX: box.left + box.width * 3.25 / 8 });
+    await expect(canvas.getByRole("slider", { name: "Seek in timeline" })).toHaveValue("3.25");
   },
 };
 
 export const Unavailable: Story = {
   args: { ...RecordingOnly.args, waveform: { state: "unavailable" } },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     await expect(canvas.getByRole("status")).toHaveTextContent("Waveform unavailable");
-    await userEvent.click(canvas.getByRole("button", { name: "Seek to 00:03.00" }));
-    await expect(canvas.getByRole("slider", { name: "Seek in timeline" })).toHaveValue("3");
+    const ruler = canvas.getByRole("group", { name: "Time ruler" });
+    const box = ruler.getBoundingClientRect();
+    await fireEvent.pointerDown(ruler, { button: 0, isPrimary: true, clientX: box.left + box.width * 3.25 / 8 });
+    await fireEvent.pointerUp(ruler, { button: 0, isPrimary: true, clientX: box.left + box.width * 3.25 / 8 });
+    await expect(canvas.getByRole("slider", { name: "Seek in timeline" })).toHaveValue("3.25");
   },
 };
+
+// Repeat a single symbol at different widths to isolate how the ribbon fits text.
