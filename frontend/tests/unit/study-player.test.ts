@@ -211,6 +211,22 @@ test('cancels starting playback after pause and leaves paused audition at the se
   assert.equal(player.getSnapshot().position, .7);
 });
 
+test('previews a piano key while the song continues playing', async t => {
+  const { player, fake, tick, plays } = fixture(t, midi);
+  player.toggle();
+  await waitForStart(player);
+  fake.currentTime = .5;
+  tick();
+  const before = plays.length;
+  player.audition([60]);
+  await nextTurn();
+  assert.equal(plays.length, before + 1);
+  fake.currentTime = .75;
+  tick();
+  assert.equal(player.getSnapshot().playing, true);
+  assert.equal(player.getSnapshot().position, .75);
+});
+
 test('keeps the live position when arming a whole-song loop', async t => {
   const { player, fake, tick } = fixture(t, midi);
   player.toggle();

@@ -1,3 +1,7 @@
+html:has(.workspace) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 .workspace {
   --axis: clamp(190px, var(--size-rail, 18vw), min(36vw, 430px));
   background: var(--muse-canvas);
@@ -5,7 +9,8 @@
   color-scheme: dark;
   font: var(--muse-size-md)/1.4 var(--muse-font);
   font-variant-numeric: tabular-nums;
-  height: max(100svh, 615px);
+  height: 100dvh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   padding-inline: max(1.5vw, (100vw - 1680px) / 2);
@@ -68,7 +73,7 @@
   .workspace { --axis: clamp(145px, var(--size-rail, 156px), 35vw); }
 }
 @media(max-width: 650px) {
-  .workspace { height: auto; min-height: 100svh; --axis: 112px; padding-inline: 9px; }
+  .workspace { overflow-y: auto; --axis: 112px; padding-inline: 9px; }
   .body { flex-direction: column; }
   .editor { flex: 1 0 auto; overflow-y: visible; min-height: 60svh; }
   .dock[data-split=true] { height: auto; grid-template-columns: 1fr; grid-template-rows: var(--dock-height) auto; }

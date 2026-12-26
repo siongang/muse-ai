@@ -48,10 +48,10 @@ export function WorkspaceSurface({
   song, player, view, switchView, onImport, feedback, video, attachVideo, preview, model, region,
 }: WorkspaceShellProps & { model: ReturnType<typeof useWorkspaceModel>; region?: string }) {
   const Root = region ? "section" : "main";
-  const { position, seek } = player;
+  const { position } = player;
   const { layout, session, toggleMute } = model;
   const { settings, update, resize, style, reset } = layout;
-  const { zoom, setZoom, resetZoom, passage, timeline, chords, notes, pressed, held, selected, selectNote } = session;
+  const { seek, resetZoom, passage, timeline, chords, notes, pressed, held, selected, selectNote } = session;
   const { start, seconds } = passage;
   const study = view === "study";
   const hasNotes = song.notes.length > 0;
@@ -67,7 +67,7 @@ export function WorkspaceSurface({
   const keyboard = showKeys && (
     <div className={styles.keyboard}>
       {(study || showHarmony) && <Divider panel="keyboard" edge="top" resize={resize}/>}
-      <Keyboard pressed={pressed} held={held}/>
+      <Keyboard onAudition={player.audition} pressed={pressed} held={held}/>
     </div>
   );
 
@@ -93,12 +93,12 @@ export function WorkspaceSurface({
             )}
             <TimelineTools showWaveform={!!waveform} hasNotes={hasNotes} study={study} showStaff={showPassage} pressed={pressed} held={held}
               setStaff={open => update({ staff: open ? "passage" : "off" })}
-              zoom={zoom} setZoom={setZoom} passage={passage} duration={song.duration} seek={seek}/>
+              seconds={seconds}/>
             {showPassage && <div className={styles.staff}>
               <PassageStaff notes={notes} position={position} start={start} seconds={seconds} seek={seek} selectNote={selectNote}/>
               <Divider panel="staff" edge="bottom" resize={resize}/>
             </div>}
-            <PianoTimeline label={region && region + " · Timeline"} visible={notes} bounds={timeline.bounds} waveform={waveform} source={player.source}
+            <PianoTimeline bpm={song.bpm} tempoMap={song.tempoMap} scrollByTime={session.scrollByTime} zoomBy={session.zoomBy} label={region && region + " · Timeline"} visible={notes} bounds={timeline.bounds} waveform={waveform} source={player.source}
               chords={chords} study={study} position={position} start={start}
               seconds={seconds} seek={seek} selectNote={selectNote} selected={selected} showChords={showChords}
               names={settings.names} pedal={settings.pedal} toggleMute={toggleMute} volume={player.volume} setVolume={player.setVolume}

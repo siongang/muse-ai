@@ -15,6 +15,7 @@ export interface WorkspacePlayer {
   waveform?: Waveform;
   pianoSound: PianoSound;
   soundLoading: boolean;
+  audition?(pitches: number[]): void;
   toggle(): void;
   pause(): void;
   seek(seconds: number): void;

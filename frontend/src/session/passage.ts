@@ -1,7 +1,7 @@
 import type { Note, Song } from "./song";
 
 export const zoomLevels = [1, 2, 4, 8, 16] as const;
-export type Zoom = (typeof zoomLevels)[number];
+export type Zoom = number;
 
 export function defaultZoom(song: Song): Zoom {
   return song.notes.length / song.duration > 9 ? 4 : 8;

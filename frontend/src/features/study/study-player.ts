@@ -378,7 +378,7 @@ export class StudyPlayer {
   }
 
   audition = (pitches: number[]): void => {
-    if (!pitches.length || this.snapshot.playing || this.snapshot.starting || this.abort.signal.aborted) return;
+    if (!pitches.length || this.abort.signal.aborted) return;
     const attempt = ++this.auditionAttempt;
     void this.engine.init().then(async () => {
       if (attempt !== this.auditionAttempt) return;

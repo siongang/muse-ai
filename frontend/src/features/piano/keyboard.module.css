@@ -7,7 +7,7 @@
   border-top: 3px solid #883f43;
   box-shadow: 0 0 0 4px #121315, 0 4px 6px #0006;
 }
-.keyboard span {
+.keyboard > * {
   position: absolute;
   display: flex;
   align-items: flex-end;
@@ -18,14 +18,24 @@
   padding-bottom: clamp(5px, 10cqh, 10px);
   border-radius: 0 0 3px 3px;
 }
-.white {
+.keyboard button {
+  cursor: pointer;
+  padding-inline: 0;
+  padding-top: 0;
+  border: 0;
+  font-family: inherit;
+}
+.keyboard button:active { background: var(--muse-key-white-pressed); }
+.keyboard button:focus-visible { outline: 2px solid #408ded; outline-offset: -3px; }
+.keyboard .white {
   height: 100%;
   background: var(--muse-key-white);
   border-right: 1px solid #353638;
   box-shadow: inset 0 -4px #afaeac;
   color: #5c5d61;
 }
-.black {
+.keyboard .black {
+  color: white;
   height: 62%;
   transform: translateX(-50%);
   z-index: 1;
@@ -41,4 +51,4 @@
 .keyboard .black[data-activity] { font-size: 8px; background: var(--muse-key-black-pressed); color: #071423; box-shadow: inset 0 -4px #316a99; }
 .keyboard .black[data-activity="held"] { background: var(--muse-key-black-held); color: white; box-shadow: inset 0 -4px #2b3d51; }
 @container (max-width: 1030px) { .keyboard .black[data-activity] { font-size: 0; } }
-@container (max-width: 730px) or (max-height: 44px) { .keyboard span { font-size: 0; } }
+@container (max-width: 730px) or (max-height: 44px) { .keyboard > * { font-size: 0; } }
