@@ -12,6 +12,8 @@ Reuse the key on retry. While the project exists, the same filename and bytes or
 
 `GET /api/projects` includes a nullable `original` object with `artifact_id`, `filename` and `duration` in seconds. A project created through the recordings API with exactly one original and no mixer snapshot opens in Practice. Blank, legacy and multi-source projects open in the project editor. Deploy the API before the Studio frontend. No database migration is required.
 
+If a multitrack import stops before its first tree save, `GET /api/projects/{project_id}/tree` reconstructs the original and any additional tracks saved with import keys. This read does not persist a snapshot. A saved tree, including an intentionally empty one, always takes precedence.
+
 `GET /api/recordings?offset=0&limit=25` lists original audio artifacts newest first (maximum 100 per page). The private host has a shared library. Require project authorization before public access. Open `/workspace?recording=<project UUID>&original=<artifact UUID>` without a job. Existing Study links still select an exact job and result. Browser history of transcriptions remains local.
 
 ## Upload and results

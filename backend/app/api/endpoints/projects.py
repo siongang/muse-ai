@@ -146,17 +146,14 @@ def get_project_tree(
     project_id: UUID,
     project_service: ProjectService = Depends(get_project_service),
 ):
-    """Get object tree snapshot for a project. Returns { objects, root_id }; empty if none set."""
-    project = project_service.get_project(project_id)
-    if not project:
+    """Read the saved tree or recover tracks from an interrupted first import."""
+    tree = project_service.get_tree(project_id)
+    if tree is None:
         raise HTTPException(
             status_code=http_status.HTTP_404_NOT_FOUND,
             detail=f"Project {project_id} not found",
         )
-    tree = project.tree_snapshot
-    if tree and isinstance(tree, dict):
-        return tree
-    return {"objects": {}, "root_id": None}
+    return tree
 
 
 @router.put("/{project_id}/tree")

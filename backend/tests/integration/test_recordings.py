@@ -16,7 +16,7 @@ def recording(frames=1600):
     audio = BytesIO()
     with wave.open(audio, "wb") as wav:
         wav.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
-        wav.writeframes(b"\\x00\\x00" * frames)
+        wav.writeframes(bytes(2 * frames))
     return audio.getvalue()
 
 
@@ -89,7 +89,7 @@ def test_library_distinguishes_original_blank_and_mixer(app_client):
     assert rows[blank["id"]] is None
     assert rows[pid]["artifact_id"] == created["artifact_id"]
     assert rows[pid]["filename"] == "take.wav"
-    assert rows[pid]["duration"] > 0
+    assert rows[pid]["duration"] == pytest.approx(0.2)
     second = client.post(f"/api/projects/{pid}/artifacts/source-audio", files={"file": ("track.wav", recording())})
     assert second.is_success
     assert library()[pid] is None
@@ -114,3 +114,28 @@ def test_retry_blank_and_additional_track(app_client):
     assert a.json() == b.json() == save(recording()).json()
     assert save(recording(800)).status_code == 409
     assert len(client.get(f"/api/projects/{pid}/artifacts").json()) == 1
+
+
+def test_unsaved_mix_reopens_without_reviving_removed_tracks(app_client):
+    client, _ = app_client
+    first = client.post(
+        URL + "/source-audio", files={"file": ("first.wav", recording())},
+        headers={"Idempotency-Key": str(uuid4())},
+    ).json()
+    project = "/api/projects/" + first["project_id"]
+    tree = project + "/tree"
+    empty = {"objects": {}, "root_id": None}
+    assert client.get(tree).json() == empty
+    second = client.post(
+        project + "/artifacts/source-audio", files={"file": ("second.wav", recording())},
+        headers={"Idempotency-Key": str(uuid4())},
+    ).json()
+
+    # Both uploads committed, but the client closed before its first PUT.
+    recovered = client.get(tree).json()["objects"]
+    assert set(recovered) == {first["artifact_id"], second["artifact_id"]}
+    assert recovered[first["artifact_id"]]["name"] == "first.wav"
+    assert recovered[second["artifact_id"]]["type"] == "audio"
+    assert recovered[second["artifact_id"]]["metadata"]["duration"] == pytest.approx(0.2)
+    assert client.put(tree, json=empty).is_success
+    assert client.get(tree).json() == empty

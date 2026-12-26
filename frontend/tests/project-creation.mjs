@@ -204,6 +204,24 @@ try {
   await page.getByText("take-two.wav", { exact: true }).first().waitFor();
   assert.deepEqual(errors, []);
   console.log("Lost second track response, two artifacts and editor reopen passed");
+
+  await page.goto("/studio/projects");
+  await button("Import").click();
+  await input.setInputFiles([wav, { ...wav, name: "second.wav" }]);
+  const interrupted = "Interrupted " + title;
+  await page.getByLabel("Project name").fill(interrupted);
+  await page.route("**/api/projects/*/tree", route => route.abort("failed"), { times: 1 });
+  await button("Create project").click();
+  await button("Retry").waitFor();
+  await button("Close new project").click();
+  await page.reload();
+  await button(new RegExp("^" + interrupted)).click();
+  await page.waitForURL("**/project/*");
+  for (const name of ["practice.wav", "second.wav"]) {
+    await page.getByText(name, { exact: true }).first().waitFor();
+  }
+  assert.deepEqual(errors, []);
+  console.log("Interrupted first tree save, dialog close and recovery from committed tracks passed");
 } catch (failure) {
   console.error(page.url(), (await page.locator("body").innerText()).slice(-550), errors);
   throw failure;

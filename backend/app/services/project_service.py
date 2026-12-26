@@ -189,11 +189,46 @@ class ProjectService:
         return True
 
     def get_tree(self, project_id: UUID) -> Optional[Dict[str, Any]]:
-        """Get object tree snapshot for a project. Returns None if no tree or project not found."""
+        """A saved snapshot, including an explicitly empty one, always wins."""
         project = self.get_project(project_id)
-        if not project:
+        if project is None:
             return None
-        return project.tree_snapshot
+        if project.tree_snapshot is not None:
+            return project.tree_snapshot
+
+        # A batch can be interrupted between uploading its tracks and the first
+        # tree PUT. Reconstruct only the keyed imports, without writing on GET.
+        sources = self.db.query(Artifact).filter_by(
+            project_id=project_id, type=ArtifactType.AUDIO_FILE.value,
+            parent_artifact_id=None, producing_job_id=None,
+        ).order_by(Artifact.created_at, Artifact.id)
+        original = None
+        tracks = []
+        for source in sources:
+            metadata = source.artifact_metadata or {}
+            extra = metadata.get("extra") or {}
+            if extra.get("import_fingerprint"):
+                original = source
+            elif extra.get("track_fingerprint"):
+                tracks.append(source)
+
+        objects = {}
+        if original is not None and tracks:
+            for source in [original, *tracks]:
+                metadata = source.artifact_metadata
+                key = str(source.id)
+                objects[key] = {
+                    "id": key, "type": "audio", "parent_id": None,
+                    "name": metadata["extra"]["filename"],
+                    "created_at": source.created_at, "updated_at": source.created_at,
+                    "metadata": {
+                        "duration": metadata.get("duration_seconds"),
+                        "sampleRate": metadata.get("sample_rate"),
+                        "channels": metadata.get("channels"),
+                        "format": metadata["extra"].get("original_format"),
+                    },
+                }
+        return {"objects": objects, "root_id": None}
 
     def set_tree(self, project_id: UUID, tree: Dict[str, Any]) -> Optional[Project]:
         """Set object tree snapshot for a project. Returns updated project or None."""
