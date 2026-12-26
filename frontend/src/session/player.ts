@@ -1,3 +1,4 @@
+import type { PhraseRange } from "./song";
 import type { Waveform } from "./waveform";
 
 export type PianoSound = "electric" | "acoustic";
@@ -10,6 +11,7 @@ export interface WorkspacePlayer {
   playing: boolean;
   starting: boolean;
   loop: boolean;
+  phrase?: PhraseRange | null;
   volume: number;
   source: PlaybackSource;
   waveform?: Waveform;
@@ -20,6 +22,7 @@ export interface WorkspacePlayer {
   pause(): void;
   seek(seconds: number): void;
   toggleLoop(): void;
+  setPhrase?(phrase: PhraseRange | null): void;
   setVolume(volume: number): void;
   setSource(source: PlaybackSource): void;
   setPianoSound(sound: PianoSound): Promise<void>;

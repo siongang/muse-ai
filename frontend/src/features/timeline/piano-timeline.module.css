@@ -16,6 +16,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+.timeline[data-loop-marker=true] {
+  --ruler-height: calc(var(--muse-ruler-label-height) + var(--muse-ruler-loop-height) + 2px);
+}
+@media (pointer: coarse) {
+  .timeline[data-loop-marker=true] {
+    --muse-ruler-label-height: 22px;
+    --muse-ruler-loop-height: 18px;
+  }
+}
 .timeline:focus-visible { position: relative; outline: none; }
 .timeline:focus-visible::after {
   content: "";

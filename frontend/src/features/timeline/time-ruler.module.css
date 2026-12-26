@@ -25,6 +25,7 @@
   overflow: clip;
   z-index: 5;
 }
+.ruler:has([data-dragging=true]) { z-index: 6; }
 .playhead {
   position: absolute;
   top: calc((var(--muse-ruler-label-height) - 12px) / 2);

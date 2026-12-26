@@ -1,16 +1,18 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { timelineMarks } from "./timeline-marks";
 import { timeLabel } from "@/session/format";
+import { LoopMarker, type LoopControl } from "./loop-marker";
 import styles from "./time-ruler.module.css";
 
 type Drag = { pointer: number; start: number; seconds: number; time: number; timeAt: (x: number) => number };
 
-export function TimeRuler({ start, seconds, position, seek, stopZoom, className, marks, children, label = "Seek in timeline" }: {
+export function TimeRuler({ start, seconds, position, seek, stopZoom, loopControl, className, marks, children, label = "Seek in timeline" }: {
   start: number;
   seconds: number;
   position: number;
   seek: (time: number) => void;
   stopZoom?: () => void;
+  loopControl?: LoopControl;
   className: string;
   marks?: ReturnType<typeof timelineMarks>;
   children?: ReactNode;
@@ -75,6 +77,7 @@ export function TimeRuler({ start, seconds, position, seek, stopZoom, className,
         );
       })}
       {children}
+      {loopControl && <LoopMarker control={loopControl} start={start} seconds={seconds} stopZoom={stopZoom}/>}
       <input type="range" aria-label={label} min={from} max={from + span}
         value={value} step={.001} aria-valuetext={timeLabel(value, true)}
         onChange={event => { setDrag(undefined); stopZoom?.(); seek(event.currentTarget.valueAsNumber); }}/>

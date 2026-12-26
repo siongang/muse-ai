@@ -1,0 +1,51 @@
+.marker {
+  --ink: var(--muse-loop-idle);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.marker[data-active=true] { --ink: var(--muse-loop); }
+.band {
+  position: absolute;
+  top: var(--muse-ruler-label-height);
+  height: var(--muse-ruler-loop-height);
+  background: color-mix(in srgb, var(--ink) 24%, #202126);
+}
+.marker[data-active=true] .band { background: color-mix(in srgb, var(--ink) 55%, #303135); }
+.handle {
+  position: absolute;
+  top: calc(var(--muse-ruler-label-height) - 2px);
+  width: 18px;
+  height: calc(var(--muse-ruler-loop-height) + 4px);
+  transform: translateX(-4px);
+  pointer-events: auto;
+  cursor: ew-resize;
+  touch-action: none;
+  outline: none;
+}
+.handle[data-edge=end] { transform: translateX(-14px); }
+.handle i {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  width: 10px;
+  height: var(--muse-ruler-loop-height);
+  background: var(--ink);
+  clip-path: polygon(0 0, 25% 0, 100% 50%, 25% 100%, 0 100%);
+}
+.handle[data-edge=end] i { transform: scaleX(-1); }
+.handle:is(:hover,:focus-visible,[data-held=true]) i { background: white; }
+.handle:focus-visible { outline: 2px solid var(--muse-focus); outline-offset: -2px; }
+.readout {
+  position: absolute;
+  top: 1px;
+  transform: translateX(-50%);
+  background: var(--muse-recess);
+  color: var(--muse-text);
+  width: 70px;
+  text-align: center;
+  font-size: var(--muse-size-xs);
+  line-height: 16px;
+  border-radius: var(--muse-radius-small);
+}

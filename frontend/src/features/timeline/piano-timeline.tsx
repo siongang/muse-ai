@@ -6,6 +6,7 @@ import type { Chord } from "@/session/harmony";
 import type { PlaybackSource } from "@/session/player";
 import { timeLabel } from "@/session/format";
 import type { Waveform } from "@/session/waveform";
+import type { LoopControl } from "./loop-marker";
 import { TimeRuler } from "./time-ruler";
 import { timelineMarks } from "./timeline-marks";
 import { WaveformClip } from "./waveform-clip";
@@ -19,6 +20,7 @@ export type PianoTimelineProps = NoteLaneProps & Pick<Song, "bpm" | "tempoMap"> 
   duration?: number;
   fitSong?: () => void;
   zoomBy?: (delta: number, anchor: number) => void;
+  loopControl?: LoopControl;
   zoomReset?: number;
   followPlayhead?: () => void;
   scrollByTime?: (delta: number) => void;
@@ -161,7 +163,7 @@ export function PianoTimeline(props: PianoTimelineProps) {
         if (!delta || !width) return;
         const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? width : 1;
         props.scrollByTime(delta * unit * seconds / width);
-      }} className={styles.timeline} data-study={study} data-waveform={!!waveform} data-chords={showRibbon} aria-label={props.label ?? "Timeline"}>
+      }} className={styles.timeline} data-study={study} data-waveform={!!waveform} data-chords={showRibbon} data-loop-marker={!!props.loopControl} aria-label={props.label ?? "Timeline"}>
       {props.followPlayhead && <span id={shortcuts} hidden>Left and right pan. Plus and minus zoom. Home follows the playhead.</span>}
       {showRibbon && <>
         <div className={styles.heading} aria-hidden="true"><Icon name="music" size={15}/></div>
@@ -182,7 +184,7 @@ export function PianoTimeline(props: PianoTimelineProps) {
         </div>
       ) : <div className={styles.heading} aria-hidden="true"/>}
       <TimeRuler key={String(study)} className={styles.ruler} start={start} seconds={seconds}
-        position={position} marks={marks} stopZoom={stopZoom} seek={props.seekInView ?? seek}/>
+        position={position} marks={marks} loopControl={props.loopControl} stopZoom={stopZoom} seek={props.seekInView ?? seek}/>
       {study ? <div/> : <TrackRail {...props}/>}
       <div className={styles.lane}>
         {!waveform ? <NoteLane {...props}/> : waveform.state === "ready" ? (
