@@ -9,18 +9,19 @@ import type { WorkspaceView } from "./layout";
 import { WorkspaceShell } from "./workspace-shell";
 import styles from "./workspace.module.css";
 
-export function SongWorkspace({ initialView }: { initialView: WorkspaceView }) {
+export function SongWorkspace({ initialView, initialImport = false }: { initialView: WorkspaceView; initialImport?: boolean }) {
   const { song, openSong, notice, actOnNotice, dismissNotice } = useStudySong();
   const player = usePlayer(song, { waveform: true });
   const { toggle } = player;
   const [view, setView] = useState(initialView);
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState(initialImport);
   const [video, setVideo] = useState<{ file: File; songId: string }>();
 
   function switchView(next: WorkspaceView) {
     setView(next);
     const url = new URL(window.location.href);
     if (next === "study") url.searchParams.set("view", next);
+    else if (url.pathname === "/study") url.searchParams.set("view", "practice");
     else url.searchParams.delete("view");
     window.history.replaceState(null, "", url);
   }
@@ -59,7 +60,14 @@ export function SongWorkspace({ initialView }: { initialView: WorkspaceView }) {
         attachVideo={file => setVideo(file ? { file, songId: song.id } : undefined)}
         onImport={() => { player.pause(); setImporting(true); }}/>
       <div className={styles.import} data-muse-theme="studio">
-        <ImportDialog open={importing} onClose={() => setImporting(false)}
+        <ImportDialog open={importing} onClose={() => {
+        setImporting(false);
+        const url = new URL(window.location.href);
+        if (url.searchParams.has("import")) {
+          url.searchParams.delete("import");
+          window.history.replaceState(window.history.state, "", url);
+        }
+      }}
           onSong={(next, failure) => { setVideo(undefined); openSong(next, failure); }}/>
       </div>
     </>

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { SegmentedControl } from "@/design-system/segmented-control";
 import { Icon, MuseMark } from "@/design-system/icons";
@@ -89,8 +90,9 @@ function ViewOptions({ view, settings, update, reset, hasNotes, hasVideo, attach
   );
 }
 
-export function WorkspaceHeader({ title, switchView, onImport, ...props }: Options & {
+export function WorkspaceHeader({ title, midiUrl, switchView, onImport, ...props }: Options & {
   title: string;
+  midiUrl?: string;
   switchView: (view: WorkspaceView) => void;
   onImport?: () => void;
 }) {
@@ -108,6 +110,10 @@ export function WorkspaceHeader({ title, switchView, onImport, ...props }: Optio
           <Icon name="music" size={16}/>Chords
         </ToggleButton>}
         <ViewOptions {...props}/>
+        {onImport && <Link href="/study/projects" className={styles.tool}>Songs</Link>}
+        {midiUrl && <a href={midiUrl} download aria-label="Download MIDI" title="Download MIDI" className={styles.tool}>
+          <Icon name="download" size={16}/>
+        </a>}
         {onImport && <IconButton className={styles.import} icon="import" label="Import song" onClick={onImport} />}
       </div>
     </header>

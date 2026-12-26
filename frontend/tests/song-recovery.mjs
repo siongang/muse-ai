@@ -222,8 +222,9 @@ try {
 
   async function assertResult(jobId, noteName) {
     const { noteEventsId, midiId } = results.get(jobId);
-    await page.getByRole('group', { name: /^MIDI notes/ })
-      .getByRole('button', { name: noteName + ', starts 00:00.00, velocity 90', exact: true }).waitFor();
+    await page.getByRole('radio', { name: 'Study', exact: true }).check();
+    await page.getByRole('group', { name: 'Piano notes' })
+      .getByRole('button', { name: noteName + ' at 00:00.00', exact: true }).waitFor();
     assert.equal(await download.getAttribute('href'), downloadPath(midiId));
     const query = new URL(page.url()).searchParams;
     for (const [key, value] of Object.entries({ projectId, jobId, sourceId, noteEventsId, midiId })) {
@@ -311,11 +312,11 @@ try {
   assert.equal(await openNotes.count(), 0, 'Empty results offer no notes to open');
   await assertUninterrupted(beforeEmptyRetry);
 
+  const beforeEmptyPlay = recordingReads;
   await page.goto(studyUrl(emptyId));
   await emptyNotice.waitFor();
   assert.equal(selectedJobId(), emptyId);
   assert.equal(await page.getByRole('group', { name: 'Playback source' }).count(), 0);
-  const beforeEmptyPlay = recordingReads;
   await playOriginal();
   assert.equal(recordingReads, beforeEmptyPlay + 1, 'Empty results play the original audio artifact');
 
@@ -428,6 +429,7 @@ try {
   assert.equal(await storedReceipt(), null, 'Opening the confirmed result clears the tab receipt');
 
   const beforeFailedImport = submissions.length;
+  const beforeFailedPlay = recordingReads;
   loseSubmissionResponse = false;
   submittedJobId = failedId;
   await page.goto(url);
@@ -458,7 +460,6 @@ try {
   await retry.waitFor();
   assert.equal(selectedJobId(), failedId);
   assert.equal(submissions.length, beforeFailedImport + 1, 'Opening the original recording does not submit a job');
-  const beforeFailedPlay = recordingReads;
   await playOriginal();
   assert.equal(recordingReads, beforeFailedPlay + 1, 'The restored failed import plays its original audio');
   submittedJobId = retryId;
@@ -532,6 +533,7 @@ try {
     ...artifact(sourceId, 'audio_file'),
     metadata: { duration_seconds: duration, extra: { filename: 'Evening_Prelude.wav', youtube_title: 'Evening Prelude' } },
   });
+  const readsBeforeYouTubePlayback = recordingReads;
   await importLink(`https://www.youtube.com/shorts/${videoId}`);
   await dialog.getByText('Waiting for transcription…', { exact: true }).waitFor();
   const videoReceipt = () => page.evaluate(({ key, job }) => {
@@ -551,7 +553,6 @@ try {
   assert.deepEqual(youtubeDownloads, Array.from({ length: 3 }, () => ({ video_id: videoId })));
   assert.equal(submissions.length, initialJobSubmissions + 1, 'Only the successful download submits a transcription job');
 
-  const readsBeforeYouTubePlayback = recordingReads;
   await playOriginal(.15);
   assert.equal(recordingReads, readsBeforeYouTubePlayback + 1, 'YouTube recording plays from the saved source artifact');
   await button('Pause').click();
@@ -574,7 +575,7 @@ try {
   await page.reload();
   await page.getByRole('heading', { name: longTitle, exact: true }).waitFor();
   await seek.fill('714.9');
-  const banner = page.getByRole('banner');
+  const banner = page.locator('header').first();
   const widths = [320, 349, 350, 351, 375, 520, 521, 820, 821, 940, 1000, 1050, 1051, 1100, 1101, 1110, 1140, 1199, 1200, 1201, 1440];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 844 });

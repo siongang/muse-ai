@@ -73,7 +73,7 @@ export function WorkspaceSurface({
 
   return (
     <Root className={styles.workspace} data-muse-theme="studio" data-view={view} style={style} aria-label={region ?? "Song workspace"}>
-      <WorkspaceHeader title={song.title} view={view} switchView={switchView} onImport={onImport}
+      <WorkspaceHeader midiUrl={song.midiUrl} title={song.title} view={view} switchView={switchView} onImport={onImport}
         hasNotes={hasNotes} settings={settings} update={update} hasVideo={Boolean(video)} attachVideo={attachVideo}
         reset={() => { reset(); resetZoom(); }}/>
       <div className={styles.studio}>

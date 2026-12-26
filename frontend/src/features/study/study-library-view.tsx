@@ -77,13 +77,14 @@ export function StudyLibrary({ aside }: { aside: boolean }) {
       <header className={styles.header}>
         <div className={styles.inner}>
           <Link className={`${study.brand} ${styles.brand}`} href="/"><MuseMark /><span>Muse</span></Link>
-          <Link className={styles.back} href="/study">Piano Study</Link>
+          <Link className={styles.back} href="/workspace">Workspace</Link>
         </div>
       </header>
       <main className={styles.inner}>
         <div className={styles.heading}>
           <h1>Your songs</h1>
-          <Link className={study.solidButton} href="/study?import=1">
+          <Link href="/studio/projects">All projects</Link>
+          <Link className={study.solidButton} href="/workspace?import=1">
             <Icon name="import" size={16} /> New song
           </Link>
         </div>
