@@ -227,6 +227,100 @@ test('previews a piano key while the song continues playing', async t => {
   assert.equal(player.getSnapshot().position, .75);
 });
 
+test('editing the inactive marker leaves playback and the live recording alone', async t => {
+  const { player, fake, tick, plays } = fixture(t, recording);
+  player.seek(.7);
+  player.setPhrase({ start: .1, end: .15 });
+  assert.deepEqual(player.getSnapshot().phrase, { start: .1, end: .15 });
+  player.setPhrase({ start: .1, end: .149 });
+  player.setPhrase({ start: 1.2, end: 2.1 });
+  player.setPhrase({ start: NaN, end: 1 });
+  assert.deepEqual(player.getSnapshot().phrase, { start: .1, end: .15 });
+  assert.equal(player.getSnapshot().position, .7);
+  player.toggle();
+  await waitForStart(player);
+  const count = plays.length;
+  player.setPhrase({ start: 1, end: 1.3 });
+  fake.currentTime = .8;
+  tick();
+  assert.equal(player.getSnapshot().position, 1.5);
+  assert.equal(player.getSnapshot().loop, false);
+  assert.equal(plays.length, count);
+});
+
+test('arming a marker outside the cursor cues its start, retaining manual seeks while paused', async t => {
+  const { player, fake, tick } = fixture(t, midi);
+  player.setPhrase({ start: .5, end: 1 });
+  player.toggleLoop();
+  assert.equal(player.getSnapshot().position, .5);
+  assert.equal(player.getSnapshot().playing, false);
+  player.seek(.8);
+  player.toggle();
+  await waitForStart(player);
+  assert.equal(player.getSnapshot().position, .8);
+  fake.currentTime = .3;
+  tick();
+  assert.ok(Math.abs(player.getSnapshot().position - .6) < .001);
+  player.pause();
+  player.seek(1.4);
+  assert.equal(player.getSnapshot().position, 1.4);
+  player.toggleLoop();
+  assert.equal(player.getSnapshot().position, 1.4);
+  assert.deepEqual(player.getSnapshot().phrase, { start: .5, end: 1 });
+  player.toggleLoop();
+  assert.equal(player.getSnapshot().position, .5);
+  player.setPhrase({ start: .9, end: 1.2 });
+  assert.equal(player.getSnapshot().position, .5);
+  player.toggle();
+  await waitForStart(player);
+  assert.equal(player.getSnapshot().position, .9);
+});
+
+test('arming during a pending first play uses the latest marker and reconstructs held notes', async t => {
+  const { player, resume, plays, original } = fixture(t, recording, 'suspended');
+  player.toggle();
+  player.setPhrase({ start: .2, end: .9 });
+  player.toggleLoop();
+  player.setPhrase({ start: .5, end: 1.2 });
+  resume();
+  await waitForStart(player);
+  assert.equal(player.getSnapshot().position, .5);
+  assert.ok(plays.some(play => play.clip === original && play.offset === .5));
+  assert.ok(plays.some(play => play.clip !== original && play.offset === .5));
+});
+
+test('moving either loop endpoint while playing adopts the new bounds on the shared clock', async t => {
+  const { player, fake, tick, plays, original } = fixture(t, recording);
+  player.setPhrase({ start: .25, end: 1.5 });
+  player.toggle();
+  await waitForStart(player);
+  fake.currentTime = .5;
+  tick();
+  player.toggleLoop();
+  await waitForStart(player);
+  assert.equal(player.getSnapshot().position, .5);
+  player.setPhrase({ start: .25, end: .75 });
+  await waitForStart(player);
+  fake.currentTime = .9;
+  tick();
+  assert.ok(Math.abs(player.getSnapshot().position - .4) < .001);
+  player.setPhrase({ start: .55, end: .75 });
+  await waitForStart(player);
+  assert.equal(player.getSnapshot().position, .55);
+  assert.equal(plays.filter(play => play.clip === original).at(-1)?.offset, .55);
+  player.setSource('midi');
+  fake.currentTime = 1.15;
+  tick();
+  assert.ok(Math.abs(player.getSnapshot().position - .6) < .001);
+  player.toggleLoop();
+  await waitForStart(player);
+  fake.currentTime = 1.55;
+  tick();
+  assert.ok(Math.abs(player.getSnapshot().position - 1) < .001);
+  assert.deepEqual(player.getSnapshot().phrase, { start: .55, end: .75 });
+  assert.equal(player.getSnapshot().playing, true);
+});
+
 test('keeps the live position when arming a whole-song loop', async t => {
   const { player, fake, tick } = fixture(t, midi);
   player.toggle();
@@ -322,7 +416,7 @@ test('auditions an exact selected phrase on the study clock', async t => {
   assert.equal(player.getSnapshot().position, .37);
   assert.equal(player.getSnapshot().loop, false);
   player.auditionPhrase();
-  await nextTurn();
+  await waitForStart(player);
   assert.equal(player.getSnapshot().position, .63);
   assert.equal(player.getSnapshot().playing, true);
   fake.currentTime = .68;
@@ -381,11 +475,11 @@ test('switches a playing loop to the acoustic bank at its current held-note offs
   const { player, fake, plays, tick } = fixture(t, midi, 'running', async () => ({ get: () => acoustic }));
   player.toggleLoop();
   player.toggle();
-  await nextTurn();
+  await waitForStart(player);
   fake.currentTime = 1.55;
   tick();
   assert.equal(await player.setPianoSound('acoustic'), true);
-  await nextTurn();
+  await waitForStart(player);
 
   const snapshot = player.getSnapshot();
   assert.equal(snapshot.playing, true);
@@ -408,7 +502,7 @@ test('keeps Original playing when the acoustic bank fails, then retries and reus
     return { get: () => acoustic };
   });
   player.toggle();
-  await nextTurn();
+  await waitForStart(player);
   const originalStarts = () => plays.filter(play => play.clip === original).length;
   const starts = originalStarts();
   assert.equal(await player.setPianoSound('acoustic'), false);
@@ -422,7 +516,7 @@ test('keeps Original playing when the acoustic bank fails, then retries and reus
   assert.equal(originalStarts(), starts);
   assert.equal(fake.decodeAudioData.mock.calls.length, 1);
   player.setSource('midi');
-  await nextTurn();
+  await waitForStart(player);
   assert.equal(player.getSnapshot().playing, true);
   assert.equal(player.getSnapshot().source, 'midi');
   assert.ok(plays.some(play => play.clip === acoustic));

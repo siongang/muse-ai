@@ -41,14 +41,24 @@ export async function measureWaveform(buffer: Samples, signal: AbortSignal): Pro
 export function waveformColumns({ peaks, step }: Extract<Waveform, { state: "ready" }>,
   start: number, seconds: number, width: number) {
   const columns = new Float32Array(width * 2);
-  const index = (x: number) => 2 * Math.floor((start + seconds * x / width) / step);
+  const first = start / step;
+  const span = seconds / step / width;
+  // Ease extrema across pixel edges. Half a bin (or half a pixel when zoomed
+  // in) is enough for full amplitude, so a split transient never fades away.
+  const half = Math.min(1, span) / 2;
   for (let x = 0; x < width; x++) {
-    const from = index(x);
-    const to = Math.min(peaks.length, Math.max(from + 2, index(x + 1)));
-    for (let i = from; i < to; i += 2) {
-      columns[2 * x] = Math.min(columns[2 * x], peaks[i]);
-      columns[2 * x + 1] = Math.max(columns[2 * x + 1], peaks[i + 1]);
+    const left = first + x * span;
+    const right = first + (x + 1) * span;
+    const from = Math.max(0, Math.floor(left));
+    const to = Math.min(peaks.length / 2, Math.ceil(right));
+    let low = 0, high = 0;
+    for (let i = from; i < to; i++) {
+      const weight = Math.min(1, (i + 1 - left) / half, (right - i) / half);
+      low = Math.min(low, peaks[2 * i] * weight);
+      high = Math.max(high, peaks[2 * i + 1] * weight);
     }
+    columns[2 * x] = low;
+    columns[2 * x + 1] = high;
   }
   return columns;
 }

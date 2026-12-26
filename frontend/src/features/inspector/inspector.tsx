@@ -3,15 +3,18 @@ import { IconButton } from "@/design-system/primitives";
 import { timeLabel } from "@/session/format";
 import type { Note } from "@/session/song";
 import { chordAt, pitchName, type Chord } from "@/session/harmony";
+import type { StudyHarmony } from "@/session/study-context";
+import { ChordTones } from "../harmony/chord-tones";
 import { ChordStaff } from "../notation/staff";
 import type { ReactNode } from "react";
 import styles from "./inspector.module.css";
 
-export function Inspector({ label = "Inspector", notes, selected, chords, position, seek, selectNote, divider, close, lastIndex }: {
-  label?: string; lastIndex: number; notes: Note[]; selected?: Note; chords?: Chord[]; position: number;
+export function Inspector({ label = "Inspector", notes, selected, chords, harmony, position, seek, selectNote, divider, close, lastIndex }: {
+  label?: string; lastIndex: number; notes: Note[]; selected?: Note; chords?: Chord[]; harmony?: StudyHarmony; position: number;
   selectNote: (note: Note) => void; seek: (time: number) => void; divider?: ReactNode; close: () => void;
 }) {
   const { chord, next, status } = chordAt(chords ?? [], position);
+  const degree = chord && harmony?.labels.get(chord);
   const index = selected ? notes.indexOf(selected) : lastIndex;
   const note = notes[index];
   return (
@@ -23,11 +26,11 @@ export function Inspector({ label = "Inspector", notes, selected, chords, positi
           <small>{chord ? status : "No estimate"}</small>
           {chord && <>
             <h2>{chord.symbol}</h2>
-            <p>{chord.quality}</p>
+            {degree && <p><b>{degree.numeral}</b> in {degree.key}</p>}
             <div className={styles.diagram}><ChordStaff chord={chord}/></div>
+            <ChordTones chord={chord}/>
             <dl>
-              <dt>Tones</dt><dd>{chord.tones.join("  ")}</dd>
-              <dt>Degrees</dt><dd>{chord.intervals.join("  ")}</dd>
+              <dt>Bass</dt><dd>{chord.bass}</dd>
             </dl>
             {next && <button type="button" className={styles.next} onClick={() => seek(next.start)}>
               Next chord <b>{next.symbol}</b><Icon name="right" size={15}/>

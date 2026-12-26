@@ -48,7 +48,7 @@ export function ComparisonCanvas(props: ComponentProps<typeof WorkspaceShell>) {
             hidden={mode !== "both" && mode !== value}>
             {mode === "both" && <h2 className={styles.label}><span>{value.toUpperCase()}</span>{label}</h2>}
             <div className={styles.frame}>
-              <WorkspaceSurface {...props} preview model={model} region={region}/>
+              <WorkspaceSurface {...props} model={model} region={region}/>
             </div>
           </div>
         ))}

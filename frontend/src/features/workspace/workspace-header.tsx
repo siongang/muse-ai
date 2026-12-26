@@ -2,14 +2,9 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { SegmentedControl } from "@/design-system/segmented-control";
 import { Icon, MuseMark } from "@/design-system/icons";
-import { IconButton, ToggleButton } from "@/design-system/primitives";
+import { IconButton } from "@/design-system/primitives";
 import type { PanelSettings, WorkspaceView } from "./layout";
 import styles from "./workspace-header.module.css";
-
-const modes = [
-  { value: "practice", label: "Practice" },
-  { value: "study", label: "Study" },
-];
 
 type Options = {
   view: WorkspaceView;
@@ -50,8 +45,12 @@ function ViewOptions({ view, settings, update, reset, hasNotes, hasVideo, attach
   }, [open]);
 
   function option(key: Exclude<keyof PanelSettings, "staff">, label: string) {
-    return <label><input type="checkbox" checked={settings[key]} disabled={key !== "video" && !hasNotes}
-      onChange={() => update({ [key]: !settings[key] })}/>{label}</label>;
+    return <label>
+      <input type="checkbox" checked={settings[key]} aria-keyshortcuts="Enter"
+        onKeyDown={event => { if (event.key === "Enter") event.currentTarget.click(); }}
+        onChange={() => update({ [key]: !settings[key] })}/>
+      {label}
+    </label>;
   }
 
   return (
@@ -67,18 +66,21 @@ function ViewOptions({ view, settings, update, reset, hasNotes, hasVideo, attach
         }}/>}
       <div id={panelId} hidden={!open} className={styles.menu} role="group" aria-label="View options">
         <strong>{view === "study" ? "Study" : "Practice"} panels</strong>
-        {view === "practice" && <label>Staff
-          <select aria-label="Staff" value={settings.staff} disabled={!hasNotes}
+        {hasNotes && <label>Staff
+          <select aria-label="Staff" value={settings.staff}
             onChange={e => update({ staff: e.currentTarget.value as PanelSettings["staff"] })}>
-            <option value="chord">Chord</option><option value="passage">Passage</option><option value="off">Off</option>
+            {view === "practice" && <option value="chord">Chord</option>}
+            <option value="passage">Passage</option><option value="off">Off</option>
           </select>
         </label>}
         {option("keys", "Keyboard")}
-        {view === "study" && option("inspector", "Inspector")}
+        {hasNotes && view === "study" && option("inspector", "Inspector")}
         {view === "practice" && hasVideo && option("video", "Video")}
-        <strong>Piano roll</strong>
-        {option("names", "Note names")}
-        {option("pedal", "Pedal tails")}
+        {hasNotes && <>
+          <strong>Piano roll</strong>
+          {option("names", "Note names")}
+          {option("pedal", "Pedal tails")}
+        </>}
         {view === "practice" && attachVideo && (
           hasVideo
             ? <button onClick={() => { attachVideo(null); close(); }}>Remove video</button>
@@ -90,11 +92,13 @@ function ViewOptions({ view, settings, update, reset, hasNotes, hasVideo, attach
   );
 }
 
-export function WorkspaceHeader({ title, midiUrl, switchView, onImport, ...props }: Options & {
+export function WorkspaceHeader({ title, midiUrl, switchView, onImport, onTranscribe, canStudy, ...props }: Options & {
   title: string;
+  canStudy: boolean;
   midiUrl?: string;
   switchView: (view: WorkspaceView) => void;
   onImport?: () => void;
+  onTranscribe?: () => void;
 }) {
   return (
     <header className={styles.header}>
@@ -102,17 +106,21 @@ export function WorkspaceHeader({ title, midiUrl, switchView, onImport, ...props
         {onImport
           ? <Link href="/studio/projects" aria-label="Back to projects" title="Back to projects"><MuseMark/>Muse</Link>
           : <span><MuseMark/>Muse</span>}
-        <SegmentedControl label="Workspace" options={modes} value={props.view}
+        <SegmentedControl label="Workspace" value={props.view}
+          options={[
+            { value: "practice", label: "Practice" },
+            { value: "study", label: "Study", disabled: !canStudy },
+          ]}
           onChange={mode => switchView(mode === "study" ? "study" : "practice")}/>
       </div>
       <h1 className={styles.title} title={title}>{title}</h1>
       <div className={styles.tools}>
-        {props.hasNotes && <ToggleButton className={styles.tool} pressed={props.settings.chords}
-          onPressedChange={chords => props.update({ chords })}>
-          <Icon name="music" size={16}/>Chords
-        </ToggleButton>}
+        {onTranscribe && <button type="button" className={styles.tool} onClick={onTranscribe}>
+          <Icon name="keyboard" size={16}/>Transcribe piano
+        </button>}
+        {props.hasNotes && <IconButton className={styles.tool} label="Chords" icon="music" size={16}
+          pressed={props.settings.chords} onClick={() => props.update({ chords: !props.settings.chords })}/>}
         <ViewOptions {...props}/>
-        {onImport && <Link href="/study/projects" className={styles.tool}>Songs</Link>}
         {midiUrl && <a href={midiUrl} download aria-label="Download MIDI" title="Download MIDI" className={styles.tool}>
           <Icon name="download" size={16}/>
         </a>}

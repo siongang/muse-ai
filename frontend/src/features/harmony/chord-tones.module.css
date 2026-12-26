@@ -1,0 +1,10 @@
+.tones { display: flex; gap: var(--muse-space-1); }
+.tones span {
+  display: grid; text-align: center; flex: 1; gap: var(--muse-space-1);
+  font-size: var(--muse-size-xs); color: var(--muse-text-secondary);
+}
+.tones b {
+  font-size: var(--muse-size-lg); font-weight: var(--muse-weight-bold);
+  color: var(--muse-display-text); padding: var(--muse-space-2) 0;
+  background: var(--muse-control); border-radius: var(--muse-radius-small);
+}

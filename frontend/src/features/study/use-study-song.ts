@@ -12,6 +12,7 @@ type Notice = {
   message: string;
   action?: "Transcribe piano" | "Reload" | "Retry transcription" | "Open notes";
   result?: Song;
+  dismissed?: boolean;
   failed?: boolean;
 };
 
@@ -134,7 +135,7 @@ export function useStudySong() {
       if (revision && error instanceof MissingStudyRevisionError) updateStudyReceipt(revision, "unavailable");
       setNotice({
         failed: true,
-        message: submitting && transcribe ? "Couldn’t confirm transcription. The original is still saved in Songs."
+        message: submitting && transcribe ? "Couldn’t confirm transcription. The original is still saved in Projects."
           : submitting ? "Couldn’t confirm the retry. Check the project for a new transcription before trying again."
           : deadline.aborted ? "The recording took too long to open."
           : error instanceof Error ? error.message : "Couldn’t open the recording.",
@@ -156,12 +157,15 @@ export function useStudySong() {
 
   function dismissNotice() {
     request.current?.abort();
-    setNotice(undefined);
+    // Dismissing the banner must leave a completed transcription available in Study.
+    setNotice(notice?.result ? { ...notice, dismissed: true } : undefined);
     if (song.kind === "example") selectRevision();
   }
 
   return {
-    song, openSong, notice, dismissNotice,
+    song, openSong, dismissNotice,
+    notice: notice?.dismissed ? undefined : notice,
+    readySong: notice?.result,
     actOnNotice: () => notice?.result ? openSong(notice.result) : void restore(notice?.action === "Retry transcription", notice?.action === "Transcribe piano"),
   };
 }

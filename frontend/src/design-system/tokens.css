@@ -34,7 +34,6 @@
   --muse-recess: #141518;
   --muse-separator: #202023;
   --muse-divider-active: #92ccff;
-  --muse-divider-grip-active: #beebff;
   --muse-text: #f4f4f4;
   --muse-text-secondary: #c2c4c8;
   --muse-text-muted: #b4b6bc;
@@ -68,7 +67,11 @@
   --muse-transport-button: linear-gradient(#fafafa, #dedee1);
   --muse-display: linear-gradient(#23252b, #2d3037);
   --muse-display-text: #d8e6f4;
-  --muse-loop: linear-gradient(#7561ad, #64499d);
+  --muse-loop: var(--muse-active);
+  --muse-loop-idle: #94a0b0;
+  --muse-ruler-face: #242529;
+  --muse-ruler-label-height: 18px;
+  --muse-ruler-loop-height: 12px;
 
   /* The playhead stays distinct from sounding notes and the visible passage. */
   --muse-playhead: white;
@@ -76,7 +79,11 @@
   --muse-window: color-mix(in srgb, var(--muse-active) 20%, transparent);
   --muse-staff-glow: color-mix(in srgb, var(--muse-active) 22%, transparent);
   --muse-pitch-highlight: color-mix(in srgb, var(--muse-active) 8%, transparent);
-  --muse-track: linear-gradient(#66676b, #57585b);
+  --muse-track-height: 96px;
+  --muse-track: linear-gradient(#606166, #55565b);
+  --muse-track-header: linear-gradient(#434448, #38393e);
+  --muse-track-icon: linear-gradient(#318cd6, #1966ac);
+  --muse-track-edge: #1c1d20;
   --muse-clip: linear-gradient(#8acbff, #68aeeb);
   --muse-clip-note: #1b476e;
   --muse-clip-tail: #174e784f;

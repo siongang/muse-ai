@@ -27,6 +27,10 @@ function StudioTokens() {
           </dl>
         </section>
       ))}
+      <h2 className="mt-5 mb-2 font-medium">Audio track</h2>
+      <div className="flex items-center px-4" style={{ height: "var(--muse-track-height)", background: "var(--muse-track)" }}>
+        <code>--muse-track-height</code>
+      </div>
       <h2 className="mt-5 mb-2 font-medium">Spacing</h2>
       <div className="flex flex-wrap gap-4">
         {["half", 1, 2, 3, 4, 5, 6, 8, 9, 10, 12].map(step => (
