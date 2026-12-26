@@ -1,0 +1,13 @@
+body.sb-show-main {
+  background: #1e1f21;
+}
+
+.muse-preview {
+  --font-geist-sans: system-ui;
+  --font-geist-mono: ui-monospace;
+  background: #1e1f21;
+  color: #f4f4f4;
+  color-scheme: dark;
+  font: 14px/1.4 var(--font-geist-sans), sans-serif;
+  padding: clamp(12px, 3vw, 24px);
+}
